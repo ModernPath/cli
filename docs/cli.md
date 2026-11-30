@@ -568,8 +568,10 @@ filter left out with its file count and bytes. The filters are:
 - the built-in skip lists: directories such as `.git`, `node_modules`,
   `packages`, `vendor`, `bin`, `obj`, `build` and `dist` at any depth, and
   binary, image, media, font, archive and office files by extension (`*.svg`,
-  `*.dll`, …), lock files and `.env`. The report lists each directory name and
-  extension that dropped files;
+  `*.dll`, …), Delphi, .NET and Python build output (`*.dcu`, `*.whl`,
+  `*.map`, `*.nupkg`, `*.res`, `*.identcache`, `*.pdb`, `*.dsk`), lock files
+  and `.env`. Extensions match in any letter case. The report lists each
+  directory name and extension that dropped files;
 - the files `.gitignore` excludes (`--no-gitignore` keeps them);
 - `--exclude <pattern>` (repeatable). A pattern without `/` matches a file or
   directory name at any depth: `--exclude fixtures` leaves out

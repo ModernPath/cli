@@ -630,6 +630,8 @@ var (
 		".mp3", ".mp4", ".avi", ".mov", ".wav",
 		".ttf", ".otf", ".woff", ".woff2", ".eot",
 		".sqlite", ".db",
+		// SR-5132-0: Delphi, .NET and Python build output.
+		".dcu", ".whl", ".map", ".nupkg", ".res", ".identcache", ".pdb", ".dsk",
 	}
 	builtInSkipFiles = []string{
 		".DS_Store", "Thumbs.db", ".env", ".env.local",

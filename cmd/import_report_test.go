@@ -76,11 +76,31 @@ func reportLine(out string, parts ...string) string {
 // directory names packages/ and bin/ (at any depth) and the extension .svg —
 // with its file count and bytes, and push reports the .gitignore drop as
 // import does.
+//
+// SR-5132-0/1 (Epic 551): Delphi, .NET and Python build output (.dcu, .whl,
+// .map, .nupkg, .res, .identcache, .pdb, .dsk) is dropped in any folder and
+// letter case, and each extension is counted under Skipped (built-in).
+//
+// TestCase 4bb74d54-a513-4311-9b31-c6be567fa0d2
 func TestUploadReportsEveryBuiltInDrop(t *testing.T) {
 	for _, verb := range uploadVerbs {
 		t.Run(verb.name, func(t *testing.T) {
 			s := newLifecycleStub(t)
-			dir := verb.setup(t, s, builtInDropsTree())
+			tree := builtInDropsTree()
+			for path, body := range map[string]string{
+				"src/Units/x.dcu":      "d",
+				"src/Units/Main.DCU":   "D",
+				"dist-py/y.whl":        "w",
+				"src/App/z.map":        "m",
+				"nuget/p.nupkg":        "n",
+				"src/App/r.res":        "r",
+				"src/App/a.identcache": "i",
+				"src/App/App.pdb":      "p",
+				"src/App/d.dsk":        "k",
+			} {
+				tree[path] = body
+			}
+			dir := verb.setup(t, s, tree)
 			gitInit(t, dir)
 			s.answer(http.MethodGet, capabilitiesPath, http.StatusOK, capabilities(90000000))
 
@@ -93,10 +113,22 @@ func TestUploadReportsEveryBuiltInDrop(t *testing.T) {
 				{"bin/", "2 files", "120 bytes"},
 				{"*.svg", "2 files", "100 bytes"},
 				{".gitignore", "1 file"},
+				{"*.dcu", "2 files", "2 bytes"},
+				{"*.whl", "1 file"},
+				{"*.map", "1 file"},
+				{"*.nupkg", "1 file"},
+				{"*.res", "1 file"},
+				{"*.identcache", "1 file"},
+				{"*.pdb", "1 file"},
+				{"*.dsk", "1 file"},
 			} {
 				if reportLine(out, want...) == "" {
 					t.Errorf("the scan report must have a line with %q:\n%s", want, out)
 				}
+			}
+			// Only Program.cs and .gitignore are in the archive.
+			if !strings.Contains(out, "Files: 2") {
+				t.Errorf("build output must stay out of the uploaded archive (Files: 2):\n%s", out)
 			}
 		})
 	}
