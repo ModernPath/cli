@@ -37,6 +37,11 @@ repository.
    Epic is held to them as written, by ref and revision. Open each one the
    change may touch with `constraints get <ref>`; the Active text is the
    current revision, not the row text when a change is pending.
+   Read each requirement's link state with `constraints review show <id>`:
+   Never reviewed, Review proposed, Approved on <date> by <person>, or
+   Outdated with its cause; while the System has Active constraints, a
+   missing or outdated one holds the plan-ready gate until the person
+   approves it.
    Before planning, read the Roadmap with `modernpath roadmap show`: it lists
    each Initiative with the Epics it covers. Note the context of the
    Initiative the Epic is linked to; the Epic's requirements share it.

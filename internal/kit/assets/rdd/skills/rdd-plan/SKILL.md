@@ -192,7 +192,17 @@ the review that follows them. Before the new review of a requested revision:
    Do the same when a later plan save adds a record. Obtain and record
    answers to declared decisions. Inspect the CLI's read-only phase readiness
    and correct structural blockers before retaining the review bundle; a missing
-   independent review is expected at this point. Hand off for independent
+   independent review is expected at this point. When the System has Active
+   Engineering Constraints, record the constraint review of the saved plan:
+   judge each requirement of the plan against each Active constraint, write
+   the links you propose (constraint, reason, evidence kind) and the gaps into
+   a file and run `constraints review record <id> --file run.json`; show the
+   person its proposals and gaps (`constraints review show <id>`) and ask the
+   person to approve each requirement's link state with
+   `constraints link approve <id> --file approve.json --reason "USER:<date>: ..."`
+   before you delegate the independent review. The approval is the person's;
+   a later plan save that changes a requirement's text outdates its link
+   state, so record the review and ask last. Hand off for independent
    review, then present the saved plan and findings to the human. Do not change
    tests or product code in this pass.
 

@@ -73,3 +73,32 @@ func TestColdReviewerReadsAndCitesTheEngineeringConstraints(t *testing.T) {
 		requireBuildRecordPhrases(t, "installed "+path, foldBuildRecordText(string(body)), phrases)
 	}
 }
+
+// Epic 554 (SR-5141 criterion eb600a06): the cold reviewer reads the bundle's
+// link_states beside engineering_constraints, in the agent definition, its
+// Codex rendering, the rdd-cold-review skill and the installed copies.
+// TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
+func TestColdReviewerReadsTheLinkStatesBesideTheConstraints(t *testing.T) {
+	phrases := []string{
+		"The bundle's link_states are read beside engineering_constraints",
+		"one row per requirement of the plan with its link state",
+	}
+	for _, asset := range []string{"assets/agents/rdd-cold-reviewer.md", "assets/agents-codex/rdd-cold-reviewer.toml"} {
+		requireBuildRecordPhrases(t, asset, buildRecordText(t, asset), phrases)
+	}
+	const skill = "assets/rdd/skills/rdd-cold-review/SKILL.md"
+	requireBuildRecordPhrases(t, skill, buildRecordText(t, skill), []string{"link_states", "each requirement's link state"})
+
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{".claude/agents/rdd-cold-reviewer.md", ".codex/agents/rdd-cold-reviewer.toml"} {
+		body, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Errorf("install must write %s: %v", path, err)
+			continue
+		}
+		requireBuildRecordPhrases(t, "installed "+path, foldBuildRecordText(string(body)), phrases)
+	}
+}

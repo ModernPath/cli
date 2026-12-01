@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- `constraints review record <epic-id> --file run.json`,
+  `constraints review show <epic-id>` and
+  `constraints link approve <epic-id> --file approve.json --reason "USER:<date>: ..."`
+  record the constraint review of an Epic plan against the System's Active
+  Engineering Constraints, show each requirement's link state (Never reviewed,
+  Review proposed, Approved on <date> by <person>, Outdated with its cause)
+  and record the person's approval of the links, the one writer of
+  `governed_by` traces; `--requirement <ref>` scopes each to one requirement
+  of the plan. The file shape and a reason without `USER:` are refused before
+  anything is sent; the server's refusals (`epic_not_proposed`,
+  `requirement_outside_plan`, `constraint_not_active`, `invalid_evidence_kind`,
+  `review_too_large`, `no_active_constraints`, `requirement_owned`,
+  `criterion_outside_requirement`, `human_decision_required`) print their
+  words. `requirements get` prints `link_state` with `--fields link_state` or
+  `--full`; `traces list --relation governed_by` lists the traces and its help
+  names the link-state approval as their writer. The kit's `rdd-plan` records
+  the review and asks for the approval before the independent review;
+  `rdd-start`, `rdd-entry-review` and `rdd-completion-review` present the link
+  states; the cold reviewer reads the bundle's `link_states`; the reference's
+  loop rows and refusal glossary name the commands and codes (Epic 554,
+  SR-5141).
 - `roadmap open-for-change --initiative <id>` or `--release <id>` with
   `--reason <text>` opens a locked planning context for change, as Open for
   change on the Initiative's page or the Release page does, and prints the

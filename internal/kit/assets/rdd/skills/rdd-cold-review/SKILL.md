@@ -78,6 +78,10 @@ Check that:
   constraint is recorded with severity `note`: it is information, not a
   verdict, and blocks no gate; the PR-review read of constraints belongs to
   `rdd-pr-review` and is outside this skill;
+- the bundle's `link_states` give each requirement's link state (Never
+  reviewed, Review proposed, Approved on <date> by <person>, or Outdated with
+  its cause) with its approved links; a state that is not approved is the
+  `constraint_review` gate's to hold, so name it as a note, not a finding;
 - every reader and screen of changed data, behavior at the largest expected
   input, and the privileges and bypasses of any database or security
   mechanism the plan relies on are covered;

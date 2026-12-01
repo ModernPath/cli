@@ -109,7 +109,9 @@ func newRequirementGetCommand(load func() (*cliEnv, error)) *cobra.Command {
 		}
 		record["display_ref"] = data["display_id"]
 		record["requirement_kind"] = map[string]string{"user": "user_requirement", "system": "system_requirement"}[effectiveKind]
-		for _, key := range []string{"created_by", "criteria", "traces_from", "traces_to", "audit_events", "delivery_releases", "retained_releases"} {
+		// Epic 554 (SR-5141): link_state is the requirement's standing against
+		// the System's Active Engineering Constraints, read on request or with --full.
+		for _, key := range []string{"created_by", "criteria", "traces_from", "traces_to", "audit_events", "delivery_releases", "retained_releases", "link_state"} {
 			if value, exists := data[key]; exists {
 				record[key] = value
 			}
@@ -118,6 +120,13 @@ func newRequirementGetCommand(load func() (*cliEnv, error)) *cobra.Command {
 			[]string{"id", "requirement_kind", "display_ref"})
 		if err != nil {
 			return err
+		}
+		// In text, link_state reads as the face does: the state words, the
+		// causes and each link as "governed by EC-<n> rev <r> (<evidence kind>)".
+		if machine, _ := cmd.Flags().GetBool("json"); !machine {
+			if raw, selectedState := selected["link_state"]; selectedState && raw != nil {
+				selected["link_state"] = linkStateSummary(raw)
+			}
 		}
 		return writeRecord(cmd, selected)
 	}
@@ -144,7 +153,7 @@ func requirementDetailFields(kind string) []string {
 		"internal_only", "deleted_at", "tenant_id", "system_id", "created_by_id",
 		"change_epic_id", "release_id", "inserted_at", "updated_at", "what_it_has",
 		"created_by", "criteria", "traces_from", "traces_to", "audit_events",
-		"delivery_releases", "retained_releases",
+		"delivery_releases", "retained_releases", "link_state",
 	}
 	if kind == "system" {
 		return append(fields, "boundary", "rationale", "verification_method", "carried_from_release_id")
@@ -156,7 +165,8 @@ func newTraceListCommand(load func() (*cliEnv, error)) *cobra.Command {
 	cmd := &cobra.Command{Use: "list", Short: "List traces of one entity, or of every entity of a type", Args: cobra.NoArgs,
 		Long: `List the active traces whose source or target is one entity of the
 bound System; deleted traces are left out. A trace to a source file is stale
-when a later analysis no longer finds the file: --status stale lists the stale
+when a later analysis no longer finds the file, and a governed_by trace is
+stale when its constraint is deactivated: --status stale lists the stale
 traces and --status all lists both, and each row then shows its status.
 Without --entity-id, list the traces whose source or target is any entity of
 the type: each request returns one page for the whole type, so a read of many
@@ -167,23 +177,26 @@ until no cursor is printed. Each row is id, source, relation and target; id
 is the id of the trace, and an endpoint is its type and id (a source_file
 endpoint shows repository and path). --relation filters by link kind:
 implements, verifies, derives or relates within the System (a replay's relates
-traces to its capture reach the legacy system), or modernizes, the trace that
+traces to its capture reach the legacy system), modernizes, the trace that
 links a new requirement to the legacy requirement it modernizes in another
-System. A requirement's criteria are entities of their own: list a
-criterion's traces with --entity-type criterion. Traces are written by
-reverse-engineer record, by an Epic plan at implementation and completion
-approval, by evidence record when a test run maps a test case to a
-criterion, and by roadmap recording; only an Epic plan writes a modernizes
-trace. A replay's links to its capture test case and to the capture's passing
-result, and its break test's link to the replay, are written only by roadmap
-recording.`}
+System, or governed_by, the trace from a requirement to the revision of an
+Engineering Constraint it is held to (listed from the requirement's side; the
+constraint's side is the governs list of constraints get). A requirement's
+criteria are entities of their own: list a criterion's traces with
+--entity-type criterion. Traces are written by reverse-engineer record, by an
+Epic plan at implementation and completion approval, by evidence record when
+a test run maps a test case to a criterion, and by roadmap recording; only an
+Epic plan writes a modernizes trace, and only a person's link-state approval
+(constraints link approve) writes a governed_by trace. A replay's links to its
+capture test case and to the capture's passing result, and its break test's
+link to the replay, are written only by roadmap recording.`}
 	entityType, entityID := "", ""
 	cmd.Flags().StringVar(&entityType, "entity-type", "", "entity kind (user_requirement, system_requirement, test_case, system_document, source_file, file_analysis, subsystem, epic, criterion, criterion_test_result, modernization_test_result)")
 	cmd.Flags().StringVar(&entityID, "entity-id", "", "entity id; omit to list the traces of every entity of the type")
 	cmd.Flags().Bool("json", false, "emit JSON")
 	cmd.Flags().Int("limit", 20, "page size (1–200)")
 	cmd.Flags().String("cursor", "", "continue from a previous page")
-	cmd.Flags().String("relation", "", "filter by trace relation (implements, verifies, derives, relates or modernizes)")
+	cmd.Flags().String("relation", "", "filter by trace relation (implements, verifies, derives, relates, modernizes or governed_by)")
 	cmd.Flags().String("status", "active", "trace status to list (active, stale or all)")
 	cmd.MarkFlagRequired("entity-type")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

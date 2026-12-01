@@ -394,14 +394,18 @@ var leafDispositions = map[string]disposition{
 	"backlog get":      {kind: dispExecute, args: []string{"backlog", "get", "10000000-0000-4000-8000-000000000001", "--json"}},
 	// Epic 436: Engineering Constraints. create and update read their file
 	// from stdin (fixture below); accept and deactivate carry a USER: reason.
-	"constraints create":                {kind: dispExecute, args: []string{"constraints", "create", "--file", "-", "--json"}},
-	"constraints update":                {kind: dispExecute, args: []string{"constraints", "update", "EC-1", "--file", "-", "--json"}},
-	"constraints discard":               {kind: dispExecute, args: []string{"constraints", "discard", "EC-1", "--json"}},
-	"constraints delete":                {kind: dispExecute, args: []string{"constraints", "delete", "EC-1", "--json"}},
-	"constraints accept":                {kind: dispExecute, args: []string{"constraints", "accept", "EC-1", "--reason", "USER:smoke", "--json"}},
-	"constraints deactivate":            {kind: dispExecute, args: []string{"constraints", "deactivate", "EC-1", "--reason", "USER:smoke", "--json"}},
-	"constraints list":                  {kind: dispExecute, args: []string{"constraints", "list", "--state", "active", "--json"}},
-	"constraints get":                   {kind: dispExecute, args: []string{"constraints", "get", "EC-1", "--json"}},
+	"constraints create":     {kind: dispExecute, args: []string{"constraints", "create", "--file", "-", "--json"}},
+	"constraints update":     {kind: dispExecute, args: []string{"constraints", "update", "EC-1", "--file", "-", "--json"}},
+	"constraints discard":    {kind: dispExecute, args: []string{"constraints", "discard", "EC-1", "--json"}},
+	"constraints delete":     {kind: dispExecute, args: []string{"constraints", "delete", "EC-1", "--json"}},
+	"constraints accept":     {kind: dispExecute, args: []string{"constraints", "accept", "EC-1", "--reason", "USER:smoke", "--json"}},
+	"constraints deactivate": {kind: dispExecute, args: []string{"constraints", "deactivate", "EC-1", "--reason", "USER:smoke", "--json"}},
+	"constraints list":       {kind: dispExecute, args: []string{"constraints", "list", "--state", "active", "--json"}},
+	"constraints get":        {kind: dispExecute, args: []string{"constraints", "get", "EC-1", "--json"}},
+	// Epic 554 (SR-5141): the constraint review of an Epic plan and the person's link-state approval.
+	"constraints review record":         {kind: dispExecute, args: []string{"constraints", "review", "record", "42", "--file", "-", "--json"}},
+	"constraints review show":           {kind: dispExecute, args: []string{"constraints", "review", "show", "42", "--json"}},
+	"constraints link approve":          {kind: dispExecute, args: []string{"constraints", "link", "approve", "42", "--file", "-", "--reason", "USER:smoke", "--json"}},
 	"acceptance specs list":             {kind: dispExecute, args: []string{"acceptance", "specs", "list", "--line", "10000000-0000-4000-8000-000000000001", "--json"}},
 	"acceptance specs create":           {kind: dispExecute, args: []string{"acceptance", "specs", "create", "--line", "10000000-0000-4000-8000-000000000001", "--file", "-", "--json"}},
 	"acceptance specs update":           {kind: dispExecute, args: []string{"acceptance", "specs", "update", "10000000-0000-4000-8000-000000000001", "--file", "-", "--json"}},
@@ -643,6 +647,12 @@ func TestEveryLeafIsClassifiedAndBehavesAsClassified(t *testing.T) {
 		}
 		if name == "constraints create" || name == "constraints update" {
 			rootCmd.SetIn(strings.NewReader(`{"title":"Smoke constraint","statement":"Smoke statement","verification_method":"Smoke check"}`))
+		}
+		if name == "constraints review record" {
+			rootCmd.SetIn(strings.NewReader(`{"requirements":[{"ref":"SR-1","proposals":[{"constraint":"EC-1","reason":"Smoke","evidence_kind":"test"}],"judged":["EC-1"]}]}`))
+		}
+		if name == "constraints link approve" {
+			rootCmd.SetIn(strings.NewReader(`{"requirements":[{"ref":"SR-1","links":[{"constraint":"EC-1","evidence_kind":"test"}]}]}`))
 		}
 		if name == "acceptance specs create" || name == "acceptance specs update" {
 			rootCmd.SetIn(strings.NewReader(`{"title":"Smoke spec"}`))

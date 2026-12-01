@@ -42,6 +42,11 @@ review before approval.
 Present the user outcome, included requirements and exclusions, material
 sources, risks, test strategy, recorded decision answers, review verdict,
 material findings, notes, limitations and gate blockers in plain language.
+Present each requirement's link state (`constraints review show <id>`): Never
+reviewed, Review proposed, Approved on <date> by <person>, or Outdated with
+its cause; a `constraint_review` blocker names the requirements whose state is
+missing or outdated, and only the person's `constraints link approve` clears
+it.
 Group the notes as the reviewer marked them, requirement text and build, so the
 human can choose which to fix before approval. For a failed review, give each
 material finding with the correction you propose, and ask separately the

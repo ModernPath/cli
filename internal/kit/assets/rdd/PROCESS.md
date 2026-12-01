@@ -75,6 +75,8 @@ resolves; it does not prove that the source supports the claim.
 | `TEST_CASE` | ID, title, existing revision and approval attribution; typed links to requirements, criteria and code |
 | `TEST_RESULT` | Current actual outcome for one criterion and TestCase, with scoped result-to-criterion and result-to-TestCase Traces |
 | `EC` | Engineering Constraint record, ref `EC-<number>`: a human-owned rule of the System, Proposed, Active or Deactivated, effective from a person's accept to a person's deactivate, authored through `rdd-constraint`; its own item, never a requirement kind |
+| `Constraint review` | One recorded judgement of an Epic plan's requirements, or of one requirement, against the System's Active Engineering Constraints: per requirement the constraints judged, the links it proposes (constraint, revision, reason, evidence kind) and the gaps, rules relevant to the plan that no requirement carries; recorded by the agent present through `constraints review record`, it writes no Trace and supersedes the Epic's earlier unapproved review |
+| `Link state` | A requirement's standing against the Active constraints: Never reviewed, Review proposed, Approved on <date> by <person>, or Outdated with its cause (text changed, EC-<n> accepted or EC-<n> revised since approval); a person's approval with a `USER:` reason (`constraints link approve`) writes the `governed_by` Traces from the requirement to the confirmed constraints' current revisions and retires the links left out |
 
 Requirement and Epic identifiers come from the authoritative process store.
 Use those IDs in plans, code/test links, review notes and evidence.
@@ -157,9 +159,16 @@ session entry and before the agent plans and before it builds, with
 `constraints get <ref>`; the Active text is the current revision, not the row
 text when a change is pending. The review bundle carries them as
 `engineering_constraints` (ref, revision, title, statement, rationale and
-verification method), and the cold review reads them beside the planning
+verification method) and each plan requirement's link state as `link_states`,
+and the cold review reads them beside the planning
 contexts. Unlike a planning context, a constraint accepted or changed after a
-plan review does not outdate that review. A finding that cites a constraint
+plan review does not outdate that review. The `constraint_review` planning gate
+reads the Active constraints: while the System has at least one and the Epic
+is PROPOSED, each requirement of the plan needs an approved and current link
+state, read with `constraints review show <id>` and approved by a person with
+`constraints link approve <id> --file approve.json --reason "USER:<date>: ..."`
+after the agent recorded the constraint review (`rdd-plan`); a review finding
+citing one stays information only: a finding that cites a constraint
 names it as `EC-<number>` with the revision read and is information, not a
 verdict; a finding whose only ground is a constraint is recorded with severity
 `note` and blocks no gate.
@@ -764,7 +773,7 @@ The four Epic gates and their CLI checks are:
 
 | Epic gate | Required conditions | CLI check |
 |---|---|---|
-| Plan readiness (`plan-ready`) | Saved requirements, criteria, code/test traces, test definitions and verification obligations; answered decisions; current independent plan review and resolved material findings. | `modernpath epics gates check <epic-id> --phase plan-ready --json` |
+| Plan readiness (`plan-ready`) | Saved requirements, criteria, code/test traces, test definitions and verification obligations; answered decisions; current independent plan review and resolved material findings; while the System has Active Engineering Constraints, an approved and current link state for each requirement of the plan (the blocker `constraint_review` names each requirement whose state is missing or outdated with its cause). | `modernpath epics gates check <epic-id> --phase plan-ready --json` |
 | Implementation approval (`implementation`) | Plan readiness and requirements available for ownership. Approval reads the current saved plan, decisions and applicable separate review under server locks. | `modernpath epics gates check <epic-id> --phase implementation --json` |
 | Completion review (`completion-review`) | Intact membership and ownership, passing current proof for every criterion, current implementation review confirming scope, and resolved material findings. | `modernpath epics gates check <epic-id> --phase completion-review --json` |
 | Completion approval (`completion`) | Completion-review conditions while the Epic is IN_REVIEW. Approval rechecks eligible current database state under locks and requires the user's explicit decision. | `modernpath epics gates check <epic-id> --phase completion --json` |
@@ -848,6 +857,10 @@ stored traces in `trace_ids`. These leave a plan review current: a trace added,
 changed or left out of the plan's `traces` that is neither a test's verifies
 link nor a modernizes trace, a renamed test, a requirement's grouping, the same
 answer recorded again and a selection change.
+
+A `governed_by` trace, written only by a person's link-state approval, is not a
+stored trace of the plan and never outdates a plan review; the approval of a
+requirement's link state leaves the plan review current.
 
 Present the current saved plan and effective human decisions before implementation
 approval, and the approved proposal, published baseline, outcomes, findings and

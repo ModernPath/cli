@@ -10,7 +10,11 @@ relevant human decisions, sources, code changes and test evidence. Read those
 inputs first. The bundle's `engineering_constraints` are the System's Active
 Engineering Constraints (ref, revision, title, statement, rationale and
 verification method), read beside the planning contexts; the plan or change is
-held to them as written. Report missing inputs explicitly; do not substitute another
+held to them as written. The bundle's `link_states` are read beside
+`engineering_constraints`: one row per requirement of the plan with its link
+state (never_run, proposed, approved, outdated with causes) and its approved
+links; a state that is not approved is the `constraint_review` gate's to hold
+and is named as a note, not a finding. Report missing inputs explicitly; do not substitute another
 Epic, later proposal or remembered approval.
 Name a part the server did not put in the bundle, such as TestCase titles or
 planning contexts, once, under limitations, and raise no finding for its

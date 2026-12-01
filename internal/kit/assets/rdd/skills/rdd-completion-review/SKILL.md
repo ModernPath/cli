@@ -49,6 +49,10 @@ still-published requirements, ownership, implementation, traces and evidence.
    authoritative completion presentation before asking.
    Present its exact approved proposal, current published content, evidence,
    findings, risks and any unfinished scope to the human.
+   Present each requirement's link state (`constraints review show <id>`)
+   beside the evidence: Approved on <date> by <person> with its governed-by
+   links; an Epic in review keeps its approved states, and a newer constraint
+   revision is a note, not a cause.
    Show the full run's result and link, and each fix made after a full-run
    failure, beside the Epic's proof, and say so when the full run has not
    passed. The human's approval waits for a passing full run that contains the

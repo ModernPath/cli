@@ -44,13 +44,17 @@ const constraintAgentHelp = "Slug of the agent that ran this command; sent as th
 func init() { rootCmd.AddCommand(newConstraintsCommand(cliEnvLoad)) }
 
 func newConstraintsCommand(load func() (*cliEnv, error)) *cobra.Command {
-	parent := &cobra.Command{Use: "constraints", Short: "Record, accept and deactivate the Engineering Constraints of the bound System",
+	parent := &cobra.Command{Use: "constraints", Short: "Record, accept and deactivate the Engineering Constraints of the bound System, and review Epic plans against them",
 		Long: `An Engineering Constraint is a rule of the System in a person's words, with the ref
 EC-<number> and the states proposed, active and deactivated. Any workspace member
 records one with create and corrects it with update; the person accepts it with a
 USER: reason, which writes the revision every Epic is held to, and deactivates it
 with a USER: reason when it no longer applies. Every write takes --agent <slug> to
-name the agent that ran it; the signed-in person stays the actor of record.`}
+name the agent that ran it; the signed-in person stays the actor of record.
+'constraints review record' and 'review show' record and read the constraint review
+of an Epic plan against the active constraints; 'constraints link approve' is the
+person's approval of each requirement's link state, which writes its governed_by
+traces.`}
 
 	create := &cobra.Command{Use: "create", Short: "Propose an Engineering Constraint from a JSON file", Args: cobra.NoArgs,
 		Long: `Create a proposed Engineering Constraint of the bound System from a JSON object
@@ -233,6 +237,9 @@ oldest first, each with its actor, agent and reason. --json prints the record as
 		}}
 	get.Flags().Bool("json", false, "Emit JSON")
 	parent.AddCommand(get)
+	// Epic 554 (SR-5141): the constraint review of an Epic plan and the
+	// person's approval of each requirement's link state.
+	parent.AddCommand(newConstraintReviewCommand(load), newConstraintLinkCommand(load))
 	return parent
 }
 
@@ -246,9 +253,9 @@ func constraintActionRun(load func() (*cliEnv, error), action string, needsReaso
 		}
 		payload := map[string]any{}
 		if needsReason {
-			reason, _ := cmd.Flags().GetString("reason")
-			if !strings.HasPrefix(reason, "USER:") || strings.TrimSpace(strings.TrimPrefix(reason, "USER:")) == "" {
-				return fmt.Errorf("%s", constraintReasonRefusal)
+			reason, err := constraintUserReason(cmd)
+			if err != nil {
+				return err
 			}
 			payload["reason"] = reason
 		}

@@ -33,3 +33,47 @@ func TestCLIReferencePhaseMapNamesTheConstraintsRead(t *testing.T) {
 		}
 	}
 }
+
+// Epic 554 (SR-5141 criterion eb600a06): the rows Plan, Cold review,
+// Implementation approval, Review publish and complete and Constraints name
+// the constraint review commands, and the refusal glossary has a row for each
+// new code.
+// TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
+func TestCLIReferencePhaseMapNamesTheConstraintReviewCommands(t *testing.T) {
+	ref := renderCLIReference(rootCmd)
+	loop := ref[:strings.Index(ref, "## Global flags")]
+	for _, want := range []struct{ row, text string }{
+		{"| Plan |", "`constraints review record <id> --file run.json`"},
+		{"| Plan |", "`constraints review show <id>`"},
+		{"| Plan |", "`constraints link approve <id> --file approve.json --reason \"USER:<date>: ...\"`"},
+		{"| Plan |", "link state"},
+		{"| Cold review |", "`link_states`"},
+		{"| Implementation approval |", "`constraints review show <id>`"},
+		{"| Implementation approval |", "`constraint_review`"},
+		{"| Implementation approval |", "`constraints link approve`"},
+		{"| Review, publish and complete |", "`constraints review show <id>`"},
+		{"| Review, publish and complete |", "link state"},
+		{"| Constraints |", "`constraints review record <epic-id> --file run.json"},
+		{"| Constraints |", "`constraints review show <epic-id>"},
+		{"| Constraints |", "`constraints link approve <epic-id> --file approve.json --reason \"USER:<date>: ...\""},
+		{"| Constraints |", "`requirements get <ref> --fields link_state`"},
+		{"| Constraints |", "`traces list --relation governed_by`"},
+		{"| Constraints |", "Never reviewed, Review proposed, Approved on <date> by <person>, Outdated"},
+	} {
+		if row := phaseRow(t, loop, want.row); !strings.Contains(row, want.text) {
+			t.Errorf("the %s row does not carry %q: %s", want.row, want.text, row)
+		}
+	}
+	for _, code := range []string{"constraint_not_active", "criterion_outside_requirement", "invalid_evidence_kind", "requirement_outside_plan", "requirement_owned", "epic_not_proposed", "review_too_large", "no_active_constraints", "governed_by_trace_not_planned"} {
+		cells := strings.Split(strings.Trim(glossaryRow(t, loop, code), "| "), " | ")
+		if len(cells) != 4 {
+			t.Errorf("the %s row has %d cells, want 4: %q", code, len(cells), cells)
+		}
+	}
+	if row := glossaryRow(t, loop, "human_decision_required"); !strings.Contains(row, "`constraints link approve`") {
+		t.Errorf("the human_decision_required row does not name link approve: %s", row)
+	}
+	if row := glossaryRow(t, loop, "constraint_review"); !strings.Contains(row, "gate") || !strings.Contains(row, "`constraints link approve") {
+		t.Errorf("the constraint_review gate row does not name the approval that clears it: %s", row)
+	}
+}

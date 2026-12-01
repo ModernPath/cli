@@ -133,3 +133,27 @@ func TestColdReviewFetchesThePlanReviewBundleWithThePlanReadyPhase(t *testing.T)
 		[]string{"Fetch the plan review bundle with `--phase plan-ready`. Only with the phase does it hold the earlier reviews of this planning cycle, their findings and their recorded resolutions, and in `readiness` the gate's causes."},
 		nil)
 }
+
+// Epic 554 (SR-5141 criterion eb600a06): the Plan row and the rdd-plan skill,
+// rendered or packaged and installed, record the constraint review and ask for
+// the link-state approval before the independent review.
+// TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
+func TestPlanRowAndSkillRecordTheConstraintReviewBeforeTheIndependentReview(t *testing.T) {
+	root := planningLoopInstalledRoot(t)
+	var rows []planningLoopText
+	for _, ref := range []planningLoopText{
+		{"rendered CLI reference", renderCLIReference(rootCmd)},
+		{"installed " + cliReferenceTarget, planningLoopInstalledFile(t, root, cliReferenceTarget)},
+	} {
+		loop := ref.text[:strings.Index(ref.text, "## Global flags")]
+		rows = append(rows, planningLoopText{"Plan row of the " + ref.name, g1Folded(phaseRow(t, loop, "| Plan |"))})
+	}
+	requirePlanningLoopWording(t, rows,
+		[]string{"`constraints review record <id> --file run.json`", "`constraints link approve <id> --file approve.json --reason \"USER:<date>: ...\"`", "before the independent review"},
+		nil)
+	requirePlanningLoopWording(t,
+		planningLoopKitTexts(t, root, []string{"assets/rdd/skills/rdd-plan/SKILL.md"},
+			".modernpath/rdd/skills/rdd-plan/SKILL.md", ".claude/skills/rdd-plan/SKILL.md"),
+		[]string{"record the constraint review of the saved plan", "before you delegate the independent review"},
+		nil)
+}

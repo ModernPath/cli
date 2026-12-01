@@ -117,3 +117,115 @@ func TestInstalledSkillsReadTheEngineeringConstraints(t *testing.T) {
 		}
 	}
 }
+
+// Epic 554 (SR-5141 criterion eb600a06): the kit asks for the link-state
+// approval before the independent review and presents the link states at
+// session entry, implementation approval and completion review. PROCESS.md
+// names the link states in the plan-readiness row, says the constraint_review
+// gate reads the Active constraints while a citing finding stays information,
+// that a governed_by trace never outdates a review, and defines the two words.
+
+const (
+	constraintsReviewRecord = "constraints review record <id> --file run.json"
+	constraintsReviewShow   = "constraints review show <id>"
+	constraintsLinkApprove  = "constraints link approve <id> --file approve.json --reason \"user:<date>: ...\""
+)
+
+// TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
+func TestInstalledProcessNamesTheLinkStates(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	installed := installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md")
+	process := planningContextText(installed)
+	for _, phrase := range []string{
+		// The vocabulary rows beside EC.
+		"| constraint review |",
+		"| link state |",
+		"never reviewed, review proposed, approved on <date> by <person>, or outdated",
+		// The Active-constraints section: the gate reads them; a finding stays information.
+		"the constraint_review planning gate reads the active constraints",
+		"a review finding citing one stays information only",
+		"the review bundle carries them as engineering_constraints",
+		"each plan requirement's link state as link_states",
+		constraintsReviewShow,
+		constraintsLinkApprove,
+		// The stored_trace definition: a link approval never outdates a review.
+		"a governed_by trace, written only by a person's link-state approval, is not a stored trace of the plan and never outdates a plan review",
+	} {
+		if !strings.Contains(process, phrase) {
+			t.Errorf("the installed PROCESS.md is missing %q", phrase)
+		}
+	}
+	row := ""
+	for _, line := range strings.Split(string(installed), "\n") {
+		if strings.HasPrefix(line, "| Plan readiness (`plan-ready`) |") {
+			row = planningContextText([]byte(line))
+		}
+	}
+	if row == "" {
+		t.Fatal("the gate table has no plan-readiness row")
+	}
+	for _, phrase := range []string{"an approved and current link state for each requirement of the plan", "constraint_review"} {
+		if !strings.Contains(row, phrase) {
+			t.Errorf("the plan-readiness row does not say %q: %s", phrase, row)
+		}
+	}
+}
+
+// TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
+func TestInstalledSkillsPresentTheLinkStates(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	for _, skill := range []struct {
+		name    string
+		phrases []string
+	}{
+		{"rdd-plan", []string{
+			"record the constraint review of the saved plan",
+			constraintsReviewRecord,
+			"show the person its proposals and gaps",
+			constraintsReviewShow,
+			"ask the person to approve each requirement's link state",
+			constraintsLinkApprove,
+			"before you delegate the independent review",
+		}},
+		{"rdd-start", []string{
+			"read each requirement's link state with " + constraintsReviewShow,
+			"never reviewed, review proposed, approved on <date> by <person>, or outdated with its cause",
+		}},
+		{"rdd-entry-review", []string{
+			"present each requirement's link state (" + constraintsReviewShow + ")",
+			"constraint_review",
+			"constraints link approve",
+		}},
+		{"rdd-completion-review", []string{
+			"present each requirement's link state (" + constraintsReviewShow + ")",
+		}},
+	} {
+		asset, err := assets.ReadFile("assets/rdd/skills/" + skill.name + "/SKILL.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		canonical := installedKitFile(t, root, ".modernpath", "rdd", "skills", skill.name, "SKILL.md")
+		claude := installedKitFile(t, root, ".claude", "skills", skill.name, "SKILL.md")
+		if !bytes.Equal(asset, canonical) || !bytes.Equal(canonical, claude) {
+			t.Errorf("%s: the installed copies differ from the embedded asset", skill.name)
+		}
+		text := planningContextText(canonical)
+		for _, phrase := range skill.phrases {
+			if !strings.Contains(text, phrase) {
+				t.Errorf("the installed %s is missing %q", skill.name, phrase)
+			}
+		}
+		if skill.name == "rdd-plan" {
+			record, handoff := strings.Index(text, constraintsReviewRecord), strings.Index(text, "hand off for independent review")
+			if record < 0 || handoff < 0 || record > handoff {
+				t.Errorf("rdd-plan must record the constraint review before the hand-off for independent review (positions %d, %d)", record, handoff)
+			}
+		}
+	}
+}
