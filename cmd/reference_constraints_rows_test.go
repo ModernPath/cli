@@ -107,3 +107,54 @@ func TestCLIReferenceNamesTheWorkspaceConstraintScope(t *testing.T) {
 		}
 	}
 }
+
+// Epic 556 (SR-5171 criterion 926bbfb4): the Constraints row names the file
+// key `rulebook` and the `rulebooks` group; the glossary gains the five
+// server rows and the `unknown rulebook` cli row with what clears each; the
+// file-key row lists rulebook; the scope_mismatch row covers a Workspace
+// Rulebook; the constraints group's help and the file help name the key and
+// the group; `constraints list` documents --rulebook.
+// TestCase 60af815b-fb19-4109-a2ad-eff29f8dabb9
+func TestCLIReferenceDocumentsTheRulebooks(t *testing.T) {
+	ref := renderCLIReference(rootCmd)
+	loop := ref[:strings.Index(ref, "## Global flags")]
+	row := phaseRow(t, loop, "| Constraints |")
+	for _, want := range []string{"`rulebook`", "`rulebooks list [--workspace]`", "`rulebooks create <name>`", "`rulebooks rename <name> <new name>`", "`rulebooks reorder <name>...`", "`rulebooks delete <name>`", "Not in a Rulebook", "`constraints list --rulebook <name>`"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the Constraints row does not carry %q: %s", want, row)
+		}
+	}
+	for _, code := range []string{"rulebook_name_required", "rulebook_name_taken", "rulebook_ids_mismatch", "rulebook_not_found", "rulebook_scope"} {
+		cells := strings.Split(strings.Trim(glossaryRow(t, loop, code), "| "), " | ")
+		if len(cells) != 4 || cells[1] != "server 422" || strings.TrimSpace(cells[2]) == "" || strings.TrimSpace(cells[3]) == "" {
+			t.Errorf("the %s row must give server 422, the cause and what clears it: %q", code, cells)
+		}
+	}
+	cells := strings.Split(strings.Trim(glossaryRow(t, loop, "unknown rulebook"), "| "), " | ")
+	if len(cells) != 4 || cells[1] != "cli" || !strings.Contains(cells[2], "nothing was sent") || !strings.Contains(cells[3], "`rulebooks list") {
+		t.Errorf("the unknown rulebook row must be a cli refusal that sent nothing, cleared by the list: %q", cells)
+	}
+	if row := glossaryRow(t, loop, "unsupported constraint field"); !strings.Contains(row, "rulebook") {
+		t.Errorf("the file-key row does not list rulebook: %s", row)
+	}
+	if row := glossaryRow(t, loop, "scope_mismatch"); !strings.Contains(row, "Workspace Rulebook") || !strings.Contains(row, "`rulebooks rename`") {
+		t.Errorf("the scope_mismatch row does not cover a Workspace Rulebook named by a System rulebooks write: %s", row)
+	}
+	if group := referenceSection(t, ref, "modernpath constraints"); !strings.Contains(group, "'rulebooks' group") || !strings.Contains(group, "Not in a Rulebook") {
+		t.Errorf("the constraints group's help does not name the Rulebook and the rulebooks group:\n%s", group)
+	}
+	for _, section := range []string{"modernpath constraints create", "modernpath constraints update"} {
+		body := referenceSection(t, ref, section)
+		for _, want := range []string{`"rulebook":"..."`, "`rulebooks list`", `unknown rulebook "<name>"`, "null"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("section %q does not document %q", section, want)
+			}
+		}
+	}
+	if body := referenceSection(t, ref, "modernpath constraints list"); !strings.Contains(body, "--rulebook") || !strings.Contains(body, "<rulebook>  <title>") {
+		t.Errorf("constraints list does not document --rulebook and the Rulebook column:\n%s", body)
+	}
+	if body := referenceSection(t, ref, "modernpath constraints get"); !strings.Contains(body, "rulebook:") {
+		t.Errorf("constraints get does not document its rulebook line:\n%s", body)
+	}
+}

@@ -222,7 +222,7 @@ func TestRddConstraintSkillStepsShapesRefusalsAndWrites(t *testing.T) {
 		"`modernpath constraints accept <ref> --reason \"USER:<date>: ...\"`",
 		"`modernpath constraints deactivate <ref> --reason \"USER:<date>: ...\"`",
 		"forbidden for the skill, as are editing an Active rule's effective text and any store write from a delegated agent",
-		`{"title": "...", "statement": "...", "rationale": "...", "verification_method": "..."}`,
+		`{"title": "...", "statement": "...", "rationale": "...", "verification_method": "...", "rulebook": "..."}`,
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("the interfaces lack %q", phrase)
@@ -236,4 +236,114 @@ func firstLines(body string, n int) string {
 		lines = lines[:n]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// Epic 556 (SR-5171 criterion 926bbfb4): the skill says that when the person
+// names a Rulebook the file carries "rulebook": "<name>", shows the key in
+// its example and says a Rulebook is a list for reading, not a scope; nothing
+// else in the kit reads a Rulebook (the PR review and cold review skills and
+// the two reviewer definitions name none).
+// TestCase 60af815b-fb19-4109-a2ad-eff29f8dabb9
+func TestRddConstraintSkillNamesTheRulebookKeyAndTheReviewersReadNone(t *testing.T) {
+	raw := rddConstraintSkillText(t)
+	text := strings.Join(strings.Fields(raw), " ")
+	for _, phrase := range []string{
+		"When the person names a Rulebook, the file carries `\"rulebook\": \"<name>\"`",
+		"a Rulebook is a list for reading, not a scope",
+		`{"title": "...", "statement": "...", "rationale": "...", "verification_method": "...", "rulebook": "..."}`,
+		"`modernpath rulebooks list`",
+	} {
+		if !strings.Contains(text, phrase) {
+			t.Errorf("the skill lacks %q", phrase)
+		}
+	}
+	for _, asset := range []string{
+		"assets/rdd/skills/rdd-pr-review/SKILL.md",
+		"assets/rdd/skills/rdd-cold-review/SKILL.md",
+		"assets/agents/rdd-cold-reviewer.md",
+		"assets/agents/rdd-pr-reviewer.md",
+		"assets/agents-codex/rdd-cold-reviewer.toml",
+		"assets/agents-codex/rdd-pr-reviewer.toml",
+		"assets/rdd/PROCESS.md",
+	} {
+		body, err := assets.ReadFile(asset)
+		if err != nil {
+			t.Fatalf("%s: %v", asset, err)
+		}
+		if strings.Contains(strings.ToLower(string(body)), "rulebook") {
+			t.Errorf("%s reads a Rulebook; the review, the link and the gate treat every constraint alike", asset)
+		}
+	}
+}
+
+// Epic 556 (SR-5171 criterion 926bbfb4): the records of the kit-owning
+// workspace describe the Rulebook: the CLI CHANGELOG under Unreleased, the
+// data model, the API contract, the feature page and the terminology row
+// Rulebook after Workspace constraint. Skips in any other checkout.
+// TestCase 60af815b-fb19-4109-a2ad-eff29f8dabb9
+func TestRulebookRecordsDescribeTheTableTheRoutesAndTheTerm(t *testing.T) {
+	root := repoRoot(t)
+	if root == "" {
+		t.Skip("not the kit-owning workspace")
+	}
+	read := func(parts ...string) string {
+		body, err := os.ReadFile(filepath.Join(append([]string{root}, parts...)...))
+		if err != nil {
+			t.Fatalf("%v: %v", parts, err)
+		}
+		return string(body)
+	}
+	changelog := read("modernpath-core", "tools", "modernpath", "CHANGELOG.md")
+	start := strings.Index(changelog, "## Unreleased")
+	if start < 0 {
+		t.Fatal("the CLI CHANGELOG has no ## Unreleased section")
+	}
+	unreleased := changelog[start:]
+	if next := strings.Index(unreleased[1:], "\n## "); next >= 0 {
+		unreleased = unreleased[:next+1]
+	}
+	for _, want := range []string{"`rulebooks list [--workspace] [--json]`", "`rulebook`", "`--rulebook <name>`", "Epic 556"} {
+		if !strings.Contains(unreleased, want) {
+			t.Errorf("the CHANGELOG's Unreleased section lacks %q", want)
+		}
+	}
+	data := read("docs", "data", "40-data-model.md")
+	for _, want := range []string{"`engineering_rulebooks`", "`rulebook_id`", "engineering_rulebooks_scope_name_index", "`filed`"} {
+		if !strings.Contains(data, want) {
+			t.Errorf("docs/data/40-data-model.md lacks %q", want)
+		}
+	}
+	api := read("docs", "07-api-contracts.md")
+	for _, want := range []string{"## Rulebooks", "/api/v1/systems/:system_id/engineering-rulebooks", "/api/v1/workspace/engineering-rulebooks", "`rulebook_id`", "`rulebooks`", "rulebook_name_taken", "rulebook_scope"} {
+		if !strings.Contains(api, want) {
+			t.Errorf("docs/07-api-contracts.md lacks %q", want)
+		}
+	}
+	feature := read("docs", "features", "engineering-constraints.md")
+	for _, want := range []string{"Not in a Rulebook", "Manage Rulebooks", "`modernpath rulebooks", "--rulebook"} {
+		if !strings.Contains(feature, want) {
+			t.Errorf("docs/features/engineering-constraints.md lacks %q", want)
+		}
+	}
+	terms := read("company-brand-brain", "terminology.md")
+	workspaceRow, rulebookRow := -1, -1
+	for i, line := range strings.Split(terms, "\n") {
+		switch {
+		case strings.HasPrefix(line, "| Workspace constraint |"):
+			workspaceRow = i
+		case strings.HasPrefix(line, "| Rulebook |"):
+			rulebookRow = i
+			for _, want := range []string{"Comms and UI: Rulebook", "Not in a Rulebook", "`engineering_rulebooks`", "`rulebook_id`", "ordered list of constraints", "a scope: the review, the link and the gate treat every constraint alike", "keeps its EC ref", "Epic 556"} {
+				if !strings.Contains(line, want) {
+					t.Errorf("the terminology row Rulebook lacks %q: %s", want, line)
+				}
+			}
+		}
+	}
+	if rulebookRow < 0 {
+		t.Fatal("company-brand-brain/terminology.md has no row Rulebook")
+	}
+	if rulebookRow != workspaceRow+1 {
+		t.Errorf("the row Rulebook (line %d) does not follow the row Workspace constraint (line %d)", rulebookRow+1, workspaceRow+1)
+	}
 }

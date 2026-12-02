@@ -112,12 +112,15 @@ the Workspace admin's.
 The constraint file is one JSON object:
 
 ```json
-{"title": "...", "statement": "...", "rationale": "...", "verification_method": "..."}
+{"title": "...", "statement": "...", "rationale": "...", "verification_method": "...", "rulebook": "..."}
 ```
 
 `title` and `statement` are required; `rationale` and `verification_method`
-are optional, and an absent or blank one is stored as empty. Any other key is
-refused.
+are optional, and an absent or blank one is stored as empty. When the person
+names a Rulebook, the file carries `"rulebook": "<name>"`, a name from
+`modernpath rulebooks list`; a Rulebook is a list for reading, not a scope,
+so it changes neither the rule nor the route; an absent key sends no Rulebook
+(a new rule is then Not in a Rulebook). Any other key is refused.
 
 Report the ref and the state read back, the refs of any duplicate or conflict
 found, and the drafted acceptance reason. Acceptance stays with the person.

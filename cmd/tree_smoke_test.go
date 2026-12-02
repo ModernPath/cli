@@ -402,6 +402,12 @@ var leafDispositions = map[string]disposition{
 	"constraints deactivate": {kind: dispExecute, args: []string{"constraints", "deactivate", "EC-1", "--reason", "USER:smoke", "--json"}},
 	"constraints list":       {kind: dispExecute, args: []string{"constraints", "list", "--state", "active", "--json"}},
 	"constraints get":        {kind: dispExecute, args: []string{"constraints", "get", "EC-1", "--json"}},
+	// Epic 556 (SR-5171): the Rulebooks; rename, reorder and delete read the list first.
+	"rulebooks list":    {kind: dispExecute, args: []string{"rulebooks", "list", "--json"}},
+	"rulebooks create":  {kind: dispExecute, args: []string{"rulebooks", "create", "Smoke", "--json"}},
+	"rulebooks rename":  {kind: dispExecute, args: []string{"rulebooks", "rename", "Smoke", "Smoke two", "--json"}},
+	"rulebooks reorder": {kind: dispExecute, args: []string{"rulebooks", "reorder", "Smoke", "--json"}},
+	"rulebooks delete":  {kind: dispExecute, args: []string{"rulebooks", "delete", "Smoke", "--json"}},
 	// Epic 554 (SR-5141): the constraint review of an Epic plan and the person's link-state approval.
 	"constraints review record":         {kind: dispExecute, args: []string{"constraints", "review", "record", "42", "--file", "-", "--json"}},
 	"constraints review show":           {kind: dispExecute, args: []string{"constraints", "review", "show", "42", "--json"}},

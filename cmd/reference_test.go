@@ -259,7 +259,8 @@ func TestCLIReferenceDocumentsTheConstraintsCommands(t *testing.T) {
 	if !strings.Contains(loop, "`unsupported constraint field`") {
 		t.Error("the refusal glossary has no cli row for the constraint file refusals")
 	}
-	example := `{"title":"...","statement":"...","rationale":"...","verification_method":"..."}`
+	// Epic 556 (SR-4918 criterion d6e13478): the example carries the optional rulebook key.
+	example := `{"title":"...","statement":"...","rationale":"...","verification_method":"...","rulebook":"..."}`
 	for _, section := range []string{"modernpath constraints create", "modernpath constraints update"} {
 		body := referenceSection(t, ref, section)
 		for _, want := range []string{example, "`--file -`", "title", "statement", "verification_method", "rationale", "USER:", "unsupported constraint field"} {

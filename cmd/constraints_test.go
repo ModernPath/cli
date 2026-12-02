@@ -48,7 +48,7 @@ func constraintRecordJSON(ref, state string, number int, revision any) string {
 		"id": "11111111-1111-4111-8111-111111111111", "ref": ref, "number": number, "state": state, "system_id": 4, "scope": "system",
 		"title": "Phoenix controllers call Core, not Repo", "statement": "A controller never calls Aiengine.Repo.",
 		"rationale": "The Core boundary keeps authorization in one place.", "verification_method": "Read the diff for Repo calls in a controller.",
-		"current_revision": revision, "pending_change": false,
+		"current_revision": revision, "pending_change": false, "rulebook": nil,
 		"created_by":  map[string]any{"id": 7, "name": "Ivan"},
 		"inserted_at": "2026-11-17T10:00:00Z", "updated_at": "2026-11-17T10:00:00Z",
 	}
@@ -84,6 +84,10 @@ func TestConstraintsCreateAndUpdateRefuseAnInvalidFileBeforeLoading(t *testing.T
 		{`{"title":"t","statement":"s","verification_method":"v","state":"active"}`, `unsupported constraint field "state"`},
 		{`{"title":"t","statement":"s","verification_method":"v","system_id":4}`, `unsupported constraint field "system_id"`},
 		{`{"title":"t","statement":"s","verification_method":"v","rationale":7}`, `"rationale"`},
+		// Epic 556 (SR-4918 criterion d6e13478): rulebook is a string or null, nothing else; a blank name names no Rulebook.
+		{`{"title":"t","statement":"s","rulebook":7}`, `"rulebook"`},
+		{`{"title":"t","statement":"s","rulebook":""}`, `"rulebook"`},
+		{`{"title":"t","statement":"s","rulebook":"GDPR","rulebook_id":"x"}`, `unsupported constraint field "rulebook_id"`},
 		{`{"title":5,"statement":"s","verification_method":"v"}`, `"title"`},
 		{`[]`, "JSON object"},
 	} {
@@ -352,7 +356,8 @@ func TestConstraintsListPrintsRowsAndTakesAStateFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Epic 555 (SR-5167): the scope column follows the state.
-	want := "EC-3  proposed  system  rev -  No raw tasks\nEC-12  active  system  rev 2  Phoenix controllers call Core, not Repo\nEC-15  deactivated  system  rev 1  Log JSON to stdout\n"
+	// Epic 556 (SR-5171): the Rulebook column follows the revision, "-" when the row is filed in none.
+	want := "EC-3  proposed  system  rev -  -  No raw tasks\nEC-12  active  system  rev 2  -  Phoenix controllers call Core, not Repo\nEC-15  deactivated  system  rev 1  -  Log JSON to stdout\n"
 	if out != want {
 		t.Fatalf("list text = %q\nwant %q", out, want)
 	}
@@ -620,7 +625,7 @@ func TestConstraintsListPrintsTheScopeAndTakesWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "EC-3  proposed  system  rev -  No raw tasks\nEC-4  active  workspace  rev 1  Services log JSON to stdout\n"
+	want := "EC-3  proposed  system  rev -  -  No raw tasks\nEC-4  active  workspace  rev 1  -  Services log JSON to stdout\n"
 	if out != want {
 		t.Fatalf("list text = %q\nwant %q", out, want)
 	}
@@ -759,5 +764,241 @@ func TestConstraintsAcceptAndDeactivateHelpNameTheWorkspaceAdmin(t *testing.T) {
 		if strings.Contains(out, "--workspace") {
 			t.Errorf("%v offers --workspace, which it does not use:\n%s", args, out)
 		}
+	}
+}
+
+// Epic 556 (SR-5171 criterion c802a298, SR-4918 criterion d6e13478): the
+// constraint file's optional key rulebook, resolved through the rulebooks list
+// before posting; the Rulebook column and --rulebook filter of list; the
+// rulebook line of get.
+
+// TestCase 6c236677-45f7-4a00-bb86-edc471bf7ba3
+func TestConstraintsFileRulebookKeyIsValidatedLocallyAsAStringOrNull(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{`{"title":"t","statement":"s","rulebook":"GDPR"}`, ""},
+		{`{"title":"t","statement":"s","rulebook":null}`, ""},
+		{`{"title":"t","statement":"s"}`, ""},
+		{`{"title":"t","statement":"s","rulebook":7}`, `constraint field "rulebook" must be a Rulebook name or null`},
+		{`{"title":"t","statement":"s","rulebook":true}`, `constraint field "rulebook" must be a Rulebook name or null`},
+		{`{"title":"t","statement":"s","rulebook":" "}`, `constraint field "rulebook" must be a Rulebook name or null`},
+		// null is admitted for this key alone.
+		{`{"title":"t","statement":"s","rationale":null}`, `constraint field "rationale" must be a string`},
+		{`{"title":"t","statement":null}`, `constraint field "statement" must be a string`},
+	} {
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(tc.input), &payload); err != nil {
+			t.Fatal(err)
+		}
+		err := validateConstraintFile(payload)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: unexpected error %v", tc.input, err)
+		case tc.want != "" && (err == nil || err.Error() != tc.want):
+			t.Errorf("%s: error = %v; want %q", tc.input, err, tc.want)
+		}
+	}
+}
+
+// TestCase 6c236677-45f7-4a00-bb86-edc471bf7ba3
+func TestConstraintsCreateAndUpdateResolveTheRulebookNameBeforePosting(t *testing.T) {
+	var calls []constraintCall
+	server := routedServer(t, map[string]fakeRoute{
+		"GET " + rulebooksBasePath:                        {200, systemRulebooksJSON},
+		"GET " + workspaceRulebooksBasePath:               {200, workspaceRulebooksJSON},
+		"POST " + constraintsBasePath:                     {201, constraintRecordJSON("EC-12", "proposed", 12, nil)},
+		"POST " + workspaceConstraintsBasePath:            {201, workspaceConstraintRecordJSON("EC-4", "proposed", 4, nil)},
+		"PATCH " + constraintsBasePath + "/EC-3":          {200, constraintRecordJSON("EC-3", "proposed", 3, nil)},
+		"PATCH " + workspaceConstraintsBasePath + "/EC-4": {200, workspaceConstraintRecordJSON("EC-4", "proposed", 4, nil)},
+	}, &calls)
+	defer server.Close()
+	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+
+	// A System create names "gdpr": the System's own "GDPR" wins over the Workspace's "gdpr".
+	out, err := runConstraints(t, load, `{"title":"t","statement":"s","rulebook":"gdpr"}`, "create", "--file", "-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "EC-12  proposed\n" {
+		t.Fatalf("receipt = %q", out)
+	}
+	if len(calls) != 2 || calls[0].method != "GET" || calls[0].path != rulebooksBasePath || calls[1].method != "POST" || calls[1].path != constraintsBasePath {
+		t.Fatalf("calls = %#v", calls)
+	}
+	if calls[1].body["rulebook_id"] != gdprSystemID || calls[1].body["system_id"] != float64(4) {
+		t.Fatalf("create body = %#v", calls[1].body)
+	}
+	if _, has := calls[1].body["rulebook"]; has {
+		t.Fatalf("the name was sent beside the id: %#v", calls[1].body)
+	}
+
+	// --workspace resolves the Workspace's Rulebooks alone.
+	calls = nil
+	if _, err := runConstraints(t, load, `{"title":"t","statement":"s","rulebook":"GDPR"}`, "create", "--file", "-", "--workspace"); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || calls[0].path != workspaceRulebooksBasePath || calls[1].path != workspaceConstraintsBasePath || calls[1].body["rulebook_id"] != gdprWorkspaceID {
+		t.Fatalf("create --workspace calls = %#v", calls)
+	}
+
+	// update with null unfiles: rulebook_id is sent as null, title and statement still ride along.
+	calls = nil
+	if _, err := runConstraints(t, load, `{"title":"t","statement":"s","rulebook":null}`, "update", "EC-3", "--file", "-"); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0].method != "PATCH" {
+		t.Fatalf("update null calls = %#v; want no rulebooks read and the one PATCH", calls)
+	}
+	if id, has := calls[0].body["rulebook_id"]; !has || id != nil || calls[0].body["title"] != "t" || calls[0].body["statement"] != "s" {
+		t.Fatalf("update null body = %#v", calls[0].body)
+	}
+	if _, has := calls[0].body["rulebook"]; has {
+		t.Fatalf("the null name was sent: %#v", calls[0].body)
+	}
+
+	// update with a name resolves it; --workspace through the Workspace list.
+	calls = nil
+	if _, err := runConstraints(t, load, `{"title":"t","statement":"s","rulebook":"privacy"}`, "update", "EC-4", "--file", "-", "--workspace"); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || calls[1].path != workspaceConstraintsBasePath+"/EC-4" || calls[1].body["rulebook_id"] != privacyWsID {
+		t.Fatalf("update --workspace calls = %#v", calls)
+	}
+
+	// An absent key sends no rulebook_id and reads no list.
+	calls = nil
+	if _, err := runConstraints(t, load, `{"title":"t","statement":"s"}`, "update", "EC-3", "--file", "-"); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("update without the key calls = %#v", calls)
+	}
+	for _, key := range []string{"rulebook", "rulebook_id"} {
+		if _, has := calls[0].body[key]; has {
+			t.Fatalf("%s was sent although the file omitted it: %#v", key, calls[0].body)
+		}
+	}
+
+	// An unknown name is refused locally after the list read: nothing is posted.
+	for _, args := range [][]string{{"create", "--file", "-"}, {"update", "EC-3", "--file", "-"}, {"create", "--file", "-", "--workspace"}} {
+		calls = nil
+		_, err := runConstraints(t, load, `{"title":"t","statement":"s","rulebook":"Nope"}`, args...)
+		if err == nil || err.Error() != `unknown rulebook "Nope"` {
+			t.Errorf("%v: error = %v", args, err)
+		}
+		if len(calls) != 1 || calls[0].method != "GET" {
+			t.Errorf("%v: calls = %#v; want the one list read", args, calls)
+		}
+	}
+	// A System-only Rulebook is unknown to a Workspace write.
+	calls = nil
+	if _, err := runConstraints(t, load, `{"title":"t","statement":"s","rulebook":"Logging"}`, "create", "--file", "-", "--workspace"); err == nil || err.Error() != `unknown rulebook "Logging"` {
+		t.Errorf("create --workspace with a System Rulebook: error = %v", err)
+	}
+}
+
+// TestCase 6c236677-45f7-4a00-bb86-edc471bf7ba3
+func TestConstraintsListPrintsTheRulebookColumnAndFiltersByRulebook(t *testing.T) {
+	list := `{"data":{"constraints":[
+	  {"id":"11111111-1111-4111-8111-111111111111","ref":"EC-3","number":3,"state":"proposed","scope":"system","system_id":4,"title":"No raw tasks","current_revision":null,"pending_change":false,"rulebook":{"id":"` + gdprSystemID + `","name":"GDPR","scope":"system"}},
+	  {"id":"22222222-2222-4222-8222-222222222222","ref":"EC-12","number":12,"state":"active","scope":"system","system_id":4,"title":"Phoenix controllers call Core, not Repo","current_revision":{"number":2},"pending_change":true,"rulebook":null},
+	  {"id":"33333333-3333-4333-8333-333333333333","ref":"EC-4","number":4,"state":"active","scope":"workspace","system_id":null,"title":"Services log JSON to stdout","current_revision":{"number":1},"pending_change":false,"rulebook":{"id":"` + gdprWorkspaceID + `","name":"gdpr","scope":"workspace"}}
+	]}}`
+	var calls []constraintCall
+	server := routedServer(t, map[string]fakeRoute{
+		"GET " + constraintsBasePath:                   {200, list},
+		"GET " + constraintsBasePath + "?state=active": {200, list},
+		"GET " + workspaceConstraintsBasePath:          {200, list},
+		"GET " + rulebooksBasePath:                     {200, systemRulebooksJSON},
+		"GET " + workspaceRulebooksBasePath:            {200, workspaceRulebooksJSON},
+	}, &calls)
+	defer server.Close()
+	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+
+	out, err := runConstraints(t, load, "", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "EC-3  proposed  system  rev -  GDPR  No raw tasks\nEC-12  active  system  rev 2  -  Phoenix controllers call Core, not Repo\nEC-4  active  workspace  rev 1  gdpr  Services log JSON to stdout\n"
+	if out != want {
+		t.Fatalf("list text = %q\nwant %q", out, want)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("list without --rulebook read the Rulebooks: %#v", calls)
+	}
+
+	// --rulebook gdpr on the System: the System's "GDPR" (not the Workspace's
+	// "gdpr"), kept by the row's rulebook.id, so EC-4 of the Workspace's Rulebook is out.
+	calls = nil
+	out, err = runConstraints(t, load, "", "list", "--rulebook", "gdpr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "EC-3  proposed  system  rev -  GDPR  No raw tasks\n" {
+		t.Fatalf("list --rulebook gdpr text = %q", out)
+	}
+	if len(calls) != 2 || calls[0].path != rulebooksBasePath || calls[1].path != constraintsBasePath {
+		t.Fatalf("list --rulebook calls = %#v", calls)
+	}
+
+	// --workspace --rulebook gdpr: the Workspace's; --json prints the kept rows; --state rides along.
+	calls = nil
+	out, err = runConstraints(t, load, "", "list", "--workspace", "--rulebook", "GDPR", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls[0].path != workspaceRulebooksBasePath || calls[1].path != workspaceConstraintsBasePath {
+		t.Fatalf("list --workspace --rulebook calls = %#v", calls)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 || rows[0]["ref"] != "EC-4" {
+		t.Fatalf("--json kept rows = %s (%v)", out, err)
+	}
+	calls = nil
+	out, err = runConstraints(t, load, "", "list", "--state", "active", "--rulebook", "logging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls[1].path != constraintsBasePath+"?state=active" || out != "" {
+		t.Fatalf("list --state active --rulebook logging: path %s, text %q", calls[1].path, out)
+	}
+
+	// An unknown Rulebook is refused locally; the constraints are not read.
+	calls = nil
+	_, err = runConstraints(t, load, "", "list", "--rulebook", "Nope")
+	if err == nil || err.Error() != `unknown rulebook "Nope"` {
+		t.Fatalf("list --rulebook Nope: error = %v", err)
+	}
+	for _, call := range calls {
+		if strings.HasPrefix(call.path, constraintsBasePath) {
+			t.Fatalf("the constraints were read for an unknown Rulebook: %#v", calls)
+		}
+	}
+}
+
+// TestCase 6c236677-45f7-4a00-bb86-edc471bf7ba3
+func TestConstraintsGetPrintsTheRulebookLineAfterTheScope(t *testing.T) {
+	var calls []constraintCall
+	filed := `{"data":{"constraint":{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-3","number":3,"state":"proposed","system_id":4,"scope":"system","title":"No raw tasks","statement":"Use Oban.","rationale":null,"verification_method":"","current_revision":null,"pending_change":false,"rulebook":{"id":"` + gdprSystemID + `","name":"GDPR","scope":"system"},"created_by":{"id":7,"name":"Ivan"},"revisions":[],"audit_events":[]}}}`
+	server := constraintServer(t, 200, filed, &calls)
+	defer server.Close()
+	out, err := runConstraints(t, func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }, "", "get", "EC-3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out, "EC-3  proposed\nscope: system\nrulebook: GDPR\ntitle: No raw tasks\n") {
+		t.Fatalf("get text does not print the Rulebook after the scope:\n%s", out)
+	}
+
+	none := constraintServer(t, 200, constraintRecordJSON("EC-12", "proposed", 12, nil), &calls)
+	defer none.Close()
+	out, err = runConstraints(t, func() (*cliEnv, error) { return nativeCLIEnv(t, none, 4), nil }, "", "get", "EC-12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "scope: system\nrulebook: -\n") {
+		t.Fatalf("a rule in no Rulebook prints rulebook: -:\n%s", out)
 	}
 }

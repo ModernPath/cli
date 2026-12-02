@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- `rulebooks list [--workspace] [--json]`, `rulebooks create <name>`,
+  `rulebooks rename <name> <new name>`, `rulebooks reorder <name>...` and
+  `rulebooks delete <name>` manage the Rulebooks of the bound System and, with
+  `--workspace`, of its Workspace through `/api/v1/systems/:id/engineering-rulebooks`
+  and `/api/v1/workspace/engineering-rulebooks`. A Rulebook is a
+  customer-named, ordered list of Engineering Constraints for reading; `list`
+  prints `name  scope  rules` in the server's order, `delete` prints the count
+  of rules it unfiled. A name is resolved case-insensitively through the list
+  read of the commanded route (the System's own Rulebooks first, then the
+  Workspace's; `--workspace` the Workspace's alone); an unknown name is
+  refused locally as `unknown rulebook "<name>"` and nothing is sent; a
+  Workspace Rulebook named by a System write is sent and the server answers
+  `scope_mismatch`. Every write takes `--agent` and `--json`.
+- The constraint file of `constraints create` and `update` takes the optional
+  key `rulebook`: the Rulebook's name, resolved the same way and sent as
+  `rulebook_id`, or `null` (admitted for this key alone), which on update
+  unfiles the rule; an absent key sends nothing. `constraints list` prints the
+  Rulebook's name after the revision (`-` when the rule is in none) and takes
+  `--rulebook <name>`, a local filter by the resolved Rulebook's id, so
+  same-named Rulebooks of the two scopes never mix (`--json` prints the kept
+  rows); `constraints get` prints `rulebook:` after `scope:`. The reference's
+  Constraints row names the key and the group; its glossary gains
+  `rulebook_name_required`, `rulebook_name_taken`, `rulebook_ids_mismatch`,
+  `rulebook_not_found`, `rulebook_scope` and `unknown rulebook`, its file-key
+  row lists `rulebook` and its `scope_mismatch` row covers a Workspace
+  Rulebook. The kit's `rdd-constraint` carries the key in its example and
+  says a Rulebook is a list for reading, not a scope; the reviewers read no
+  Rulebook (Epic 556, SR-5171, SR-4918).
+
 ## v0.32.0 - Workspace Engineering Constraints and Epic constraint reviews
 
 - `constraints create`, `update`, `discard`, `delete`, `accept` and

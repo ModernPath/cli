@@ -24,6 +24,13 @@ import (
 // leaves system_id out of the payload; the System route reads the merged set,
 // each row tagged by scope. The bound System still gives the auth and the
 // API base.
+//
+// Epic 556 (SR-5171, SR-4918): a Rulebook is a customer-named, ordered list of
+// constraints for reading (cmd/rulebooks.go). The file's optional key
+// `rulebook` names one; the CLI resolves it through the rulebooks list of the
+// commanded route and sends `rulebook_id` (null unfiles on update). `list`
+// prints the Rulebook column and filters with --rulebook; `get` prints the
+// rulebook line. Every rule keeps its EC ref whatever its Rulebook.
 
 // constraintRefPattern is the display ref the server resolves
 // case-insensitively; a UUID is accepted as well (requirementUUIDPattern).
@@ -31,7 +38,7 @@ var constraintRefPattern = regexp.MustCompile(`^(?i)EC-[1-9][0-9]*$`)
 
 var (
 	constraintRequiredFields = []string{"title", "statement"}
-	constraintOptionalFields = []string{"rationale", "verification_method"}
+	constraintOptionalFields = []string{"rationale", "verification_method", "rulebook"}
 	constraintStates         = []string{"proposed", "active", "deactivated"}
 )
 
@@ -39,10 +46,16 @@ const constraintReasonRefusal = "--reason must be the human's decision beginning
 
 // constraintFileHelp is the one file shape of create and update (SR-4918).
 const constraintFileHelp = `The file is a JSON object with the keys title and statement, required non-empty
-strings, and the optional strings rationale and verification_method. Any other key is
-refused locally as 'unsupported constraint field "<key>"'; a missing required key is
-refused naming it. Use ` + "`--file -`" + ` to read the object from standard input.
-Example: {"title":"...","statement":"...","rationale":"...","verification_method":"..."}.
+strings, the optional strings rationale and verification_method, and the optional key
+rulebook: the name of the Rulebook the rule is filed in (see ` + "`rulebooks list`" + `), or null
+for none (on update, null unfiles the rule; an absent key leaves its Rulebook alone).
+Any other key is refused locally as 'unsupported constraint field "<key>"'; a missing
+required key is refused naming it. Use ` + "`--file -`" + ` to read the object from standard input.
+Example: {"title":"...","statement":"...","rationale":"...","verification_method":"...","rulebook":"..."}.
+The Rulebook name is resolved case-insensitively before anything is sent: a System
+command reads the System's own Rulebooks first, then the Workspace's; --workspace the
+Workspace's alone; a name that matches none is refused as 'unknown rulebook "<name>"'
+and the request is not sent. A Rulebook is a list for reading, not a scope.
 Write a verification_method only when the statement does not say how a reviewer
 decides. Acceptance is the person's: accept and deactivate take --reason "USER:<date>: ...".`
 
@@ -74,6 +87,10 @@ it: --workspace on create, update, discard, delete, accept and deactivate addres
 the Workspace's constraints, and a Workspace admin accepts and deactivates them.
 Without the flag, list and get read the merged set, each row tagged by scope
 (system or workspace).
+A Rulebook is a customer-named, ordered list of constraints for reading, managed with
+the 'rulebooks' group; the file key "rulebook" files a rule in one, 'list --rulebook
+<name>' keeps the rules of one, and a rule in none is "Not in a Rulebook". Every rule
+keeps its EC ref, and the review, the link state and the gate never read a Rulebook.
 'constraints review record' and 'review show' record and read the constraint review
 of an Epic plan against the active constraints; 'constraints link approve' is the
 person's approval of each requirement's link state, which writes its governed_by
@@ -93,6 +110,9 @@ Prints "EC-<n>  proposed", or the created record with --json.`,
 			}
 			env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 			if err != nil {
+				return err
+			}
+			if err := resolveConstraintRulebook(env, constraintWorkspace(cmd), payload); err != nil {
 				return err
 			}
 			if !constraintWorkspace(cmd) {
@@ -130,6 +150,9 @@ Prints "EC-<n>  <state>", or the record with --json.`,
 			}
 			env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 			if err != nil {
+				return err
+			}
+			if err := resolveConstraintRulebook(env, constraintWorkspace(cmd), payload); err != nil {
 				return err
 			}
 			if !constraintWorkspace(cmd) {
@@ -205,12 +228,19 @@ not_active. Prints "EC-<n>  deactivated", or the record with --json.
 
 	list := &cobra.Command{Use: "list", Short: "List the Engineering Constraints of the bound System and its Workspace", Args: cobra.NoArgs,
 		Long: `List the constraints of the bound System, one row per constraint:
-EC-<n>  <state>  <scope>  rev <current revision number, or - when none>  <title>.
+EC-<n>  <state>  <scope>  rev <current revision number, or - when none>  <rulebook>  <title>
+where rulebook is the name of the Rulebook the rule is filed in, or - when none.
 Without --workspace the list is the merged set: the System's own constraints
 (scope system) and the Workspace's (scope workspace), which bind every System of
 the Workspace. --workspace lists the Workspace's constraints alone.
 --state proposed|active|deactivated keeps one state; --state active is what every
-Epic is held to. An unknown state is refused locally. --json prints the list as served.`,
+Epic is held to. An unknown state is refused locally. --rulebook <name> keeps the
+rules filed in that Rulebook: the name is resolved case-insensitively through the
+rulebooks list of the commanded route (the System's own first, then the Workspace's;
+--workspace the Workspace's alone), an unknown name is refused locally as
+'unknown rulebook "<name>"', and the rows are kept by the resolved Rulebook's id, so
+same-named Rulebooks of the two scopes never mix. --json prints the rows as served,
+the kept ones with --rulebook.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			state, _ := cmd.Flags().GetString("state")
 			if cmd.Flags().Changed("state") && !contains(constraintStates, state) {
@@ -219,6 +249,14 @@ Epic is held to. An unknown state is refused locally. --json prints the list as 
 			env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 			if err != nil {
 				return err
+			}
+			rulebookID := ""
+			if name, _ := cmd.Flags().GetString("rulebook"); cmd.Flags().Changed("rulebook") {
+				rulebook, err := resolveRulebook(env, rulebooksBase(env, constraintWorkspace(cmd)), name)
+				if err != nil {
+					return err
+				}
+				rulebookID = str(rulebook, "id")
 			}
 			path := base
 			if state != "" {
@@ -236,6 +274,12 @@ Epic is held to. An unknown state is refused locally. --json prints the list as 
 			if !ok {
 				return fmt.Errorf("constraint response is missing its list")
 			}
+			if rulebookID != "" {
+				rows, err = constraintRowsInRulebook(rows, rulebookID)
+				if err != nil {
+					return err
+				}
+			}
 			if machine, _ := cmd.Flags().GetBool("json"); machine {
 				return writeCommandJSON(cmd, rows)
 			}
@@ -245,11 +289,12 @@ Epic is held to. An unknown state is refused locally. --json prints the list as 
 					return fmt.Errorf("constraint response holds a row that is not an object")
 				}
 				title := strings.Join(strings.Fields(str(row, "title")), " ")
-				fmt.Fprintf(cmd.OutOrStdout(), "%s  %s  %s  rev %s  %s\n", orDash(str(row, "ref")), orDash(str(row, "state")), orDash(str(row, "scope")), constraintRevisionNumber(row), orDash(title))
+				fmt.Fprintf(cmd.OutOrStdout(), "%s  %s  %s  rev %s  %s  %s\n", orDash(str(row, "ref")), orDash(str(row, "state")), orDash(str(row, "scope")), constraintRevisionNumber(row), constraintRulebookName(row), orDash(title))
 			}
 			return nil
 		}}
 	list.Flags().String("state", "", "keep one state: proposed, active or deactivated")
+	list.Flags().String("rulebook", "", "keep the rules filed in this Rulebook (name, resolved through the rulebooks list of the commanded route)")
 	list.Flags().Bool("workspace", false, "list the Workspace's constraints alone; without it the System's and the Workspace's together")
 	list.Flags().Bool("json", false, "Emit JSON")
 	parent.AddCommand(list)
@@ -257,7 +302,8 @@ Epic is held to. An unknown state is refused locally. --json prints the list as 
 	get := &cobra.Command{Use: "get <ref>", Short: "Read one Engineering Constraint with its revisions and history", Args: cobra.ExactArgs(1),
 		Long: `Read the constraint <ref> (EC-<number> or its UUID): its ref and state, its scope
 (system, or workspace for a Workspace constraint, resolved across the System's and
-the Workspace's constraints), the row text (title, statement, rationale,
+the Workspace's constraints), its Rulebook as 'rulebook: <name>' or 'rulebook: -' when
+it is filed in none, the row text (title, statement, rationale,
 verification_method), whether a change is pending, the current revision with its
 number and content, then the revisions and the audit events oldest first, each with
 its actor, agent and reason. --json prints the record as served.`,
@@ -363,11 +409,18 @@ func constraintFilePayload(cmd *cobra.Command) (map[string]any, error) {
 
 // validateConstraintFile is the one file shape of SR-4918: title and statement
 // as non-empty strings, rationale and verification_method optional strings,
+// rulebook an optional Rulebook name or null (the one key that admits null),
 // nothing else.
 func validateConstraintFile(payload map[string]any) error {
 	for key, value := range payload {
 		if !contains(constraintRequiredFields, key) && !contains(constraintOptionalFields, key) {
 			return fmt.Errorf("unsupported constraint field %q", key)
+		}
+		if key == "rulebook" {
+			if name, ok := value.(string); value != nil && (!ok || strings.TrimSpace(name) == "") {
+				return fmt.Errorf("constraint field %q must be a Rulebook name or null", key)
+			}
+			continue
 		}
 		if _, ok := value.(string); !ok {
 			return fmt.Errorf("constraint field %q must be a string", key)
@@ -379,6 +432,56 @@ func validateConstraintFile(payload map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// resolveConstraintRulebook turns the file's `rulebook` into the body's
+// `rulebook_id` before the write: a name is resolved through the rulebooks list
+// of the commanded route (the System's own first, then the Workspace's; with
+// --workspace the Workspace's alone) and refused locally when none matches;
+// null is sent as null, which unfiles on update; an absent key sends nothing.
+func resolveConstraintRulebook(env *cliEnv, workspace bool, payload map[string]any) error {
+	raw, present := payload["rulebook"]
+	if !present {
+		return nil
+	}
+	delete(payload, "rulebook")
+	if raw == nil {
+		payload["rulebook_id"] = nil
+		return nil
+	}
+	name, _ := raw.(string)
+	rulebook, err := resolveRulebook(env, rulebooksBase(env, workspace), name)
+	if err != nil {
+		return err
+	}
+	payload["rulebook_id"] = str(rulebook, "id")
+	return nil
+}
+
+// constraintRowsInRulebook keeps the served rows whose rulebook.id is the
+// resolved Rulebook's: a local filter, so two same-named Rulebooks never mix.
+func constraintRowsInRulebook(rows []any, rulebookID string) ([]any, error) {
+	kept := make([]any, 0, len(rows))
+	for _, value := range rows {
+		row, ok := value.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("constraint response holds a row that is not an object")
+		}
+		if rulebook, ok := row["rulebook"].(map[string]any); ok && str(rulebook, "id") == rulebookID {
+			kept = append(kept, row)
+		}
+	}
+	return kept, nil
+}
+
+// constraintRulebookName is the served rulebook's name, or "-" when the rule
+// is filed in none.
+func constraintRulebookName(row map[string]any) string {
+	rulebook, ok := row["rulebook"].(map[string]any)
+	if !ok || strings.TrimSpace(str(rulebook, "name")) == "" {
+		return "-"
+	}
+	return str(rulebook, "name")
 }
 
 func validateConstraintRef(ref string) error {
@@ -494,6 +597,7 @@ func constraintRevisionNumber(row map[string]any) string {
 func renderConstraint(w io.Writer, record map[string]any) {
 	fmt.Fprintf(w, "%s  %s\n", str(record, "ref"), orDash(str(record, "state")))
 	fmt.Fprintf(w, "scope: %s\n", orDash(str(record, "scope")))
+	fmt.Fprintf(w, "rulebook: %s\n", constraintRulebookName(record))
 	writeConstraintText(w, "", record)
 	pending := "no"
 	if record["pending_change"] == true {
