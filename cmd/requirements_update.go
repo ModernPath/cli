@@ -35,7 +35,9 @@ Evidence and accepted versions stay unchanged, including on DONE requirements.
 Active Epic-owned work must return to planning first.
 On editable drafts, unchanged content fields alongside a grouping change also
 preserve evidence; requests containing content fields still require a draft.
-Any workspace member may edit. --reason optionally records why in the Audit Trail.
+An IN_PROGRESS requirement can be changed by its holder. Read the current lock
+with requirements get --fields work_lock. To take over, use requirements take-over
+after confirming the current holder and revision. --reason optionally records why in the Audit Trail.
 Unchanged values write nothing. Published content changes use requirements proposal save; accepted content stays visible.
 For a standalone start, send only work_status IN_PROGRESS in the JSON file; it
 cannot be combined with content, criteria, traces or source. The optional

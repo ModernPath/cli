@@ -63,6 +63,12 @@
   own Epic, or that more than one other Initiative covers, is still refused
   with `already_on_roadmap` (SR-5100). The help of `roadmap apply` lists
   `link_epic` with `line_id` and `epic_id`, and the CLI guide says so.
+- `requirements take-over` transfers in-progress requirement work to the
+  confirming workspace member. Read the holder and revision with
+  `requirements get --fields work_lock` before confirming. Recording proof,
+  submitting work and returning an Epic to planning require the actor to
+  hold each affected in-progress requirement.
+
 - `reverse-engineer record` records a new requirement sent with no context, or
   a blank one, and no name without a context, as before Epic 340, and the
   server no longer refuses it with `context_required`; a `context_name` sent

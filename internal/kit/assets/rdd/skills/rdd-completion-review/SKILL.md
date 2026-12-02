@@ -86,8 +86,7 @@ still-published requirements, ownership, implementation, traces and evidence.
    For a round, submit with `modernpath initiative submit-review`, fetch
    `modernpath initiative presentation <initiative-id> --epics <ids>`, present
    every Epic in the round, and apply the human's one answer with
-   `modernpath initiative approve-completion`. Any authorized workspace member may submit a round; any one
-   person may approve a round's completion, which writes each Epic's own completion records, all
+   `modernpath initiative approve-completion`. The member who submits a round must hold every affected active requirement. Any one person may approve a round's completion, which writes each Epic's own completion records, all
    or nothing. A refusal changes no Epic.
    Epics that are not a round of one Initiative are approved one by one.
    After the merge, once the Epic's merge commit is recorded, also capture

@@ -583,7 +583,7 @@ func roadmapPlanError(m map[string]any) string {
 // roadmapMessageReasons are the reasons whose refusal carries the server's
 // own sentence in message, which names what the person needs: Epic 458 (H1a)'s
 // initiative_continued names the continuation.
-var roadmapMessageReasons = map[string]bool{"initiative_continued": true, "approved_epic_placement_locked": true}
+var roadmapMessageReasons = map[string]bool{"initiative_continued": true, "approved_epic_placement_locked": true, "requirement_locked": true}
 
 // roadmapReasonWithMessage is an error's reason, followed by the server's
 // message for a reason that carries one. SR-5099: the approved-Epic lock

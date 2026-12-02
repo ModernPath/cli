@@ -252,10 +252,29 @@ documents and tests are traces. Requirement-to-document traces use `relates`.
 `BLOCKED`, `DEFERRED` and `OBSOLETE` retain their actual reason and history when
 applicable; none authorizes publication or erases an accepted version.
 
+### In-progress requirement locks
+
+The workspace member who moves a requirement to `IN_PROGRESS` holds its write
+lock. This applies to both standalone and Epic work. Epic acquisition preserves
+the holder and lock revision on an already active requirement.
+
+Each write checks every affected active requirement. This includes proof, Traces,
+placement, lifecycle changes and changes through a shared TestCase. One conflict
+refuses the whole write and identifies the requirement and its effective holder.
+Explicit implementation and completion-review gate checks identify conflicts for
+their caller. An Epic page shows the actor and result of a recorded check.
+
+A workspace member confirms takeover in a separate action against the displayed
+holder and lock revision. If either value changes, the member reads the current
+values and confirms again. The Audit Trail records each transfer. Unassigned
+work follows the same confirmation. Leaving `IN_PROGRESS` releases the lock.
+
 ### Returning to planning
 
 An `IN_PROGRESS` or `IN_REVIEW` Epic can return to `PROPOSED` through the
-supported CLI operation with the human's explicit decision and reason. Any authorized workspace member records the decision.
+supported CLI operation with the human's explicit decision and reason.
+The authorized member who records the decision must hold every affected
+`IN_PROGRESS` requirement.
 If the CLI cannot perform the return, report the tooling gap; do not change
 the process store through another channel.
 This applies whether or not verification declarations already exist. `DONE`
@@ -280,8 +299,8 @@ human completion approval.
 A change to a planning context returns no Epic by itself. Each approved Epic
 that reads a changed planning context lists the change on its page and in its
 completion presentation (`epics gates presentation`): the opening with who
-opened it and why, each edit, and the lock that followed. Any authorized workspace member returns it to planning, and only if the change needs a new plan; otherwise
-the build continues within the approved plan.
+opened it and why, each edit, and the lock that followed. Apply the same
+requirement lock checks when the change requires a return to planning.
 
 Build an Epic from the tip of the sprint branch (§Minimal tests and the full
 run). When the Epic lands, push its commits to the sprint branch under the
@@ -391,8 +410,8 @@ Epic passes or nothing is written, and a refusal names the Epic. Present every
 Epic of the round; the human's one answer names the round. A round review
 covers every criterion and obligation of every Epic in it. A round review
 records the Initiative and the Epic list it covered as ordinary review content.
-Any authorized workspace member may submit a round; any one
-person may approve a round's completion. Each Epic keeps its own approvals, reviews, gate checks and
+The member who submits a round must hold every affected active requirement.
+Any one person may approve a round's completion. Each Epic keeps its own approvals, reviews, gate checks and
 completion, and can still be returned alone.
 
 For existing-behavior acceptance, present the exact PROPOSED content and its
@@ -813,8 +832,8 @@ None of these checks records a human approval.
 
 Before the plan review, create or reuse test definitions and declare
 verification obligations for every active criterion. Run project checks as development practice.
-Each obligation identifies its test, boundary and expected observation;
-each criterion states whether its content differs from the accepted baseline.
+Each obligation identifies its test, boundary and expected observation.
+A criterion can declare unchanged content when it matches the current stored criterion.
 Ordinary implementation requires RED for changed criteria as a development practice;
 keep the assertion, command and observed failure in PR notes. The server does not
 store or gate on a separate RED result. An explicitly reviewed
@@ -1066,6 +1085,8 @@ selection do not satisfy, replace or invalidate current criterion proof or
 ordinary readiness. Capture with `modernpath modernization record`; use
 `modernpath evidence record`, or `modernpath epics build record` after a
 delegated build, for current direct proof.
+Recording proof for an active requirement requires its current holder. A mixed
+batch with a conflicting holder leaves all current outcomes unchanged.
 
 A difference is a place where the new system behaves differently from the
 legacy system it replaces. Record a difference with `modernpath backlog create`

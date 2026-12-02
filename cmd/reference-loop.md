@@ -108,6 +108,8 @@ Declare `plan.verification` before approval; see `epics gates --help` for its
 criteria, test cases, boundaries and decisions shape. Completion reads current
 criterion proof and requires an independent implementation review. Human
 implementation and completion approvals remain separate.
+The implementation and completion-review checks report affected requirements
+held by another person or unassigned. The recorded report belongs to its actor.
 
 An existing-behavior Epic declares its mode and reason. Check current passing
 results and scoped requirement, criterion, TestCase and source Traces. Product
@@ -118,12 +120,14 @@ and history; the server refuses an Epic that owns approved requirement changes.
 Record actual outcomes with `evidence record --file` for a criterion and its
 TestCases. A batch may update up to 50 criteria with up to 500 tests each, in
 one atomic request. The latest committed outcome for each pair is current.
-Identical retries retain identities. Scope and active Epic ownership are checked.
+Identical retries retain identities. The server checks scope, Epic ownership and
+the caller's work locks on all affected `IN_PROGRESS` requirements.
 Material current criterion outcome changes in review scope outdate the Epic
 review. Identical retries change nothing. Modernization history leaves the
 review current. Reviewed content, code or structural relationship changes also
 require renewed review. Record finding resolutions.
-Any authorized workspace member may record proof, submit review or return work to planning with an explicit human decision.
+A member must hold every affected active requirement to record proof, submit
+review or return work to planning.
 
 The session records independent review as phase, reviewer context, criterion and
 obligation IDs, findings, scope implementation confirmation and reason. Store no
@@ -131,7 +135,7 @@ presentation. The server derives applicability from current state and existing
 semantic changes. Context and reason attest separate review work.
 
 To revise an IN_PROGRESS or IN_REVIEW Epic, obtain the human's explicit return
-to planning decision. Any authorized workspace member runs:
+to planning decision. The member who records it must hold all affected active requirements.
 
 ```sh
 modernpath epics plan return-to-planning <id> --reason "USER:<actual decision and reason>" [--carry-decision <decision-id> ...]
@@ -168,7 +172,7 @@ epics plan save          -> saved plan (PROPOSED only; repeat to revise; `epics 
 epics gates confirm-removal -> removal_confirmation for one retire entry (PROPOSED only; a changed reason needs a new one)
 plan approve-implementation -> Epic IN_PROGRESS; named requirements IN_PROGRESS, owned by the Epic with approval attributed to the person; outside-active-Release requirements require a reviewed --release-choice file
 plan return-to-planning  -> active Epic and selected requirements PROPOSED; approval withdrawn; ownership released; listed decisions and unchanged RED carry
-plan submit-review       -> Epic and owned requirements IN_REVIEW (any authorized workspace member runs it); outside-active-Release requirements require a reviewed --release-choice file
+plan submit-review       -> Epic and owned requirements IN_REVIEW when the caller holds every affected IN_PROGRESS requirement; clears the locks
 epics gates presentation -> the completion bundle the human answers (read-only, Epic IN_REVIEW)
 plan return-to-implementation --reason "USER:..." -> Epic and owned requirements IN_PROGRESS (the human's "not yet"); plan, approval and ownership kept; outside-active-Release requirements require a reviewed --release-choice file
 
@@ -188,7 +192,7 @@ and `IN_REVIEW`; the human-authorized return ends approval before edits.
 |---|---|---|---|
 | `connect this workspace to a system` / `no system_id` | cli | no binding, or a nested `.modernpath/config.json` | run from the workspace root; `modernpath init` binds |
 | `below an already bound workspace` / `linked git worktree` | cli | `install`, `init` or `init workspace` run in a directory under a bound workspace root, or `init` at a linked worktree root | run it from the workspace root the refusal names (the main checkout for a worktree); `modernpath init --force` binds a nested workspace deliberately |
-| `requirement_in_progress` / `requirement_owned` | server 409 | `update`, `set-context` or `obsolete` targets approved or Epic-owned work; existing-behavior acceptance also refuses owned work; a `reverse-engineer record` reference entry gives such a requirement another `what_it_has`, and nothing was written | finish through the owning Epic; any authorized user can record an explicit human decision to return an active Epic to planning, then apply the requested operation's lifecycle rules |
+| `requirement_in_progress` / `requirement_owned` | server 409 | `update`, `set-context` or `obsolete` targets approved or Epic-owned work; existing-behavior acceptance also refuses owned work; a `reverse-engineer record` reference entry gives such a requirement another `what_it_has`, and nothing was written | finish through the owning Epic; return an active Epic to planning on an explicit human decision when the caller holds every affected IN_PROGRESS requirement, then apply the requested operation's lifecycle rules |
 | `release_choice_required` | server 409 | a requirement entering IN_PROGRESS or IN_REVIEW is outside the active Release; no transition or membership write occurred | Base/unassigned rows are mandatory moves; `keep` applies only to other-Release rows. Review the placements and target, then retry with `--release-choice <file>` containing action, target Release ID, and every prompted requirement with its expected current Release ID or null. The server owns `move_required`; omit it. Stale choices prompt again |
 | `requirement_already_published` | server 409 | a content `update` or `obsolete` targets DONE, a nonzero revision or an accepted version | use a follow-up Epic for published content; grouping-only updates may still be allowed |
 | `invalid_requirement_status` | server 409 | a content edit or obsoletion targets an ineligible state | content edits and new obsoletions require unowned, unpublished PROPOSED, BLOCKED or DEFERRED requirements; repeated obsoletion is unchanged |
@@ -197,6 +201,9 @@ and `IN_REVIEW`; the human-authorized return ends approval before edits.
 | `does not belong to the bound System` | cli | an Epic or review bundle of another System | check `modernpath status`; use an id of this System |
 | `unknown input field` / `input must include` / `must be an array` | cli | a file key outside the documented shape; nothing was sent | correct the key (see the command's section) |
 | `; the Epic is` | server 409, `invalid_lifecycle_state` | a plan write in the wrong Epic state, printed as `<operation> requires <state>; the Epic is <state>.`: `save` and `approve-implementation` need PROPOSED, `submit-review` IN_PROGRESS, `return-to-implementation` and `approve-completion` IN_REVIEW, `return-to-planning` IN_PROGRESS or IN_REVIEW | read `epics plan show`; run the command that state allows |
+| `requirement_locked` | server 409 | the caller does not hold an affected IN_PROGRESS requirement | read the named requirement and confirm a separate takeover if needed |
+| `takeover_stale` | server 409 | the observed holder or lock revision differs from the current lock | read the requirement and confirm the current values |
+| `workspace_membership_required` | server 403 | the caller lacks membership in the requirement's workspace | use an authorized workspace member |
 | `Epic planning fields are editable only while the Epic is PROPOSED` | server 409 | `epics update` with outcome_source, impact_assessment or shared_context on an Epic that is not PROPOSED | return the active Epic to planning with the human's explicit decision before editing; DONE uses a follow-up Epic |
 | `unsupported Epic fields` | server 422 | `epics update` naming a server-assigned field (tenant_id, system_id, process_status, plan, metadata, …); nothing was written | send only title, description, scope, non_goals, outcome_source, impact_assessment, shared_context or the date, severity, category, profile, assignee and release fields |
 | `references and accepted_context_revision are server-owned` | server 422 | `epics update` shared_context whose references or accepted_context_revision differ from the stored values | read `epics get <id> --fields shared_context --json`; send those values unchanged and edit decisions, assumptions, open_questions |
@@ -321,5 +328,15 @@ with `--release-choice choice.json`. Base/unassigned rows are mandatory moves;
 rechecks stale choices. The CLI accepts only a receipt confirming the requested
 identity, System, kind, revision 0 and IN_PROGRESS state. Start does not publish
 content or create Epic ownership. IN_REVIEW and mixed start/content requests
-are refused. Ordinary draft editing, proof and verified DONE completion remain
-available after start.
+are refused. The workspace member who starts the requirement holds its write
+lock. The holder can edit the draft, record proof and request verified completion.
+
+### Confirming a requirement takeover
+
+`requirements get <uuid> --kind user|system --fields work_lock --json` shows the
+current holder and lock revision. Confirm both values with
+`requirements take-over <uuid> --kind user|system --confirm-holder <user-id|unassigned> --confirm-revision <revision>`.
+Use `unassigned` when the read shows a null holder. The receipt includes the
+current lock and the Audit Trail event for a transfer. A stale confirmation
+requires a new read and confirmation. Only authorized workspace members can
+take over.

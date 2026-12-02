@@ -24,7 +24,7 @@ with --epics (at most 10 distinct Epic IDs); nothing stores it. A round command
 writes each Epic's own records, all or nothing: the same records as the
 single-Epic commands, in one transaction, so every Epic passes or nothing is
 written, and a refusal names the Epic by index and ID ("item 1 (Epic 7)").
-Any authorized workspace member may submit a round; any one person may approve a round's completion. Each Epic keeps its own
+The member who submits a round must hold every affected active requirement. Any one person may approve a round's completion. Each Epic keeps its own
 approvals, reviews, gate checks and completion, and can still be returned to
 planning or to implementation alone with the single-Epic commands.
 When implementation approval prompts for placement, place the selected Epics
@@ -376,7 +376,7 @@ Exits nonzero when any Epic of the round is not ready.`},
 (--reason "USER:..."). Every Epic's implementation gate is rechecked in one
 transaction.`},
 		{use: "submit-review", short: "Submit every Epic of a round for completion review", method: "POST", suffix: "/submit-review", reason: true,
-			long: `Submit every Epic of the round for completion review. Any authorized workspace member may submit; every Epic's completion-review gate is
+			long: `Submit every Epic of the round for completion review. The submitting member must hold every affected active requirement. Every Epic's completion-review gate is
 rechecked in one transaction.`},
 		{use: "presentation", short: "Read each Epic's completion presentation of a round", method: "GET", suffix: "/completion-presentation", read: true,
 			long: `Read each Epic's completion presentation, ordered by Epic ID. review.current is

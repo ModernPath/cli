@@ -38,7 +38,7 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 	helpAndGuide := []string{
 		"explicit list of the initiative's epics",
 		"each epic's own records, all or nothing",
-		"any authorized workspace member may submit a round",
+		"the member who submits a round must hold every affected active requirement",
 		"any one person may approve a round's completion",
 	}
 	documents := []struct {
@@ -50,7 +50,7 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 		{"kit asset rdd/PROCESS.md", asset(t, "assets/rdd/PROCESS.md"), []string{
 			"a round is the explicit list of the initiative's epics that one command names",
 			"a round command writes the same records as the single-epic commands for every epic in the round, in one transaction: every epic passes or nothing is written",
-			"any authorized workspace member may submit a round",
+			"the member who submits a round must hold every affected active requirement",
 			"any one person may approve a round's completion",
 		}},
 		{"kit asset rdd-cold-review", asset(t, "assets/rdd/skills/rdd-cold-review/SKILL.md"), []string{
@@ -60,7 +60,7 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 			"an initiative round is the explicit list of the initiative's epics given to the command; one round approval writes each epic's own approval records, all or nothing",
 		}},
 		{"kit asset rdd-completion-review", asset(t, "assets/rdd/skills/rdd-completion-review/SKILL.md"), []string{
-			"any authorized workspace member may submit a round; any one person may approve a round's completion",
+			"the member who submits a round must hold every affected active requirement. any one person may approve a round's completion",
 		}},
 	}
 	// docs/cli.md is identical to the kit copy (reference_test.go); it is read
@@ -157,23 +157,23 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 		present, absent []string
 	}{
 		{"kit asset rdd/PROCESS.md", asset(t, "assets/rdd/PROCESS.md"),
-			[]string{"any authorized workspace member may submit a round"}, roundGone},
+			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"kit asset rdd-completion-review", asset(t, "assets/rdd/skills/rdd-completion-review/SKILL.md"),
-			[]string{"any authorized workspace member may submit a round"}, roundGone},
+			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"kit asset cli-guide/cli.md", asset(t, "assets/cli-guide/cli.md"),
-			[]string{"any authorized workspace member may submit a round"}, roundGone},
+			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"initiative round rules help", help(t, "initiative"),
-			[]string{"any authorized workspace member may submit a round"}, roundGone},
+			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"initiative submit-review help", help(t, "initiative", "submit-review"),
-			[]string{"any authorized workspace member may submit"},
+			[]string{"the submitting member must hold every affected active requirement"},
 			[]string{"implementation approver; every epic's completion-review gate"}},
 		{"epics plan submit-review help", help(t, "epics", "plan", "submit-review"),
-			[]string{"any authorized workspace member can submit"},
+			[]string{"the submitting member must hold every affected active requirement"},
 			[]string{"only the implementation approver can submit"}},
 		{"rendered CLI reference loop", reference,
 			[]string{
-				"any authorized workspace member may record proof",
-				"(any authorized workspace member runs it)",
+				"a member must hold every affected active requirement to record proof",
+				"when the caller holds every affected in_progress requirement",
 			},
 			[]string{
 				"the implementation approver's signed-in account must declare candidates",
@@ -189,14 +189,14 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 			name, text      string
 			present, absent []string
 		}{"docs/cli.md", string(body),
-			[]string{"any authorized workspace member may submit a round"}, roundGone})
+			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone})
 	}
 	if body, err := os.ReadFile(filepath.Join(roundWordingRepoRoot, "docs", "13-planning-delivery.md")); err == nil {
 		documents = append(documents, struct {
 			name, text      string
 			present, absent []string
 		}{"docs/13-planning-delivery.md", string(body),
-			[]string{"any authorized workspace member may record proof"},
+			[]string{"a member must hold every affected active requirement to record proof"},
 			[]string{"the implementation approver's account registers candidates"}})
 	}
 	for _, document := range documents {

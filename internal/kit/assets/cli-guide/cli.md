@@ -914,9 +914,8 @@ review out of date, and implementation approval then needs a new review. An edit
 to grouping only (`context`, `context_name`) leaves the review current. Content edits also make previous acceptance
 evidence stale, including edits within the same second.
 
-Approved or Epic-owned requirements refuse direct edits. Any authorized user
-can return the active Epic to planning with an explicit human decision, then
-apply the operation's lifecycle rules. Published or `DONE` content uses `requirements proposal save` or a
+Approved or Epic-owned requirements refuse direct edits. Returning an Epic to planning
+requires an explicit human decision and the locks on every affected in-progress requirement. Published or `DONE` content uses `requirements proposal save` or a
 follow-up Epic; `OBSOLETE` content stays closed. The server checks these conditions under the planning,
 System and requirement locks.
 
@@ -2884,7 +2883,7 @@ Epic IDs`), each linked to the Initiative and in its System. Nothing stores a ro
 each Epic's own records, all or nothing: the same records as the single-Epic
 commands for every Epic in the round, in one transaction, so every Epic passes
 or nothing is written, and a refusal names the Epic by index and ID
-(`epic_gate_blocked — item 1 (Epic 7)`). Any authorized workspace member may submit a round; any one person may
+(`epic_gate_blocked — item 1 (Epic 7)`). The member who submits a round must hold every affected active requirement. Any one person may
 approve a round's completion. Each Epic keeps its own approvals, reviews, gate checks and
 completion, and can still be returned to planning or to implementation alone
 with the single-Epic commands.

@@ -24,8 +24,8 @@ to them as written. Before building, read the changes since
 approval with `epics gates presentation <id> --json` (`changes_since_approval`):
 a team member may have opened one of those planning contexts for change and
 edited it since the approval. Tell the approver about a change the plan did not
-know; any authorized workspace member returns the Epic to planning, and only if the change
-needs a new plan.
+know. Return to planning when the change requires a new plan. The member who
+records the return must hold every affected active requirement.
 Read the live Initiative description in that handoff and implement the approved
 plan and its owned requirements. Raise a conflict with the approver. If the
 human decides to change scope or acceptance, explicitly return the Epic to

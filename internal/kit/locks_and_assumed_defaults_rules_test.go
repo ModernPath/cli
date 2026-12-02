@@ -89,7 +89,7 @@ func TestA6BD44C890ProcessSaysHowAPlanningContextLocksAndOpens(t *testing.T) {
 		"the next agreement locks it again",
 		// What an approved Epic that reads it does with the change.
 		"each approved epic that reads a changed planning context lists the change",
-		"any authorized workspace member returns it to planning, and only if the change needs a new plan",
+		"apply the same requirement lock checks when the change requires a return to planning",
 	})
 }
 

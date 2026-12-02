@@ -516,6 +516,7 @@ var leafDispositions = map[string]disposition{
 	"requirements proposal cancel":      {kind: dispNoCall, reason: "needs-precondition"},
 	"traces remove":                     {kind: dispNoCall, reason: "needs-precondition"},
 	"requirements update":               {kind: dispNoCall, reason: "needs-precondition"},
+	"requirements take-over":            {kind: dispNoCall, reason: "needs-precondition"},
 	"test-cases create":                 {kind: dispNoCall, reason: "needs-precondition"},
 	"test-cases update":                 {kind: dispNoCall, reason: "needs-precondition"},
 	"evidence record":                   {kind: dispNoCall, reason: "needs-precondition"},
