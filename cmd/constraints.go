@@ -17,6 +17,13 @@ import (
 // accepted text lives in revisions the server appends on accept. The CLI
 // checks the file and the flags before it reads the workspace, sends the
 // request as given, and prints the server's refusal as one line.
+//
+// Epic 555 (SR-5167): a Workspace constraint is a rule written once at the
+// Workspace that binds every System in it (system_id null, scope
+// "workspace"). `--workspace` on a write switches to the Workspace route and
+// leaves system_id out of the payload; the System route reads the merged set,
+// each row tagged by scope. The bound System still gives the auth and the
+// API base.
 
 // constraintRefPattern is the display ref the server resolves
 // case-insensitively; a UUID is accepted as well (requirementUUIDPattern).
@@ -41,16 +48,32 @@ decides. Acceptance is the person's: accept and deactivate take --reason "USER:<
 
 const constraintAgentHelp = "Slug of the agent that ran this command; sent as the actor beside the signed-in person"
 
+const constraintWorkspaceHelp = "a Workspace constraint: use the Workspace route (/api/v1/workspace/engineering-constraints) and send no System; the bound System still gives the auth and the API base"
+
+const workspaceConstraintsBase = "/api/v1/workspace/engineering-constraints"
+
+// constraintWorkspaceAdminHelp is the acceptance rule of a Workspace constraint
+// that accept and deactivate print (SR-5167).
+const constraintWorkspaceAdminHelp = `A Workspace constraint (--workspace) is accepted and deactivated by a Workspace admin,
+on the Workspace's Constraints page or with this flag; the server refuses any other
+member with workspace_admin_required. A Workspace constraint named through the System
+route is refused with scope_mismatch: pass --workspace.`
+
 func init() { rootCmd.AddCommand(newConstraintsCommand(cliEnvLoad)) }
 
 func newConstraintsCommand(load func() (*cliEnv, error)) *cobra.Command {
-	parent := &cobra.Command{Use: "constraints", Short: "Record, accept and deactivate the Engineering Constraints of the bound System, and review Epic plans against them",
+	parent := &cobra.Command{Use: "constraints", Short: "Record, accept and deactivate the Engineering Constraints of the bound System and its Workspace, and review Epic plans against them",
 		Long: `An Engineering Constraint is a rule of the System in a person's words, with the ref
 EC-<number> and the states proposed, active and deactivated. Any workspace member
 records one with create and corrects it with update; the person accepts it with a
 USER: reason, which writes the revision every Epic is held to, and deactivates it
 with a USER: reason when it no longer applies. Every write takes --agent <slug> to
 name the agent that ran it; the signed-in person stays the actor of record.
+A Workspace constraint is written once at the Workspace and binds every System in
+it: --workspace on create, update, discard, delete, accept and deactivate addresses
+the Workspace's constraints, and a Workspace admin accepts and deactivates them.
+Without the flag, list and get read the merged set, each row tagged by scope
+(system or workspace).
 'constraints review record' and 'review show' record and read the constraint review
 of an Epic plan against the active constraints; 'constraints link approve' is the
 person's approval of each requirement's link state, which writes its governed_by
@@ -58,7 +81,8 @@ traces.`}
 
 	create := &cobra.Command{Use: "create", Short: "Propose an Engineering Constraint from a JSON file", Args: cobra.NoArgs,
 		Long: `Create a proposed Engineering Constraint of the bound System from a JSON object
-using --file or --file - for stdin. The server assigns the next EC-<number> and the
+using --file or --file - for stdin, or with --workspace a Workspace constraint that
+binds every System of the Workspace. The server assigns the next EC-<number> and the
 state proposed; nothing is effective until a person accepts it.
 ` + constraintFileHelp + `
 Prints "EC-<n>  proposed", or the created record with --json.`,
@@ -67,11 +91,13 @@ Prints "EC-<n>  proposed", or the created record with --json.`,
 			if err != nil {
 				return err
 			}
-			env, base, err := loadConstraintsBase(load)
+			env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 			if err != nil {
 				return err
 			}
-			payload["system_id"] = env.SystemID
+			if !constraintWorkspace(cmd) {
+				payload["system_id"] = env.SystemID
+			}
 			constraintActor(cmd, payload)
 			record, err := constraintRequest(env, "constraints create", "POST", base, payload)
 			if err != nil {
@@ -83,12 +109,13 @@ Prints "EC-<n>  proposed", or the created record with --json.`,
 			return writeConstraintReceipt(cmd, record)
 		}}
 	addConstraintFileFlags(create)
+	addConstraintScopeFlag(create)
 	parent.AddCommand(create)
 
 	update := &cobra.Command{Use: "update <ref>", Short: "Edit the text of an Engineering Constraint", Args: cobra.ExactArgs(1),
 		Long: `Replace the text of the constraint <ref> (EC-<number> or its UUID) from a JSON object
-using --file or --file - for stdin. On a proposed constraint the new text is the
-constraint. On an active constraint the accepted revision stays effective and the
+using --file or --file - for stdin; --workspace addresses a Workspace constraint. On
+a proposed constraint the new text is the constraint. On an active constraint the accepted revision stays effective and the
 new text is a pending change until a person accepts it with 'constraints accept' or
 drops it with 'constraints discard'.
 ` + constraintFileHelp + `
@@ -101,11 +128,13 @@ Prints "EC-<n>  <state>", or the record with --json.`,
 			if err != nil {
 				return err
 			}
-			env, base, err := loadConstraintsBase(load)
+			env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 			if err != nil {
 				return err
 			}
-			payload["system_id"] = env.SystemID
+			if !constraintWorkspace(cmd) {
+				payload["system_id"] = env.SystemID
+			}
 			constraintActor(cmd, payload)
 			record, err := constraintRequest(env, "constraints update", "PATCH", base+"/"+url.PathEscape(args[0]), payload)
 			if err != nil {
@@ -114,26 +143,31 @@ Prints "EC-<n>  <state>", or the record with --json.`,
 			return writeConstraintReceipt(cmd, record)
 		}}
 	addConstraintFileFlags(update)
+	addConstraintScopeFlag(update)
 	parent.AddCommand(update)
 
 	discard := &cobra.Command{Use: "discard <ref>", Short: "Drop the pending change of an Engineering Constraint", Args: cobra.ExactArgs(1),
 		Long: `Put the text of the current revision back on the constraint <ref> (EC-<number> or its
-UUID), dropping an edit nobody accepted. Takes the ref only; the server refuses
-nothing_to_discard on a proposed constraint and when the text equals the current
-revision. Prints "EC-<n>  <state>", or the record with --json.`,
+UUID), dropping an edit nobody accepted. Takes the ref only, and --workspace for a
+Workspace constraint; the server refuses nothing_to_discard on a proposed
+constraint and when the text equals the current revision. Prints "EC-<n>  <state>",
+or the record with --json.`,
 		RunE: constraintActionRun(load, "discard", false),
 	}
 	addConstraintWriteFlags(discard)
+	addConstraintScopeFlag(discard)
 	parent.AddCommand(discard)
 
 	deleteCmd := &cobra.Command{Use: "delete <ref>", Short: "Delete a proposed or deactivated Engineering Constraint", Args: cobra.ExactArgs(1),
 		Long: `Remove the constraint <ref> (EC-<number> or its UUID) with its revisions. Takes the
-ref only. An active constraint is refused with active_must_be_deactivated: run
-'constraints deactivate' with the person's USER: reason first. Prints
-"EC-<n>  <state>" of the removed record, or the record with --json.`,
+ref only, and --workspace for a Workspace constraint. An active constraint is
+refused with active_must_be_deactivated: run 'constraints deactivate' with the
+person's USER: reason first. Prints "EC-<n>  <state>" of the removed record, or the
+record with --json.`,
 		RunE: constraintActionRun(load, "delete", false),
 	}
 	addConstraintWriteFlags(deleteCmd)
+	addConstraintScopeFlag(deleteCmd)
 	parent.AddCommand(deleteCmd)
 
 	accept := &cobra.Command{Use: "accept <ref>", Short: "Accept an Engineering Constraint with the person's USER: reason", Args: cobra.ExactArgs(1),
@@ -144,10 +178,12 @@ person's decision: pass it as --reason "USER:<date>: ..."; the command refuses
 locally with '` + constraintReasonRefusal + `' when the flag is
 missing, blank or does not start with USER:, and the server refuses the same as
 human_decision_required. An active constraint without a pending change is refused
-with nothing_to_accept. Prints "EC-<n>  active", or the record with --json.`,
+with nothing_to_accept. Prints "EC-<n>  active", or the record with --json.
+` + constraintWorkspaceAdminHelp,
 		RunE: constraintActionRun(load, "accept", true),
 	}
 	addConstraintWriteFlags(accept)
+	addConstraintScopeFlag(accept)
 	accept.Flags().String("reason", "", `the person's decision, beginning "USER:" (required)`)
 	parent.AddCommand(accept)
 
@@ -158,16 +194,21 @@ keeping its text, revisions and history. The decision is the person's: pass it a
 '` + constraintReasonRefusal + `' when the flag is missing, blank
 or does not start with USER:, and the server refuses the same as
 human_decision_required. A proposed or deactivated constraint is refused with
-not_active. Prints "EC-<n>  deactivated", or the record with --json.`,
+not_active. Prints "EC-<n>  deactivated", or the record with --json.
+` + constraintWorkspaceAdminHelp,
 		RunE: constraintActionRun(load, "deactivate", true),
 	}
 	addConstraintWriteFlags(deactivate)
+	addConstraintScopeFlag(deactivate)
 	deactivate.Flags().String("reason", "", `the person's decision, beginning "USER:" (required)`)
 	parent.AddCommand(deactivate)
 
-	list := &cobra.Command{Use: "list", Short: "List the Engineering Constraints of the bound System", Args: cobra.NoArgs,
+	list := &cobra.Command{Use: "list", Short: "List the Engineering Constraints of the bound System and its Workspace", Args: cobra.NoArgs,
 		Long: `List the constraints of the bound System, one row per constraint:
-EC-<n>  <state>  rev <current revision number, or - when none>  <title>.
+EC-<n>  <state>  <scope>  rev <current revision number, or - when none>  <title>.
+Without --workspace the list is the merged set: the System's own constraints
+(scope system) and the Workspace's (scope workspace), which bind every System of
+the Workspace. --workspace lists the Workspace's constraints alone.
 --state proposed|active|deactivated keeps one state; --state active is what every
 Epic is held to. An unknown state is refused locally. --json prints the list as served.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -175,7 +216,7 @@ Epic is held to. An unknown state is refused locally. --json prints the list as 
 			if cmd.Flags().Changed("state") && !contains(constraintStates, state) {
 				return fmt.Errorf("--state must be %s", strings.Join(constraintStates, ", "))
 			}
-			env, base, err := loadConstraintsBase(load)
+			env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 			if err != nil {
 				return err
 			}
@@ -204,24 +245,27 @@ Epic is held to. An unknown state is refused locally. --json prints the list as 
 					return fmt.Errorf("constraint response holds a row that is not an object")
 				}
 				title := strings.Join(strings.Fields(str(row, "title")), " ")
-				fmt.Fprintf(cmd.OutOrStdout(), "%s  %s  rev %s  %s\n", orDash(str(row, "ref")), orDash(str(row, "state")), constraintRevisionNumber(row), orDash(title))
+				fmt.Fprintf(cmd.OutOrStdout(), "%s  %s  %s  rev %s  %s\n", orDash(str(row, "ref")), orDash(str(row, "state")), orDash(str(row, "scope")), constraintRevisionNumber(row), orDash(title))
 			}
 			return nil
 		}}
 	list.Flags().String("state", "", "keep one state: proposed, active or deactivated")
+	list.Flags().Bool("workspace", false, "list the Workspace's constraints alone; without it the System's and the Workspace's together")
 	list.Flags().Bool("json", false, "Emit JSON")
 	parent.AddCommand(list)
 
 	get := &cobra.Command{Use: "get <ref>", Short: "Read one Engineering Constraint with its revisions and history", Args: cobra.ExactArgs(1),
-		Long: `Read the constraint <ref> (EC-<number> or its UUID): its ref and state, the row text
-(title, statement, rationale, verification_method), whether a change is pending, the
-current revision with its number and content, then the revisions and the audit events
-oldest first, each with its actor, agent and reason. --json prints the record as served.`,
+		Long: `Read the constraint <ref> (EC-<number> or its UUID): its ref and state, its scope
+(system, or workspace for a Workspace constraint, resolved across the System's and
+the Workspace's constraints), the row text (title, statement, rationale,
+verification_method), whether a change is pending, the current revision with its
+number and content, then the revisions and the audit events oldest first, each with
+its actor, agent and reason. --json prints the record as served.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateConstraintRef(args[0]); err != nil {
 				return err
 			}
-			env, base, err := loadConstraintsBase(load)
+			env, base, err := loadConstraintsBase(load, false)
 			if err != nil {
 				return err
 			}
@@ -260,7 +304,7 @@ func constraintActionRun(load func() (*cliEnv, error), action string, needsReaso
 			payload["reason"] = reason
 		}
 		constraintActor(cmd, payload)
-		env, base, err := loadConstraintsBase(load)
+		env, base, err := loadConstraintsBase(load, constraintWorkspace(cmd))
 		if err != nil {
 			return err
 		}
@@ -289,6 +333,19 @@ func addConstraintFileFlags(c *cobra.Command) {
 func addConstraintWriteFlags(c *cobra.Command) {
 	c.Flags().String("agent", "", constraintAgentHelp)
 	c.Flags().Bool("json", false, "Emit JSON")
+}
+
+// addConstraintScopeFlag adds --workspace to the six record writes (SR-5167);
+// the review and link commands are Epic-scoped and do not take it.
+func addConstraintScopeFlag(c *cobra.Command) {
+	c.Flags().Bool("workspace", false, constraintWorkspaceHelp)
+}
+
+// constraintWorkspace reads --workspace; a command without the flag addresses
+// the System.
+func constraintWorkspace(cmd *cobra.Command) bool {
+	workspace, _ := cmd.Flags().GetBool("workspace")
+	return workspace
 }
 
 // constraintFilePayload reads and checks the file before any workspace read.
@@ -340,13 +397,19 @@ func constraintActor(cmd *cobra.Command, payload map[string]any) {
 	}
 }
 
-func loadConstraintsBase(load func() (*cliEnv, error)) (*cliEnv, string, error) {
+// loadConstraintsBase reads the workspace and returns the route the command
+// addresses: the bound System's, or with --workspace the Workspace's. Both
+// need the bound System, which gives the auth and the API base.
+func loadConstraintsBase(load func() (*cliEnv, error), workspace bool) (*cliEnv, string, error) {
 	env, err := load()
 	if err != nil {
 		return nil, "", err
 	}
 	if env.SystemID <= 0 {
 		return nil, "", fmt.Errorf("constraints commands require a bound System")
+	}
+	if workspace {
+		return env, workspaceConstraintsBase, nil
 	}
 	return env, fmt.Sprintf("/api/v1/systems/%d/engineering-constraints", env.SystemID), nil
 }
@@ -383,12 +446,19 @@ func constraintRequest(env *cliEnv, what, method, path string, payload any) (map
 
 // validateConstraintRecord accepts a record with a UUID id and an EC ref; a
 // system_id the server serves must be the bound System's (the route is
-// System-scoped by path, so a record without one is the bound System's).
+// System-scoped by path, so a record without one is the bound System's), or
+// null on a Workspace constraint, which says so with scope "workspace".
 func validateConstraintRecord(record map[string]any, system int) error {
 	if !requirementUUIDPattern.MatchString(str(record, "id")) || !constraintRefPattern.MatchString(str(record, "ref")) {
 		return fmt.Errorf("constraint response has an invalid identity")
 	}
 	if raw, present := record["system_id"]; present {
+		if raw == nil {
+			if str(record, "scope") != "workspace" {
+				return fmt.Errorf("constraint response has no System and is not a Workspace constraint")
+			}
+			return nil
+		}
 		if sid, ok := numberAsInt(raw); !ok || sid != int64(system) {
 			return fmt.Errorf("constraint response belongs to a different System")
 		}
@@ -423,6 +493,7 @@ func constraintRevisionNumber(row map[string]any) string {
 // give this order.
 func renderConstraint(w io.Writer, record map[string]any) {
 	fmt.Fprintf(w, "%s  %s\n", str(record, "ref"), orDash(str(record, "state")))
+	fmt.Fprintf(w, "scope: %s\n", orDash(str(record, "scope")))
 	writeConstraintText(w, "", record)
 	pending := "no"
 	if record["pending_change"] == true {

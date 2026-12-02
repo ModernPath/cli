@@ -22,10 +22,11 @@ Read and follow these before starting product work:
    - `rdd-completion-review` — review evidence for human completion approval;
    - `rdd-triage` — route discoveries, blockers and deferrals;
    - `rdd-constraint` — turn a rule in a person's words into a Proposed
-     Engineering Constraint; acceptance stays the person's;
+     Engineering Constraint of the System or of every System of the Workspace;
+     acceptance stays the person's;
    - `rdd-pr-review` — review a pull request against the Epics it delivers and
-     the System's Active Engineering Constraints; the review stays in chat,
-     nothing is recorded;
+     the Active Engineering Constraints of the System and its Workspace; the
+     review stays in chat, nothing is recorded;
    - `rdd-deliver` — deliver the approved Epic through verification and human completion;
    - `rdd-autopilot` — a sprint under a human's autopilot grant: product
      questions asked without waiting, process refusals cleared or logged, one

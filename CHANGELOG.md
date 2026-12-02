@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `constraints create`, `update`, `discard`, `delete`, `accept` and
+  `deactivate` take `--workspace`: the write goes to
+  `/api/v1/workspace/engineering-constraints` with no `system_id`, for a
+  Workspace constraint that binds every System of the Workspace; the bound
+  System still gives the auth and the API base. `constraints list` prints the
+  scope (`system` or `workspace`) after the state and lists the Workspace's
+  rows alone with `--workspace`; `constraints get` prints `scope:` and
+  resolves the ref across both; a served record with `system_id` null and
+  scope `workspace` passes the response check. The help of `accept` and
+  `deactivate` names the Workspace admin; the reference's Constraints row
+  names the flag, its glossary gains `workspace_admin_required` and
+  `scope_mismatch`, and the `no_active_constraints` and `constraint_review`
+  rows say "the System or its Workspace". The kit's `rdd-constraint` asks
+  whether a rule binds one System or every System of the Workspace and passes
+  the flag on the person's word; `rdd-pr-review`, its reviewer and
+  `PROCESS.md` name the two scopes (Epic 555, SR-5167).
 - `constraints review record <epic-id> --file run.json`,
   `constraints review show <epic-id>` and
   `constraints link approve <epic-id> --file approve.json --reason "USER:<date>: ..."`

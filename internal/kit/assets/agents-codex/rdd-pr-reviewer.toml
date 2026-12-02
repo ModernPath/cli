@@ -37,7 +37,10 @@ thread alone proving nothing.
 
 For each Active constraint record one assessment: satisfied, violated, not
 applicable with a reason, or unverified with the missing evidence, within the
-scope its statement gives. A finding that concerns a constraint cites it as
+scope its statement gives. The Active list carries the System's rules and the
+Workspace's, each tagged by `scope` (`system` or `workspace`); assess both as
+written: a System rule that departs from a Workspace rule says so in its own
+text. A finding that concerns a constraint cites it as
 `EC-<number>` with the revision read and says what the change does against
 it; a finding whose only ground is a constraint is information, not a
 verdict, and blocks no gate.

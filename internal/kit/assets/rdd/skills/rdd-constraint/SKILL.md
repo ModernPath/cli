@@ -1,13 +1,14 @@
 ---
 name: rdd-constraint
-description: Turn a rule in a person's words into a Proposed Engineering Constraint a reviewer can apply to a change. Use when a person states a rule about how the System is built; creates the Proposed record on their word and leaves acceptance to them.
+description: Turn a rule in a person's words into a Proposed Engineering Constraint a reviewer can apply to a change. Use when a person states a rule about how a System, or every System of the Workspace, is built; creates the Proposed record on their word and leaves acceptance to them.
 ---
 
 # Record an Engineering Constraint
 
 Read `PROCESS.md` and the project `AGENTS.md`. An Engineering Constraint is a
-human-owned rule of the System, ref `EC-<number>`, Proposed until a person
-accepts it and effective from accept to deactivate. The rule's text is the
+human-owned rule of the System, or of every System of the Workspace (a
+Workspace constraint, written once at the Workspace), ref `EC-<number>`,
+Proposed until a person accepts it and effective from accept to deactivate. The rule's text is the
 product: no engine evaluates it, every pass reads it as written and every
 review cites it as written. This skill is where a rule is made judgeable
 before a person accepts it.
@@ -23,8 +24,10 @@ returns the file, and the main session runs the one write.
 ## Inputs
 
 - The rule in the person's words.
-- The System's Active and Proposed constraints: `modernpath constraints list`
-  (`--state active`, `--state proposed`).
+- The System's Active and Proposed constraints and the Workspace's:
+  `modernpath constraints list` (`--state active`, `--state proposed`; each
+  row carries its scope, `system` or `workspace`; `--workspace` lists the
+  Workspace's alone).
 - The repository files the person names, such as agent instructions or an
   ADR, read for wording and for the reason.
 
@@ -36,6 +39,11 @@ returns the file, and the main session runs the one write.
    sanctioned mechanism (a forbidden thing and its substitute), design rule
    (a question the reviewer asks) or change obligation (an artifact the
    change must carry). The shape is writing guidance, not a stored field.
+   Ask with the shape whether the rule binds one System or every System of
+   the Workspace: a rule of every System is a Workspace constraint, written
+   once at the Workspace and read on every System's face. No System rule
+   overrides a Workspace rule; a System's own rule that departs from one says
+   so in its own text.
 3. Write the statement as a sentence a reviewer can test on a change, naming
    the thing forbidden or required.
 4. Decide whether the statement already says how a reviewer decides. When it
@@ -49,13 +57,19 @@ returns the file, and the main session runs the one write.
    person as a question.
 5. Write the reason in the person's words, naming the document when there is
    one, such as the ADR or the instruction file it comes from.
-6. Check the list for a duplicate or a conflict and report what it found,
-   with refs.
+6. Check the list for a duplicate or a conflict, in both scopes, and report
+   what it found, with refs.
 7. Show the constraint file and, on the person's word, run
-   `modernpath constraints create --file <file>`. Read back the ref and the
-   Proposed state with `modernpath constraints get <ref>`.
+   `modernpath constraints create --file <file>`, adding `--workspace` when
+   the person said the rule binds every System of the Workspace. Read back
+   the ref and the Proposed state with `modernpath constraints get <ref>`.
 8. Draft the acceptance reason the person can reuse, and say that
-   acceptance is the person's.
+   acceptance is the person's. Acceptance and deactivation of a Workspace
+   constraint are a Workspace admin's act, on the Workspace's Constraints
+   page or with
+   `modernpath constraints accept <ref> --workspace --reason "USER:<date>: ..."`
+   and
+   `modernpath constraints deactivate <ref> --workspace --reason "USER:<date>: ..."`.
 
 ## Writing guidance per shape
 
@@ -73,8 +87,9 @@ The skill does not file:
 - a rule it cannot make judgeable on a change: say which part no reviewer
   could decide on a diff, and ask for the file, the forbidden thing, the
   question or the artifact;
-- a rule that restates an Active one: name the Active ref and ask whether the
-  person wants a revision of that rule instead;
+- a rule that restates an Active one, of the System or of the Workspace: name
+  the Active ref with its scope and ask whether the person wants a revision of
+  that rule instead;
 - a rule that contradicts an Active or Proposed one without the person
   deciding which stands: name both refs and ask which stands before any write.
 
@@ -89,7 +104,10 @@ skill's only store write. Accept and deactivate are the person's acts,
 `modernpath constraints accept <ref> --reason "USER:<date>: ..."` and
 `modernpath constraints deactivate <ref> --reason "USER:<date>: ..."`, and are
 forbidden for the skill, as are editing an Active rule's effective text and
-any store write from a delegated agent.
+any store write from a delegated agent. `--workspace` on the one write makes
+the record a Workspace constraint: it changes the route, not the rule that
+the write is the skill's only one; the same flag on accept and deactivate is
+the Workspace admin's.
 
 The constraint file is one JSON object:
 

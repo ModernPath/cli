@@ -45,7 +45,7 @@ func constraintServer(t *testing.T, status int, body string, calls *[]constraint
 
 func constraintRecordJSON(ref, state string, number int, revision any) string {
 	record := map[string]any{
-		"id": "11111111-1111-4111-8111-111111111111", "ref": ref, "number": number, "state": state, "system_id": 4,
+		"id": "11111111-1111-4111-8111-111111111111", "ref": ref, "number": number, "state": state, "system_id": 4, "scope": "system",
 		"title": "Phoenix controllers call Core, not Repo", "statement": "A controller never calls Aiengine.Repo.",
 		"rationale": "The Core boundary keeps authorization in one place.", "verification_method": "Read the diff for Repo calls in a controller.",
 		"current_revision": revision, "pending_change": false,
@@ -338,9 +338,9 @@ func TestConstraintsPrintAServerRefusalAsOneLine(t *testing.T) {
 // TestCase 83ef66ec-9c1b-41c8-b460-8d9f7ed32526
 func TestConstraintsListPrintsRowsAndTakesAStateFilter(t *testing.T) {
 	list := `{"data":{"constraints":[
-	  {"id":"11111111-1111-4111-8111-111111111111","ref":"EC-3","number":3,"state":"proposed","title":"No raw tasks","current_revision":null,"pending_change":false},
-	  {"id":"22222222-2222-4222-8222-222222222222","ref":"EC-12","number":12,"state":"active","title":"Phoenix controllers call Core, not Repo","current_revision":{"number":2},"pending_change":true},
-	  {"id":"33333333-3333-4333-8333-333333333333","ref":"EC-15","number":15,"state":"deactivated","title":"Log JSON to stdout","current_revision":{"number":1},"pending_change":false}
+	  {"id":"11111111-1111-4111-8111-111111111111","ref":"EC-3","number":3,"state":"proposed","scope":"system","system_id":4,"title":"No raw tasks","current_revision":null,"pending_change":false},
+	  {"id":"22222222-2222-4222-8222-222222222222","ref":"EC-12","number":12,"state":"active","scope":"system","system_id":4,"title":"Phoenix controllers call Core, not Repo","current_revision":{"number":2},"pending_change":true},
+	  {"id":"33333333-3333-4333-8333-333333333333","ref":"EC-15","number":15,"state":"deactivated","scope":"system","system_id":4,"title":"Log JSON to stdout","current_revision":{"number":1},"pending_change":false}
 	]}}`
 	var calls []constraintCall
 	server := constraintServer(t, 200, list, &calls)
@@ -351,7 +351,8 @@ func TestConstraintsListPrintsRowsAndTakesAStateFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "EC-3  proposed  rev -  No raw tasks\nEC-12  active  rev 2  Phoenix controllers call Core, not Repo\nEC-15  deactivated  rev 1  Log JSON to stdout\n"
+	// Epic 555 (SR-5167): the scope column follows the state.
+	want := "EC-3  proposed  system  rev -  No raw tasks\nEC-12  active  system  rev 2  Phoenix controllers call Core, not Repo\nEC-15  deactivated  system  rev 1  Log JSON to stdout\n"
 	if out != want {
 		t.Fatalf("list text = %q\nwant %q", out, want)
 	}
@@ -513,6 +514,250 @@ func TestConstraintsDiscardAndDeleteSendTheRefOnly(t *testing.T) {
 		// The ref is checked locally.
 		if _, err := runConstraints(t, neverLoad(t), "", tc.verb, "EC-"); err == nil || !strings.Contains(err.Error(), "EC-<number>") {
 			t.Errorf("%s with a bad ref: error = %v", tc.verb, err)
+		}
+	}
+}
+
+// Epic 555 (SR-5167 criterion 9eee0588): a Workspace constraint is a row with
+// system_id null and scope "workspace"; `--workspace` switches a write to the
+// Workspace route and leaves system_id out of the payload.
+
+const workspaceConstraintsBasePath = "/api/v1/workspace/engineering-constraints"
+
+func workspaceConstraintRecordJSON(ref, state string, number int, revision any) string {
+	record := map[string]any{
+		"id": "11111111-1111-4111-8111-111111111111", "ref": ref, "number": number, "state": state, "system_id": nil, "scope": "workspace",
+		"title": "Services log JSON to stdout", "statement": "Every service logs structured JSON to stdout.",
+		"rationale": nil, "verification_method": "", "current_revision": revision, "pending_change": false,
+		"created_by":  map[string]any{"id": 7, "name": "Ivan"},
+		"inserted_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z",
+	}
+	blob, _ := json.Marshal(map[string]any{"data": map[string]any{"constraint": record}})
+	return string(blob)
+}
+
+// TestCase d4ef98b3-8968-4a2e-afe0-392e230c9a55
+func TestConstraintsWorkspaceFlagWritesToTheWorkspaceRouteWithoutASystem(t *testing.T) {
+	reason := "USER:2026-12-01: every System logs the same way"
+	revision := map[string]any{"number": 1, "title": "t", "statement": "s", "rationale": nil, "verification_method": "",
+		"accepted_by": map[string]any{"id": 7, "name": "Ivan"}, "accepted_at": "2026-12-01T10:00:00Z", "accept_reason": reason}
+	for _, tc := range []struct {
+		args         []string
+		stdin        string
+		status       int
+		state        string
+		method, path string
+		revision     any
+		wantBodyKeys []string
+		wantReceipt  string
+	}{
+		{[]string{"create", "--file", "-", "--workspace"}, validConstraintFile, 201, "proposed", "POST", workspaceConstraintsBasePath, nil, []string{"title", "statement", "rationale", "verification_method"}, "EC-4  proposed\n"},
+		{[]string{"update", "EC-4", "--file", "-", "--workspace"}, validConstraintFile, 200, "proposed", "PATCH", workspaceConstraintsBasePath + "/EC-4", nil, []string{"title", "statement", "rationale", "verification_method"}, "EC-4  proposed\n"},
+		{[]string{"discard", "EC-4", "--workspace"}, "", 200, "active", "POST", workspaceConstraintsBasePath + "/EC-4/discard", revision, nil, "EC-4  active\n"},
+		{[]string{"delete", "EC-4", "--workspace"}, "", 200, "proposed", "DELETE", workspaceConstraintsBasePath + "/EC-4", nil, nil, "EC-4  proposed\n"},
+		{[]string{"accept", "EC-4", "--workspace", "--reason", reason}, "", 200, "active", "POST", workspaceConstraintsBasePath + "/EC-4/accept", revision, []string{"reason"}, "EC-4  active\n"},
+		{[]string{"deactivate", "EC-4", "--reason", reason, "--workspace"}, "", 200, "deactivated", "POST", workspaceConstraintsBasePath + "/EC-4/deactivate", revision, []string{"reason"}, "EC-4  deactivated\n"},
+	} {
+		var calls []constraintCall
+		server := constraintServer(t, tc.status, workspaceConstraintRecordJSON("EC-4", tc.state, 4, tc.revision), &calls)
+		load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+		out, err := runConstraints(t, load, tc.stdin, tc.args...)
+		server.Close()
+		if err != nil {
+			t.Errorf("%v: %v", tc.args, err)
+			continue
+		}
+		if out != tc.wantReceipt {
+			t.Errorf("%v: receipt = %q, want %q", tc.args, out, tc.wantReceipt)
+		}
+		if len(calls) != 1 || calls[0].method != tc.method || calls[0].path != tc.path {
+			t.Errorf("%v: calls = %#v; want %s %s", tc.args, calls, tc.method, tc.path)
+			continue
+		}
+		if _, has := calls[0].body["system_id"]; has {
+			t.Errorf("%v: the Workspace write carried system_id: %#v", tc.args, calls[0].body)
+		}
+		if len(calls[0].body) != len(tc.wantBodyKeys) {
+			t.Errorf("%v: body = %#v; want the keys %v", tc.args, calls[0].body, tc.wantBodyKeys)
+		}
+		for _, key := range tc.wantBodyKeys {
+			if _, has := calls[0].body[key]; !has {
+				t.Errorf("%v: body lacks %q: %#v", tc.args, key, calls[0].body)
+			}
+		}
+	}
+
+	// Without the flag the System route and the System's id, as before.
+	var calls []constraintCall
+	server := constraintServer(t, 201, constraintRecordJSON("EC-12", "proposed", 12, nil), &calls)
+	defer server.Close()
+	if _, err := runConstraints(t, func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }, validConstraintFile, "create", "--file", "-"); err != nil {
+		t.Fatal(err)
+	}
+	if calls[0].path != constraintsBasePath || calls[0].body["system_id"] != float64(4) {
+		t.Fatalf("create without --workspace: %#v", calls[0])
+	}
+
+	// The Workspace commands still need a bound System for the auth and the API base.
+	noSystem := func() (*cliEnv, error) { return &cliEnv{}, nil }
+	if _, err := runConstraints(t, noSystem, validConstraintFile, "create", "--file", "-", "--workspace"); err == nil || !strings.Contains(err.Error(), "bound System") {
+		t.Errorf("create --workspace without a bound System: error = %v", err)
+	}
+}
+
+// TestCase d4ef98b3-8968-4a2e-afe0-392e230c9a55
+func TestConstraintsListPrintsTheScopeAndTakesWorkspace(t *testing.T) {
+	merged := `{"data":{"constraints":[
+	  {"id":"11111111-1111-4111-8111-111111111111","ref":"EC-3","number":3,"state":"proposed","scope":"system","system_id":4,"title":"No raw tasks","current_revision":null,"pending_change":false},
+	  {"id":"22222222-2222-4222-8222-222222222222","ref":"EC-4","number":4,"state":"active","scope":"workspace","system_id":null,"title":"Services log JSON to stdout","current_revision":{"number":1},"pending_change":false}
+	],"can_accept":false}}`
+	var calls []constraintCall
+	server := constraintServer(t, 200, merged, &calls)
+	defer server.Close()
+	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+
+	out, err := runConstraints(t, load, "", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "EC-3  proposed  system  rev -  No raw tasks\nEC-4  active  workspace  rev 1  Services log JSON to stdout\n"
+	if out != want {
+		t.Fatalf("list text = %q\nwant %q", out, want)
+	}
+	if calls[0].path != constraintsBasePath {
+		t.Fatalf("list without --workspace read %s", calls[0].path)
+	}
+
+	calls = nil
+	out, err = runConstraints(t, load, "", "list", "--workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls[0].method != "GET" || calls[0].path != workspaceConstraintsBasePath {
+		t.Fatalf("list --workspace calls = %#v", calls)
+	}
+	if out != want {
+		t.Fatalf("list --workspace text = %q", out)
+	}
+
+	calls = nil
+	out, err = runConstraints(t, load, "", "list", "--workspace", "--state", "active", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls[0].path != workspaceConstraintsBasePath+"?state=active" {
+		t.Fatalf("list --workspace --state active path = %s", calls[0].path)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 2 || rows[1]["scope"] != "workspace" || rows[1]["system_id"] != nil {
+		t.Fatalf("--json rows = %s (%v)", out, err)
+	}
+}
+
+// TestCase d4ef98b3-8968-4a2e-afe0-392e230c9a55
+func TestConstraintsGetPrintsTheScopeOfAWorkspaceConstraint(t *testing.T) {
+	record := `{"data":{"constraint":{
+	  "id":"11111111-1111-4111-8111-111111111111","ref":"EC-4","number":4,"state":"active","system_id":null,"scope":"workspace",
+	  "title":"Services log JSON to stdout","statement":"Every service logs structured JSON to stdout.","rationale":null,"verification_method":"",
+	  "current_revision":{"number":1,"title":"Services log JSON to stdout","statement":"Every service logs structured JSON to stdout.","rationale":null,"verification_method":"","accepted_by":{"id":7,"name":"Ivan"},"accepted_at":"2026-12-01T10:00:00Z","accept_reason":"USER:2026-12-01: every System logs the same way"},
+	  "pending_change":false,"created_by":{"id":7,"name":"Ivan"},"revisions":[],"audit_events":[]
+	},"can_accept":true}}`
+	var calls []constraintCall
+	server := constraintServer(t, 200, record, &calls)
+	defer server.Close()
+	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+	out, err := runConstraints(t, load, "", "get", "EC-4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// get resolves the ref across the merged set through the System route.
+	if calls[0].path != constraintsBasePath+"/EC-4" {
+		t.Fatalf("get path = %s", calls[0].path)
+	}
+	if !strings.HasPrefix(out, "EC-4  active\nscope: workspace\n") {
+		t.Fatalf("get text does not open with the ref, the state and the scope:\n%s", out)
+	}
+
+	system := constraintServer(t, 200, constraintRecordJSON("EC-12", "proposed", 12, nil), &calls)
+	defer system.Close()
+	out, err = runConstraints(t, func() (*cliEnv, error) { return nativeCLIEnv(t, system, 4), nil }, "", "get", "EC-12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "scope: system\n") {
+		t.Fatalf("a System constraint prints scope: system:\n%s", out)
+	}
+}
+
+// TestCase d4ef98b3-8968-4a2e-afe0-392e230c9a55
+func TestConstraintsRecordCheckAcceptsAWorkspaceRecordAndRefusesAnotherSystem(t *testing.T) {
+	for _, tc := range []struct {
+		record string
+		want   string
+	}{
+		{`{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-4","state":"proposed","system_id":null,"scope":"workspace"}`, ""},
+		{`{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-4","state":"proposed","system_id":4,"scope":"system"}`, ""},
+		{`{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-4","state":"proposed","system_id":99,"scope":"system"}`, "different System"},
+		{`{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-4","state":"proposed","system_id":99,"scope":"workspace"}`, "different System"},
+		{`{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-4","state":"proposed","system_id":null}`, "Workspace"},
+	} {
+		var record map[string]any
+		if err := json.Unmarshal([]byte(tc.record), &record); err != nil {
+			t.Fatal(err)
+		}
+		err := validateConstraintRecord(record, 4)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: unexpected error %v", tc.record, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: error = %v; want %q", tc.record, err, tc.want)
+		}
+	}
+
+	// Through a write: a Workspace record is accepted, another System's refused.
+	var calls []constraintCall
+	server := constraintServer(t, 201, workspaceConstraintRecordJSON("EC-4", "proposed", 4, nil), &calls)
+	defer server.Close()
+	if out, err := runConstraints(t, func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }, validConstraintFile, "create", "--file", "-", "--workspace"); err != nil || out != "EC-4  proposed\n" {
+		t.Fatalf("create --workspace: %q, %v", out, err)
+	}
+	other := constraintServer(t, 201, `{"data":{"constraint":{"id":"11111111-1111-4111-8111-111111111111","ref":"EC-1","state":"proposed","system_id":99,"scope":"system"}}}`, &calls)
+	defer other.Close()
+	if _, err := runConstraints(t, func() (*cliEnv, error) { return nativeCLIEnv(t, other, 4), nil }, validConstraintFile, "create", "--file", "-", "--workspace"); err == nil || !strings.Contains(err.Error(), "different System") {
+		t.Fatalf("another System's record: error = %v", err)
+	}
+}
+
+// TestCase d4ef98b3-8968-4a2e-afe0-392e230c9a55
+func TestConstraintsAcceptAndDeactivateHelpNameTheWorkspaceAdmin(t *testing.T) {
+	for _, verb := range []string{"accept", "deactivate"} {
+		out, err := runConstraints(t, neverLoad(t), "", verb, "--help")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"--workspace", "Workspace admin", "Workspace constraint"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s --help lacks %q:\n%s", verb, want, out)
+			}
+		}
+	}
+	for _, verb := range []string{"create", "update", "discard", "delete", "list"} {
+		out, err := runConstraints(t, neverLoad(t), "", verb, "--help")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "--workspace") {
+			t.Errorf("%s --help lacks the --workspace flag:\n%s", verb, out)
+		}
+	}
+	// The Epic-scoped review and link commands do not take it.
+	for _, args := range [][]string{{"review", "record", "--help"}, {"link", "approve", "--help"}} {
+		out, err := runConstraints(t, neverLoad(t), "", args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, "--workspace") {
+			t.Errorf("%v offers --workspace, which it does not use:\n%s", args, out)
 		}
 	}
 }

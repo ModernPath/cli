@@ -56,7 +56,11 @@ Each bundle carries them in `engineering_constraints` (`id`, `ref`, `number`,
 `accepted_at`, `accepted_by`: the current revision's text). With no Epic, read
 `constraints list --state active --json` and `constraints get <ref> --json`;
 the text assessed is the current revision (`current_revision`), not the row
-text when a change is pending, cited with its revision number. An Epic that is
+text when a change is pending, cited with its revision number. The Active
+list carries the System's rules and the Workspace's, each tagged by `scope`
+(`system`, or `workspace` for a Workspace constraint that binds every System
+of the Workspace); assess both as written: a System rule that departs from a
+Workspace rule says so in its own text. An Epic that is
 context only brings no bundle, so this direct read applies whenever no Epic is
 delivered; save the constraints read this way as a file and hand the reviewer
 its path. When the store

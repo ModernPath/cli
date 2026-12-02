@@ -77,3 +77,33 @@ func TestCLIReferencePhaseMapNamesTheConstraintReviewCommands(t *testing.T) {
 		t.Errorf("the constraint_review gate row does not name the approval that clears it: %s", row)
 	}
 }
+
+// Epic 555 (SR-5167 criterion 9eee0588): the Constraints row names
+// --workspace, the glossary has rows for workspace_admin_required and
+// scope_mismatch with what clears them, and the no_active_constraints and
+// constraint_review rows say "the System or its Workspace".
+// TestCase 3546595c-8dd5-4b74-a231-4f025f7abe4c
+func TestCLIReferenceNamesTheWorkspaceConstraintScope(t *testing.T) {
+	loop := renderedLoop()
+	row := phaseRow(t, loop, "| Constraints |")
+	for _, want := range []string{"`--workspace`", "Workspace constraint", "Workspace admin", "`constraints list [--state proposed\\|active\\|deactivated] [--workspace]`"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the Constraints row does not carry %q: %s", want, row)
+		}
+	}
+	for _, tc := range []struct{ code, origin, cause, clears string }{
+		{"workspace_admin_required", "server 403", "Workspace constraint", "Workspace admin"},
+		{"scope_mismatch", "server 422", "Workspace constraint", "`--workspace`"},
+	} {
+		cells := strings.Split(strings.Trim(glossaryRow(t, loop, tc.code), "| "), " | ")
+		if len(cells) != 4 || cells[1] != tc.origin || !strings.Contains(cells[2], tc.cause) || !strings.Contains(cells[3], tc.clears) {
+			t.Errorf("the %s row must give %s, the cause and what clears it: %q", tc.code, tc.origin, cells)
+		}
+	}
+	for _, code := range []string{"no_active_constraints", "constraint_review"} {
+		row := glossaryRow(t, loop, code)
+		if !strings.Contains(row, "the System or its Workspace") {
+			t.Errorf("the %s row does not say \"the System or its Workspace\": %s", code, row)
+		}
+	}
+}
