@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.32.0 - Workspace Engineering Constraints and Epic constraint reviews
 
 - `constraints create`, `update`, `discard`, `delete`, `accept` and
   `deactivate` take `--workspace`: the write goes to
