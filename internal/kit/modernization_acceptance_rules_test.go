@@ -119,8 +119,10 @@ func TestModernizeDifferencesAndAcceptanceText(t *testing.T) {
 			"Record each result only on the domain expert's word, with notes for Fail, Blocked and Not run."},
 		{"D3 0ecb90df procedure: sign off with a USER: reference as the source and the domain expert's words as the note",
 			"Sign the report off only with a USER: reference to the domain expert's decision as the source and their words as the note."},
+		// Epic 540 (the new procedure requirement, criterion 38c5bdf9): the sentence on
+		// a Fail's difference follows the repeated-Fail rule of criterion 54e9cbe4.
 		{"D3 0ecb90df procedure: a Fail at the sign-off raises a difference",
-			"A sign-off with a Fail on a requirement's spec raises a difference on each legacy requirement that the spec's requirement modernizes, with the notes as what changed; resolve it as the Differences section says."},
+			"A sign-off with a Fail on a requirement's spec raises a difference on each legacy requirement that the spec's requirement modernizes, with the notes as what changed, unless one that an earlier test raised for it is still open, deferred or routed; resolve it as the Differences section says."},
 		{"D3 0ecb90df procedure: a new report with a new test after a spec moved",
 			"When a spec moved after the sign-off, open a new report with a new test."},
 		// The two human stops.

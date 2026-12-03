@@ -1375,8 +1375,8 @@ included).
 
 An Initiative that replaces part of the legacy system is done only when its
 linked work is complete, its acceptance is recorded and no difference is open.
-Its `done_when` holds `work_complete`; `acceptance`, met once the domain expert
-signed off a report for the Release the Initiative is shown under that has a
+Its `done_when` holds `work_complete`; `acceptance`, met once a report was
+signed off for the Release the Initiative is shown under that has a
 result at each spec's current revision for every requirement that modernizes
 one of its kept or changed legacy user requirements, with its `step`,
 `release`, `report_id` and the `counts` of those requirements passed,
@@ -1473,7 +1473,7 @@ the way the Heartbeat counts it:
     Drafted, not proved yet: 1 in a saved Epic plan
     Not drafted yet: 1 kept or changed, in no Epic yet
     Undecided: 3 in no Initiative yet, with 1 dropped
-    Built, their Epic complete: 1 · accepted by a domain expert: 1 of 2 kept or changed user requirements · what the ledger misses: 3 legacy files with behaviour and no requirement, in Invoicing; 1 of them not placed in a context
+    Built, their Epic complete: 1 · accepted: 1 of 2 kept or changed user requirements · what the ledger misses: 3 legacy files with behaviour and no requirement, in Invoicing; 1 of them not placed in a context
     Invoicing (INV): 2 files
       legacy/invoices/InvoiceView.tsx (view)
       legacy/invoices/invoice_controller.rb (controller)
@@ -1497,6 +1497,10 @@ the way the Heartbeat counts it:
 - **Drafted, not proved yet** counts the drafted ones with no proof at all
   (`drafted_not_proved_yet`), so a requirement proved below the agreed level is
   not counted here.
+- **accepted** gives how many kept or changed user requirements are accepted,
+  every requirement that modernizes them passed in a signed-off acceptance
+  report for the Release, out of all of them. It names no one: any member of
+  the workspace can sign a report off.
 - **What the ledger misses** is the legacy files with behaviour (a screen, an
   interface or stored data) that no requirement traces. A file is listed
   under each context whose requirements trace another file in the same
@@ -2937,11 +2941,16 @@ report or release answers `not_found`.
 
 For an initiative that replaces part of the legacy system the platform writes
 the specs: one for each requirement that modernizes a kept or changed legacy
-user requirement, which follows that requirement's revision. The domain
-expert's signed-off report that covers every such spec at its current revision
-is part of what makes the initiative done, and a fail on such a spec raises a
-difference at the sign-off. An agent records results and the sign-off only on
-the domain expert's word, with a `USER:` reference to their decision.
+user requirement, which follows that requirement's revision. A signed-off
+report that covers every such spec at its current revision is part of what
+makes the initiative done, and a fail on such a spec raises a difference at
+the sign-off, unless a difference that an earlier test of the same initiative
+and release raised for it is still open, deferred or routed. The initiative is
+accepted only when every such spec passed: a sign-off with a fail, blocked or
+not_run on one leaves it not accepted until a new test, opened with
+`--retest`, is signed off with every spec passed. An agent records results and
+the sign-off only on the domain expert's word, with a `USER:` reference to
+their decision.
 
 - `modernpath acceptance specs list --line <uuid> --json` lists the live specs
   in order: `<uuid>  r<revision>  <requirement>  <title>`, where
@@ -2971,11 +2980,15 @@ the domain expert's word, with a `USER:` reference to their decision.
   `build_ref`; without `release_id` the initiative's effective release is used.
   When a live (draft or signed-off) report exists for the initiative and
   release, that report is returned. `--retest` asks for a new acceptance test
-  after a spec moved since the sign-off: the signed-off report becomes
+  when a spec moved since the sign-off or the signed-off report holds a
+  `fail`, `blocked` or `not_run` result: the signed-off report becomes
   `superseded`, closed and never the live one, and a new draft opens whose
   `replaces_report_id` names it. While the signed-off report still covers
-  every live spec at its current revision the server refuses with
-  `retest_not_needed`. A report read carries `covers_live_specs` and
+  every live spec at its current revision and holds none of these results the
+  server refuses with `retest_not_needed`. For an initiative that replaces
+  part of the legacy system the replaced report no longer meets its
+  acceptance, so a done initiative is not done until the new report is signed
+  off and covers it. A report read carries `covers_live_specs` and
   `replaces_report_id`.
 - `modernpath acceptance report get <report-uuid> --json` reads a report with
   its results, `tester_name` and `signed_off_by_name`.

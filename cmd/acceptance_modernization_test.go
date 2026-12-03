@@ -38,7 +38,8 @@ const (
 
 // The sentences the server answers with the acceptance codes.
 const (
-	d3RetestNotNeeded = "The signed-off report still covers every spec at its current revision, so no new test is needed."
+	// Epic 540 (63aaa8e7): the server's sentence names both conditions of the rule.
+	d3RetestNotNeeded = "The signed-off report still covers every spec at its current revision and none of them failed or was not tried, so no new test is needed."
 	d3SpecReadOnly    = "This spec follows its requirement, so the platform writes it. Write a spec of your own to test something else."
 	d3NotesRequired   = "Write notes before recording Fail, Blocked or Not run on a requirement's spec, so the reason is kept."
 )
@@ -235,5 +236,43 @@ func TestD3_45d46836_RecordHelpSaysARequirementsSpecNeedsNotes(t *testing.T) {
 	help := d3Folded(out)
 	if want := "On a spec the platform wrote from a requirement, fail, blocked and not_run need notes_md"; !strings.Contains(help, want) {
 		t.Errorf("the help of acceptance report record does not say %q:\n%s", want, help)
+	}
+}
+
+// Epic 540, SR-4489-2 criterion 63aaa8e7 (Design item 5, plan review note RT2):
+// the help of report open says when a new test is needed: a signed-off report
+// that no longer covers every live spec at its current revision, or that holds
+// a fail, blocked or not_run result; and that for an Initiative that replaces
+// part of the legacy system the replaced report no longer counts, so a done one
+// is not done until the new report is signed off. Criterion 54e9cbe4: the help
+// of sign-off and record says a repeated Fail raises no second difference while
+// one an earlier test raised is open.
+// 45d46836-5c6c-4b09-9ed6-d450e362dd45
+func TestD3_45d46836_ReportOpenHelpSaysWhenANewTestIsNeededAndWhatItDoes(t *testing.T) {
+	out, err := runRoot(t, "acceptance", "report", "open", "--help")
+	if err != nil {
+		t.Fatalf("acceptance report open --help: %v\n%s", err, out)
+	}
+	help := d3Folded(out)
+	for _, want := range []string{
+		"--retest asks for a new acceptance test: a signed-off report that no longer covers every live spec at its current revision, or that holds a fail, blocked or not_run result, is superseded, and a new draft opens for the same initiative and release",
+		"While the signed-off report still covers them and holds none of these results the server refuses with retest_not_needed",
+		"For an initiative that replaces part of the legacy system the replaced report no longer meets its acceptance, so a done initiative is not done until the new report is signed off and covers it.",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help of acceptance report open does not say %q:\n%s", want, help)
+		}
+	}
+	if strings.Contains(help, "for when a spec moved after the sign-off") {
+		t.Errorf("the help of acceptance report open still names only a moved spec:\n%s", help)
+	}
+	for _, command := range []string{"sign-off", "record"} {
+		out, err := runRoot(t, "acceptance", "report", command, "--help")
+		if err != nil {
+			t.Fatalf("acceptance report %s --help: %v\n%s", command, err, out)
+		}
+		if want := "unless a difference that an earlier test of the same initiative and release raised for it is still open, deferred or routed"; !strings.Contains(d3Folded(out), want) {
+			t.Errorf("the help of acceptance report %s does not say %q:\n%s", command, want, d3Folded(out))
+		}
 	}
 }

@@ -174,13 +174,16 @@ release_id the initiative's effective release is used. When a live (draft or
 signed-off) report exists for the initiative and release, that report is
 returned; a rejected or superseded one is never reopened. The tester is the
 signed-in person.
---retest asks for a new acceptance test, for when a spec moved after the
-sign-off: a signed-off report that no longer covers every live spec at its
-current revision is superseded, and a new draft opens for the same initiative
-and release, whose replaces_report_id names the report it replaced. While the
-signed-off report still covers them the server refuses with retest_not_needed;
-with a live draft --retest returns the draft, and with no live report it opens
-a new draft.`,
+--retest asks for a new acceptance test: a signed-off report that no longer
+covers every live spec at its current revision, or that holds a fail, blocked
+or not_run result, is superseded, and a new draft opens for the same
+initiative and release, whose replaces_report_id names the report it
+replaced. While the signed-off report still covers them and holds none of
+these results the server refuses with retest_not_needed; with a live draft
+--retest returns the draft, and with no live report it opens a new draft. For
+an initiative that replaces part of the legacy system the replaced report no
+longer meets its acceptance, so a done initiative is not done until the new
+report is signed off and covers it.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			line, err := acceptanceUUIDFlag(cmd, "line", "initiative")
 			if err != nil {
@@ -221,7 +224,9 @@ revision and replaces an earlier result for the same spec. On a spec the
 platform wrote from a requirement, fail, blocked and not_run need notes_md,
 which keeps the reason; without them the server refuses with notes_required.
 A fail on such a spec raises a difference at the sign-off, with the notes as
-what changed. An agent records a result only on the domain expert's word.
+what changed, unless a difference that an earlier test of the same initiative
+and release raised for it is still open, deferred or routed. An agent records
+a result only on the domain expert's word.
 Example: {"outcome":"fail","notes_md":"The receipt shows the wrong total"}.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := acceptanceUUID(args[0], "acceptance report"); err != nil {
@@ -277,7 +282,10 @@ result for its current revision, and a fail or blocked result needs --note.
 agent records results but never signs off on its own. The source is kept on the
 audit event. A signed-off report is closed. Signing off a report with a fail on
 a spec the platform wrote raises a difference on each legacy requirement that
-the spec's requirement modernizes, with the notes as what changed.`, false)
+the spec's requirement modernizes, with the notes as what changed, unless a
+difference that an earlier test of the same initiative and release raised for
+it is still open, deferred or routed. A sign-off with a fail, blocked or
+not_run on a requirement's spec leaves the initiative not accepted.`, false)
 	reject := decide("reject", "Reject a draft report as the signed-in person", "reject",
 		`Reject a draft acceptance report as the signed-in person; --note is required.
 --source USER:<date or reference> names the human decision and is required. The

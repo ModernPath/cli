@@ -127,8 +127,8 @@ after the agreement, "The business owner" when the owner has no name and "A
 workspace admin" while none is named; --json carries them as planning_waits.
 
 An Initiative that replaces part of the legacy system is done only when its
-work is complete, its acceptance is recorded (the domain expert signed off a
-report for the Release it is shown under that covers it) and no difference on
+work is complete, its acceptance is recorded (a report for the Release it is
+shown under that covers it was signed off) and no difference on
 its kept or changed legacy requirements is open. Under one that is not done
 the lines also give its acceptance, as "Acceptance for <Release>", and each
 open difference, by its reference and title, each with its step and whose
@@ -194,8 +194,10 @@ the way the Heartbeat counts them:
 - Drafted, not proved yet (drafted with no proof at all, from
   drafted_not_proved_yet); Not drafted yet; and Undecided, with the dropped
   count.
-- One line with how many are built, their Epic complete; how many kept or
-  changed user requirements a domain expert accepted; and what the ledger
+- One line with how many are built, their Epic complete; accepted: how many
+  kept or changed user requirements are accepted, every requirement that
+  modernizes them passed in a signed-off acceptance report for the Release,
+  out of all of them; and what the ledger
   misses: how many legacy files with behaviour (a screen, an interface or
   stored data) no requirement traces, and in which contexts, or, while the
   files cannot be read, the read's message, which says why. Every such file
@@ -913,7 +915,8 @@ func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent st
 	ledger, _ := modernization["ledger_misses"].(map[string]any)
 	parts := []string{
 		fmt.Sprintf("Built, their Epic complete: %d", roadmapCount(modernization["built"])),
-		fmt.Sprintf("accepted by a domain expert: %d of %s", roadmapCount(accepted["count"]),
+		// Epic 540 (27d5ddca): the readiness read's accepted, naming no one who accepted.
+		fmt.Sprintf("accepted: %d of %s", roadmapCount(accepted["count"]),
 			roadmapPlural(roadmapCount(accepted["of"]), "kept or changed user requirement", "kept or changed user requirements")),
 	}
 	if words := roadmapLedgerWords(ledger); words != "" {

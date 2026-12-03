@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- `roadmap show --readiness` prints `accepted: <k> of <n> kept or changed user
+  requirements` in place of `accepted by a domain expert: …`: any member can
+  sign a report off, and the count is of the user requirements every
+  requirement that modernizes them passed in a signed-off acceptance report for
+  the Release. The help and the CLI guide say so (Epic 540).
+- `acceptance report open --retest` also starts a new test on a signed-off
+  report that holds a `fail`, `blocked` or `not_run` result, beside one a moved
+  spec no longer covers; `retest_not_needed` says both conditions. The help
+  says that for an initiative that replaces part of the legacy system the
+  replaced report no longer meets its acceptance, so a done initiative is not
+  done until the new report is signed off. The help of `record` and `sign-off`
+  says that a repeated Fail raises no second difference while one an earlier
+  test raised is open, deferred or routed, and that a sign-off with a fail,
+  blocked or not_run on a requirement's spec leaves the initiative not
+  accepted (Epic 540).
 - `constraints link attest <epic-id> --file evidence.json [--requirement <ref>]
   [--agent <slug>] [--reason "USER:<date>: ..."] [--git-sha <sha>] [--json]`
   (Epic 557, SR-5193) records the evidence behind a requirement's approved

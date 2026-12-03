@@ -165,7 +165,7 @@ var d4ReadinessLines = []string{
 	"Not drafted yet:",
 	"in no Initiative yet",
 	"Built, their Epic complete:",
-	"accepted by a domain expert:",
+	"· accepted: ",
 	"what the ledger misses",
 	"legacy files with behaviour and no requirement",
 	"Not placed in a context",
@@ -198,6 +198,7 @@ func d4ReleaseBlocks(t *testing.T, out string) map[string]string {
 	return blocks
 }
 
+// 6fd3853c-134d-4044-b58b-02ae6f669be5
 func TestD4_6fd3853c_RoadmapShowReadinessPrintsEachModernizationReleasesReadiness(t *testing.T) {
 	server, seen := d4ReadinessServer(t, d4RoadmapReadinessReply)
 	cobraWorkspace(t, server, 1)
@@ -248,7 +249,7 @@ func TestD4_6fd3853c_RoadmapShowReadinessPrintsEachModernizationReleasesReadines
 
 	t.Run("built, accepted and what the ledger misses on one line", func(t *testing.T) {
 		requireIn(t, "Cutover",
-			"Built, their Epic complete: 1 · accepted by a domain expert: 1 of 2 kept or changed user requirements · what the ledger misses: 4 legacy files with behaviour and no requirement, in Invoicing; 2 of them not placed in a context")
+			"Built, their Epic complete: 1 · accepted: 1 of 2 kept or changed user requirements · what the ledger misses: 4 legacy files with behaviour and no requirement, in Invoicing; 2 of them not placed in a context")
 	})
 
 	t.Run("every file the ledger misses under its context, then those not placed", func(t *testing.T) {
@@ -288,7 +289,7 @@ func TestD4_6fd3853c_RoadmapShowReadinessPrintsEachModernizationReleasesReadines
 		requireIn(t, "Renewal",
 			// Epic 460 (H3), SR-5 criterion 0: the read's message in place of
 			// the sentence that the analysis has not run yet.
-			"Built, their Epic complete: 0 · accepted by a domain expert: 0 of 1 kept or changed user requirement · T has no analysed file yet.",
+			"Built, their Epic complete: 0 · accepted: 0 of 1 kept or changed user requirement · T has no analysed file yet.",
 			"No replay has been captured in this Release yet.",
 			"Partner feed replay: not captured yet")
 		forbidIn(t, "Renewal", "0 legacy files", "Latest replays")
@@ -342,29 +343,36 @@ func d4RequestURLs(requests []*http.Request) []*url.URL {
 	return urls
 }
 
+// d4AcceptedSentence is what the help and the CLI guide say the block's accepted
+// counts (Epic 540, criterion 27d5ddca): no person is named.
+const d4AcceptedSentence = "how many kept or changed user requirements are accepted, every requirement that modernizes them passed in a signed-off acceptance report for the Release"
+
 // d4BuiltSentence is what the help and the CLI guide say each built counts.
 const d4BuiltSentence = "The block's Built counts the kept or changed requirements of the Initiatives shown under the Release, as Proved does, while the context lines' built counts over every decided row of the context."
 
+// 6fd3853c-134d-4044-b58b-02ae6f669be5
 func TestD4_6fd3853c_RoadmapShowHelpGivesReadinessAndWhatEachBuiltCounts(t *testing.T) {
 	out, err := runRoot(t, "roadmap", "show", "--help")
 	if err != nil {
 		t.Fatalf("roadmap show --help: %v\n%s", err, out)
 	}
 	plain := strings.Join(strings.Fields(out), " ")
-	for _, want := range []string{"--readiness", "readiness=true", d4BuiltSentence} {
+	// Epic 540 (27d5ddca): the help says how many are accepted and names no domain expert.
+	for _, want := range []string{"--readiness", "readiness=true", d4BuiltSentence, d4AcceptedSentence} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the help of roadmap show does not say %q:\n%s", want, out)
 		}
 	}
 	// Revision 14: the Release page has no Modernization panel since Epic 460,
 	// and the read says why it cannot list the files in its own message.
-	for _, stale := range []string{"Modernization panel", "has not been analysed yet"} {
+	for _, stale := range []string{"Modernization panel", "has not been analysed yet", "domain expert"} {
 		if strings.Contains(plain, stale) {
 			t.Errorf("the help of roadmap show still says %q:\n%s", stale, out)
 		}
 	}
 }
 
+// 6fd3853c-134d-4044-b58b-02ae6f669be5
 func TestD4_6fd3853c_CLIGuideDescribesRoadmapShowReadiness(t *testing.T) {
 	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
 	if err != nil {
@@ -383,10 +391,15 @@ func TestD4_6fd3853c_CLIGuideDescribesRoadmapShowReadiness(t *testing.T) {
 		"Latest replays",
 		"The legacy system was deleted, so its readiness can no longer be read.",
 		d4BuiltSentence,
+		d4AcceptedSentence,
 	} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("the CLI guide's Roadmap section does not say %q", want)
 		}
+	}
+	// Epic 540 (27d5ddca): the readiness line names no one who accepted.
+	if strings.Contains(plain, "accepted by a domain expert") {
+		t.Errorf("the CLI guide's Roadmap section still says %q", "accepted by a domain expert")
 	}
 	// Revision 14: the Release page has no Modernization panel since Epic 460.
 	if strings.Contains(plain, "Modernization panel") {
@@ -598,7 +611,7 @@ func TestH3_RoadmapShowReadinessPrintsTheNextStepOfTheReferenceRevision(t *testi
 	})
 	t.Run("the ledger's message in place of the sentence that the analysis has not run yet", func(t *testing.T) {
 		block := blocks["Orders"]
-		want := "Built, their Epic complete: 0 · accepted by a domain expert: 0 of 0 kept or changed user requirements · " + h3NoRepositoryMessage + "\n"
+		want := "Built, their Epic complete: 0 · accepted: 0 of 0 kept or changed user requirements · " + h3NoRepositoryMessage + "\n"
 		if !strings.Contains(block, want) {
 			t.Errorf("the block of Orders lacks the line ending with the ledger's message %q:\n%s", want, block)
 		}

@@ -209,7 +209,13 @@ decides or the run lacks a passing result.
   decision as the source and their words as the note.
 - A sign-off with a Fail on a requirement's spec raises a difference on each
   legacy requirement that the spec's requirement modernizes, with the notes as
-  what changed; resolve it as the Differences section says.
+  what changed, unless one that an earlier test raised for it is still open,
+  deferred or routed; resolve it as the Differences section says.
+- A sign-off with a Fail, Blocked or Not run on a requirement's spec leaves
+  the Initiative not accepted. It becomes accepted only once a new report,
+  opened with a new test, is signed off with every requirement passed. A Fail
+  raises no second difference while one an earlier test of the same Initiative
+  and Release raised for it is open, deferred or routed.
 - When a spec moved after the sign-off, open a new report with a new test.
 
 Stop where the domain expert accepts the Initiative and where a person accepts
