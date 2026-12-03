@@ -52,8 +52,11 @@ sends nothing.
 The server accepts the lower level only on a row below its agreed level (it
 reached Screens compared, Tests only or Reviewed only) of an Initiative shown
 under an open Release or under none, while the row is at the levels the person
-saw. An acceptance counts while the row's Initiative, outcome and agreed level
-stay the same and the row is at exactly the level accepted. The same person's
+saw. The Proof tab offers no Accept the lower level on a row that only waits
+for a run: waits_for_run is true in roadmap proof --json while the row waits
+for the merge commit to be recorded or for a run at the merge commit. An
+acceptance counts while the row's Initiative, outcome and agreed level stay the
+same and the row is at exactly the level accepted. The same person's
 same acceptance again writes nothing. A refusal prints the server's code and
 sentence and the command exits non-zero: invalid_agent, words_required,
 words_too_long (over 2,000 characters), human_source_required (no USER:

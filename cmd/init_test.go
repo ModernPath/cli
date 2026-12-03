@@ -364,6 +364,9 @@ func TestInitSignedInWithOneSystemBindsIt(t *testing.T) {
 	srv := newInitFakeServer(t)
 	root := initTestSetup(t, srv)
 	writeInitAuth(t, root, initGoodToken, time.Now().Add(time.Hour))
+	// Epic 547 (32f7bfa3): without a terminal init no longer binds the only
+	// System by itself, so the System is named.
+	systemIDFlag = 1
 
 	out, err := runCapturing(t, func() error { return initCmd.RunE(initCmd, nil) })
 	if err != nil {
@@ -388,6 +391,9 @@ func TestInitNamesInstallAsTheNextStep(t *testing.T) {
 	srv := newInitFakeServer(t)
 	root := initTestSetup(t, srv)
 	writeInitAuth(t, root, initGoodToken, time.Now().Add(time.Hour))
+	// Epic 547 (32f7bfa3): without a terminal init no longer binds the only
+	// System by itself, so the System is named.
+	systemIDFlag = 1
 
 	out, err := runCapturing(t, func() error { return initCmd.RunE(initCmd, nil) })
 	if err != nil {
@@ -406,6 +412,9 @@ func TestInitReservedSlugUsesNestedRootAndPreservesCLIState(t *testing.T) {
 	srv := newInitFakeServer(t, map[string]any{"id": 1, "name": "Runtime", "slug": "runtime"})
 	root := initTestSetup(t, srv)
 	writeInitAuth(t, root, initGoodToken, time.Now().Add(time.Hour))
+	// Epic 547 (32f7bfa3): without a terminal init no longer binds the only
+	// System by itself, so the System is named.
+	systemIDFlag = 1
 	if err := os.MkdirAll(filepath.Join(root, ".modernpath", "runtime"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -429,6 +438,9 @@ func TestInitForceRefreshesLegacyRootInPlace(t *testing.T) {
 	srv := newInitFakeServer(t)
 	root := initTestSetup(t, srv)
 	writeInitAuth(t, root, initGoodToken, time.Now().Add(time.Hour))
+	// Epic 547 (32f7bfa3): without a terminal init no longer binds the only
+	// System by itself, so the System is named.
+	systemIDFlag = 1
 	legacy := filepath.Join(root, ".modernpath", "docs", "demo-system")
 	if err := os.MkdirAll(legacy, 0o755); err != nil {
 		t.Fatal(err)
@@ -902,4 +914,182 @@ func TestPreviousExportRelMarkerless(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Epic 547, criterion 32f7bfa3:
+// without a terminal and without --json, --system-id or --system, init binds
+// no System it would have to pick itself. With one System it lists it, as it
+// lists several, writes no binding and names --system-id with that System's id
+// and name; with none or several it keeps its errors. In each case it names
+// import with the server it connected to, before the error, only where the
+// current folder is its own binding folder. Run in each of the ten folder
+// states, without and with --force.
+// TC-FH-1 9ccbb97a-6339-44e6-8d1f-f2b599f3f1a5
+func TestInitWithoutATerminalNamesTheSystemToBind(t *testing.T) {
+	oneSystem := []map[string]any{{"id": 7, "name": "Legacy orders", "slug": "legacy-orders"}}
+	twoSystems := []map[string]any{{"id": 3, "name": "Alpha", "slug": "alpha"}, {"id": 8, "name": "Beta", "slug": "beta"}}
+	const (
+		oneError     = "one system and no terminal to confirm it — run the command again with --system-id 7 to bind Legacy orders"
+		noneError    = "no systems to bind — create one in the platform, then run 'modernpath init' again"
+		severalError = "several systems and no terminal to choose in — run 'modernpath init --system-id <id>'"
+	)
+	importLine := func(server string) string {
+		return "→ To upload this directory as a new System instead, run 'modernpath import --yes --api-url " + server +
+			"' in it: it creates a new System with this directory as its repository.\n"
+	}
+	newServer := func(t *testing.T, count int) *initFakeServer {
+		switch count {
+		case 0:
+			srv := newInitFakeServer(t)
+			srv.systems = []map[string]any{}
+			return srv
+		case 1:
+			return newInitFakeServer(t, oneSystem...)
+		default:
+			return newInitFakeServer(t, twoSystems...)
+		}
+	}
+	type initCase struct {
+		state   string
+		force   bool
+		count   int
+		bound   bool // the binding read names a System (only with --force can init run there)
+		noFlag  bool // no --api-url: the server comes from the binding's api_url
+		wantErr string
+	}
+	var cases []initCase
+	for _, state := range folderStateNames {
+		for _, force := range []bool{false, true} {
+			for count, want := range []string{noneError, oneError, severalError} {
+				cases = append(cases, initCase{state: state, force: force, count: count, wantErr: want})
+			}
+		}
+	}
+	cases = append(cases,
+		initCase{state: "S1", force: true, count: 1, bound: true, wantErr: oneError},
+		initCase{state: "S2", force: true, count: 1, bound: true, wantErr: oneError},
+		initCase{state: "S1", count: 1, noFlag: true, wantErr: oneError},
+		initCase{state: "S1", count: 0, noFlag: true, wantErr: noneError},
+		initCase{state: "S1", count: 2, noFlag: true, wantErr: severalError},
+	)
+	for _, tc := range cases {
+		name := fmt.Sprintf("%s force=%v systems=%d bound=%v server-from-binding=%v", tc.state, tc.force, tc.count, tc.bound, tc.noFlag)
+		t.Run(name, func(t *testing.T) {
+			srv := newServer(t, tc.count)
+			var system map[string]any
+			if tc.bound {
+				system = map[string]any{"system_id": 41, "system_name": "Bound before", "system_slug": "bound-before"}
+			}
+			s := buildFolderState(t, tc.state, folderStateOptions{apiURL: srv.URL, system: system, token: initGoodToken})
+			withoutTerminal(t)
+			before, _ := os.ReadFile(filepath.Join(s.cwd, ".modernpath", "config.json"))
+			args := []string{"init"}
+			if !tc.noFlag {
+				args = append(args, "--api-url", srv.URL)
+			}
+			if tc.force {
+				args = append(args, "--force")
+			}
+
+			out, err := runCombined(t, args...)
+			if err == nil {
+				t.Fatalf("init without a terminal and without --system-id must exit non-zero:\n%s", out)
+			}
+			after, _ := os.ReadFile(filepath.Join(s.cwd, ".modernpath", "config.json"))
+			if !bytes.Equal(before, after) || srv.matchingRequests("POST") != 0 {
+				t.Fatalf("init must write no binding and download nothing: config before %q, after %q, requests %v\n%s", before, after, srv.requests, out)
+			}
+			if strings.Contains(out, "One system available") {
+				t.Fatalf("init must not bind the only System by itself:\n%s", out)
+			}
+			switch {
+			case !tc.force && !s.initRuns:
+				// The nested-workspace check refuses before any request, as today.
+				if srv.requestCount() != 0 || strings.Contains(out, "Systems available:") || strings.Contains(out, "To upload this directory") {
+					t.Fatalf("%s without --force is refused before any request and prints nothing new, got requests %v:\n%s", tc.state, srv.requests, out)
+				}
+				return
+			case tc.state == "S10":
+				// No .modernpath anywhere: no credential, so init stops naming the
+				// sign-in before it lists anything, as today.
+				if srv.saw("GET /api/systems") || !strings.Contains(err.Error(), "not signed in") || strings.Contains(out, "To upload this directory") {
+					t.Fatalf("S10 has no credential: init names the sign-in and lists nothing, got %v:\n%s", err, out)
+				}
+				return
+			}
+			if !srv.saw("GET /api/systems") {
+				t.Fatalf("init must reach the System list in %s, got %v: %v\n%s", tc.state, srv.requests, err, out)
+			}
+			if err.Error() != tc.wantErr {
+				t.Fatalf("error = %q, want %q\n%s", err.Error(), tc.wantErr, out)
+			}
+			switch tc.count {
+			case 1:
+				if !strings.Contains(out, "Systems available:\n  7  Legacy orders\n") {
+					t.Fatalf("one System is listed with its id and name, as several are:\n%s", out)
+				}
+			case 2:
+				if !strings.Contains(out, "Systems available:\n  3  Alpha\n  8  Beta\n") {
+					t.Fatalf("several Systems are listed as before:\n%s", out)
+				}
+			default:
+				if strings.Contains(out, "Systems available:") {
+					t.Fatalf("no System, no list:\n%s", out)
+				}
+			}
+			errAt := strings.LastIndex(out, tc.wantErr)
+			if errAt < 0 {
+				t.Fatalf("the error must be printed:\n%s", out)
+			}
+			line := importLine(srv.URL)
+			if s.own {
+				at := strings.Index(out, line)
+				if at < 0 || at > errAt {
+					t.Fatalf("in its own binding folder (%s) init names import with the server it connected to, before the error:\n%s", tc.state, out)
+				}
+			} else if strings.Contains(out, "To upload this directory") {
+				t.Fatalf("%s is not its own binding folder: init must not name import there:\n%s", tc.state, out)
+			}
+		})
+	}
+
+	// The server init connected to (--api-url), not the binding's api_url.
+	t.Run("the import line names the server init connected to", func(t *testing.T) {
+		srv := newServer(t, 1)
+		buildFolderState(t, "S1", folderStateOptions{apiURL: "https://binding.example.test", token: initGoodToken})
+		withoutTerminal(t)
+		out, err := runCombined(t, "init", "--api-url", srv.URL)
+		if err == nil || !strings.Contains(out, importLine(srv.URL)) || strings.Contains(out, "binding.example.test' in it") {
+			t.Fatalf("the line names %s, the server init connected to: %v\n%s", srv.URL, err, out)
+		}
+	})
+
+	// init workspace keeps its rule: the only workspace System is bound.
+	t.Run("init workspace keeps binding the only System", func(t *testing.T) {
+		srv := newInitFakeServer(t, map[string]any{"id": 5, "name": "Platform", "slug": "platform", "analysis_mode": "unified_workspace",
+			"workspace_members": []map[string]any{{"slug": "api", "full_name": "org/api"}}})
+		s := buildFolderState(t, "S3", folderStateOptions{token: initGoodToken})
+		if err := os.MkdirAll(filepath.Join(s.cwd, "api", ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		withoutTerminal(t)
+		out, err := runCombined(t, "init", "workspace", "--api-url", srv.URL)
+		if err != nil || boundSystemID(t, s.cwd) != 5 || strings.Contains(out, "To upload this directory") {
+			t.Fatalf("init workspace binds the only workspace System, as before: %v\n%s", err, out)
+		}
+	})
+
+	// The advised command works: run again with --system-id it binds that System.
+	t.Run("the rerun with --system-id binds the System it named", func(t *testing.T) {
+		srv := newServer(t, 1)
+		s := buildFolderState(t, "S1", folderStateOptions{apiURL: srv.URL, token: initGoodToken})
+		withoutTerminal(t)
+		out, err := runCombined(t, "init", "--api-url", srv.URL, "--system-id", "7")
+		if err != nil {
+			t.Fatalf("init --system-id 7: %v\n%s", err, out)
+		}
+		if got := boundSystemID(t, s.cwd); got != 7 {
+			t.Fatalf("bound system = %d, want 7\n%s", got, out)
+		}
+	})
 }

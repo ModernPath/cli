@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -129,14 +130,24 @@ func runPrepare(cmd *cobra.Command, _ []string) error {
 	// repository also gets a named state, the release-dependent lines still
 	// come first, and the advice for a released build needs no repository.
 	awaitRelease := startPrepareReleaseCheck(&report)
+	generated := []kit.Generated{{Target: cliReferenceTarget, Body: []byte(renderCLIReference(rootCmd))}}
 	cfgDir, err := config.FindConfigDir()
 	if err != nil || cfgDir == "" {
 		report.Session = "unbound"
 		report.Access = "unbound"
-		if awaitRelease().State == releaseNewer {
+		release := awaitRelease()
+		if release.State == releaseNewer {
 			report.NextSteps = append(report.NextSteps, upgradeAdviceForCurrentBuild("")...)
 		}
 		report.NextSteps = append(report.NextSteps, "modernpath init")
+		// Epic 547 (f490a2de): a working folder that holds no kit file has no
+		// kit installed; after modernpath init it gets a drifted kit's steps.
+		if wd, wdErr := os.Getwd(); err == nil && wdErr == nil {
+			if installed, err := kit.Installed(wd, generated...); err == nil && !installed {
+				report.Kit = "not_installed"
+				report.NextSteps = append(report.NextSteps, kitInstallSteps(release, wd)...)
+			}
+		}
 		return finishPrepare(cmd, report)
 	}
 	root := filepath.Dir(cfgDir)
@@ -169,24 +180,22 @@ func runPrepare(cmd *cobra.Command, _ []string) error {
 		report.NextSteps = append(report.NextSteps, "modernpath init")
 	}
 
-	generated := []kit.Generated{{Target: cliReferenceTarget, Body: []byte(renderCLIReference(rootCmd))}}
 	if drift, err := kit.Check(root, generated...); err == nil {
 		report.Kit = "matches"
 		if len(drift) > 0 {
-			report.Kit = "drifted"
-			if len(drift) > 5 {
-				drift = drift[:5]
+			// Epic 547 (f490a2de): a root that holds none of the files the
+			// check compares in whole has no kit to drift; its next steps are
+			// a drifted kit's.
+			if installed, err := kit.Installed(root, generated...); err == nil && !installed {
+				report.Kit = "not_installed"
+			} else {
+				report.Kit = "drifted"
+				if len(drift) > 5 {
+					drift = drift[:5]
+				}
+				report.KitDifferences = drift
 			}
-			report.KitDifferences = drift
-			switch {
-			case release.State == releaseUnknown:
-				report.NextSteps = append(report.NextSteps, "Check your CLI release channel for a newer version before modernpath install (latest release could not be verified)")
-			case release.State == releaseOff:
-				report.NextSteps = append(report.NextSteps, "Check your CLI release channel for a newer version before modernpath install (the update check is off)")
-			case !releasedBuild(Version):
-				report.NextSteps = append(report.NextSteps, upgradeAdviceForCurrentBuild(root)...)
-			}
-			report.NextSteps = append(report.NextSteps, "modernpath install", "modernpath install --check")
+			report.NextSteps = append(report.NextSteps, kitInstallSteps(release, root)...)
 		}
 	} else {
 		report.NextSteps = append(report.NextSteps, "modernpath install --check")
@@ -196,6 +205,21 @@ func runPrepare(cmd *cobra.Command, _ []string) error {
 	}
 	report.NextSteps = append(report.NextSteps, sessionSteps...)
 	return finishPrepare(cmd, report)
+}
+
+// kitInstallSteps are the Next: lines of a kit that has drifted or is not
+// installed.
+func kitInstallSteps(release releaseStatus, root string) []string {
+	var steps []string
+	switch {
+	case release.State == releaseUnknown:
+		steps = append(steps, "Check your CLI release channel for a newer version before modernpath install (latest release could not be verified)")
+	case release.State == releaseOff:
+		steps = append(steps, "Check your CLI release channel for a newer version before modernpath install (the update check is off)")
+	case !releasedBuild(Version):
+		steps = append(steps, upgradeAdviceForCurrentBuild(root)...)
+	}
+	return append(steps, "modernpath install", "modernpath install --check")
 }
 
 // startPrepareReleaseCheck starts prepare's update check in a goroutine, with
@@ -307,6 +331,14 @@ func localDocsState(root string, cfg *config.Config, report *prepareReport) {
 	}
 	if !matched {
 		report.DocsState = "missing"
+		return
+	}
+	// Epic 547 (901a4d81): an export folder of the bound slug that the binding
+	// records as extracted for another System, as after an import replaced a
+	// System of the same name, is not the bound System's export.
+	if record := cfg.DocsExport; record != nil && cfg.SystemID > 0 && record.SystemSlug == slug && record.SystemID != cfg.SystemID {
+		report.DocsState = "missing"
+		report.DocsDetail = fmt.Sprintf("the local export of %s was synced for system %d, not for the bound system %d", slug, record.SystemID, cfg.SystemID)
 		return
 	}
 	stamp, err := readExportGeneratedAt(filepath.Join(root, ".modernpath"), slug)
@@ -442,7 +474,11 @@ func writePrepare(cmd *cobra.Command, report prepareReport) error {
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "Session: %s (%s)\n", report.Session, report.Actor)
 	fmt.Fprintf(out, "Server: %s\nSystem: %d %s (%s)\n", report.Server, report.SystemID, report.SystemName, report.Access)
-	fmt.Fprintf(out, "CLI: %s (%s)\nKit: %s\n", report.CLIVersion, cliReleaseText(report.CLIRelease), report.Kit)
+	kitText := report.Kit
+	if kitText == "not_installed" {
+		kitText = "not installed"
+	}
+	fmt.Fprintf(out, "CLI: %s (%s)\nKit: %s\n", report.CLIVersion, cliReleaseText(report.CLIRelease), kitText)
 	fmt.Fprintf(out, "Docs: %s (local sync: %s; export: %s)\n", report.DocsState, orDash(report.DocsSyncAt), orDash(report.ExportGeneratedAt))
 	if report.DocsDetail != "" {
 		fmt.Fprintln(out, report.DocsDetail)

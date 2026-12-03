@@ -2,6 +2,81 @@
 
 ## Unreleased
 
+- `roadmap show --readiness` says whether each open Modernization Release can
+  close and what stops it (Epic 563). Under each planned or active
+  Modernization Release whose legacy system exists, after its Readiness
+  block, it prints `Can close: yes` (with the number of carries) or `Can
+  close: no`, how many blockers stop the close, and one line per blocker with
+  its remedy, from the read behind Ready to close? on the Release page. It
+  sends one more request per such Release; when that request is refused or
+  fails, one line says that whether the Release can close could not be read,
+  and why. `--json` and a run without `--readiness` are unchanged.
+- The `rdd-modernize` skill says where the capture scripts go and which
+  criteria a replay verifies (Epic 550). When a legacy test fails at the
+  newest commit of the legacy repository, the agent commits the capture
+  scripts on a branch made from the last commit at which every legacy test
+  passed, records the results at that branch's commit, and tells the person
+  who chooses the reference revision. The capture steps plan the replay and
+  its break test for each criterion the capture records and for no other;
+  when a capture does not record every criterion, the agent tells the person
+  that the legacy requirement reaches no level above Tests only.
+- The first commands say where a new checkout stands and what comes next
+  (Epic 547). Without a terminal and without `--system-id` or `--system`,
+  `init` no longer binds the workspace's only System by itself: it lists it,
+  writes no binding and exits non-zero naming `--system-id <id>`, so a script
+  that ran `init` unattended in a one-System workspace now passes
+  `--system-id`. Where the current folder is its own binding folder, `init`
+  also names `modernpath import --yes --api-url <server>` before its error,
+  and the `System:` line of `status`, `env --set` and `auth status` names
+  both `modernpath init` and `modernpath import`; where the binding is read
+  from another folder it names that folder, or the workspace above. In its
+  own binding folder `import` names the System the binding it replaces names
+  and the Systems of the same name, and ends with the `modernpath install`
+  line. `prepare` says `Kit: not installed` (`kit` `not_installed`) where no
+  kit file exists, and `Docs: missing` for an export folder of the bound slug
+  that the binding records as extracted for another System: `init` and
+  `docs sync` record that System as `docs_export` in `.modernpath/config.json`.
+  A first `install` into a git checkout ends by naming the commit.
+- `requirements proposal save --help` documents its file: every top-level
+  field, the content fields of each kind, the fields of a criterion and of a
+  trace, what a sent or a left-out list does, and an example of a later save.
+  Before it sends anything, `save` refuses an unknown top-level field with the
+  fields it takes (and `cancel` with its two), `context` or `context_name` in
+  `content` (`requirements set-context` changes a context) and
+  `repository_key`, `path` or `revision` in a trace (`reverse-engineer
+  record`). A `requirements update` refused with
+  `attributable_decision_required` says what the file and the command need.
+  The loop reference's glossary has rows for a pending change's completion
+  refusals. A server with Epic 545 gives the receipt's `saved_by`, `saved_at`
+  and `reason` (Epic 545).
+- `roadmap show` and `roadmap proof` print an Initiative's waits in one way, in
+  the Initiative page's words: a proposed Epic whose plan cannot go to the
+  Entry gate's check yet reads `Plan being prepared, The team`, a difference
+  recorded as a defect `Defect: waits for a fix, The team`, and under a
+  planned or active Release the acceptance line of a person's turn ends with
+  `<name> (acceptance tester)` while the Initiative names its tester.
+  `roadmap proof` prints the proof route's `planning_waits` and `waiting_for`
+  after its Done when lines; only from an answer with no `waiting_for`, from
+  an older server, does it build them from Done when as before. `backlog get`
+  of a difference prints its `gap_kind` and `difference` by default (Epic 546).
+- `roadmap show --readiness` prints the latest replays in the counts of the
+  Release page's Progress box: `<c> of <n> replays captured, <m> match`,
+  counting every replay of the Release, then `no earlier capture to compare
+  with yet` while each replay with a captured result was captured at one
+  commit only, in place of `0 changed since the capture before` (SR-4495-2,
+  Epic 543). `modernization history --commit` prints the commit's `subject`,
+  `author` and `committed_at` that a server with Epic 543 gives beside its
+  results.
+- `roadmap show` and `roadmap proof` print the proof's two new waits in the
+  web app's words: `Reference revision: Record the legacy test results, The
+  team` before the reference revision's line while no legacy test result is
+  recorded, and `<n> proved below the agreed level: Waits for the run at the
+  merge commit, The team` in place of the person's step while every row below
+  the agreed level only waits for the merge commit to be recorded or for a run
+  at it. A read from an older server, without `legacy_results_recorded` or
+  `below_waits_for_run`, prints as before. The help of `roadmap accept-lower-level`
+  says that the Proof tab offers no Accept on a row that only waits for a run
+  (SR-4986-1, Epic 548).
 - `roadmap show --readiness` prints `accepted: <k> of <n> kept or changed user
   requirements` in place of `accepted by a domain expert: …`: any member can
   sign a report off, and the count is of the user requirements every

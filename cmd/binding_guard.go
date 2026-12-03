@@ -74,6 +74,70 @@ func nearestBindingRoot(dir string) string {
 	}
 }
 
+// bindingPlace says where the current folder's binding is read from, for the
+// lines that depend on it (Epic 547): init's import sentence, the not-bound
+// line of status, env --set and auth status, and import's notice, name
+// warning and install line. It reads the folders as refuseNestedBinding does
+// and decides nothing about whether a command runs.
+type bindingPlace struct {
+	// own: the current folder is its own binding folder (32f7bfa3): no folder
+	// above it holds a .modernpath/config.json, and the .modernpath it reads
+	// its binding and credential from is its own or there is none.
+	own bool
+	// ownFile: the current folder holds its own .modernpath/config.json. When
+	// it is not its own binding folder, a folder above holds one too
+	// (decision 35 of 29 Nov 2026).
+	ownFile bool
+	// from: the folder whose .modernpath the binding is read from, when that
+	// is not the current folder (a folder above, or a worktree's main checkout).
+	from string
+	// workspace: the nearest folder above the current one that holds
+	// .modernpath/config.json, or "".
+	workspace string
+}
+
+// currentBindingPlace reads where the current folder's binding is read from.
+// When the folder cannot be read it is not counted as its own binding folder.
+func currentBindingPlace() bindingPlace {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return bindingPlace{ownFile: true}
+	}
+	place := bindingPlace{}
+	if parent := filepath.Dir(cwd); parent != cwd {
+		place.workspace = nearestBindingRoot(parent)
+	}
+	if _, err := os.Stat(filepath.Join(cwd, config.ConfigDir, config.ConfigFile)); err == nil {
+		place.ownFile = true
+	}
+	dir, err := config.BindingDir()
+	if err != nil {
+		return bindingPlace{ownFile: true}
+	}
+	if dir != "" && !sameDir(filepath.Dir(dir), cwd) {
+		place.from = filepath.Dir(dir)
+	}
+	place.own = place.workspace == "" && place.from == ""
+	return place
+}
+
+// notBoundWords is what the System line says when the binding read names no
+// System (dfd062bf), from "not bound" to the closing parenthesis. Decision
+// 29: a folder above is named, and no command; decision 35: a folder with its
+// own config.json below another binding keeps the init hint.
+func (p bindingPlace) notBoundWords() string {
+	switch {
+	case p.own:
+		return "not bound (run 'modernpath init' to connect an existing System, or 'modernpath import' to upload this folder as a new System)"
+	case p.ownFile:
+		return "not bound (run 'modernpath init')"
+	case p.from != "":
+		return "not bound (binding folder: " + p.from + ")"
+	default:
+		return "not bound (inside the workspace at " + p.workspace + ")"
+	}
+}
+
 // hasGitFile reports a linked git worktree root: .git is a file, not a directory.
 func hasGitFile(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, ".git"))

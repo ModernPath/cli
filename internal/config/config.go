@@ -48,6 +48,17 @@ type Config struct {
 	// the URL for a custom host), so `env --set` restores it (REQ-CROSS-391).
 	// Ids and slugs only — never a credential.
 	Environments map[string]EnvBinding `json:"environments,omitempty"`
+	// DocsExport names the System whose export `init` or `docs sync` last
+	// extracted into this binding's .modernpath, so `prepare` can tell an
+	// export folder of another System that has the bound slug (Epic 547,
+	// 1b82cf45). `env --set` changes the System and leaves it.
+	DocsExport *DocsExport `json:"docs_export,omitempty"`
+}
+
+// DocsExport is the id and slug of the System a local export was extracted for.
+type DocsExport struct {
+	SystemID   int    `json:"system_id"`
+	SystemSlug string `json:"system_slug"`
 }
 
 // EnvBinding is the per-environment system binding `env --set` stashes and
@@ -89,6 +100,7 @@ type legacyConfig struct {
 	LastSyncAt         string                `json:"last_sync_at,omitempty"`
 	AutoSync           bool                  `json:"auto_sync,omitempty"`
 	CurrentRelease     string                `json:"current_release,omitempty"`
+	DocsExport         *DocsExport           `json:"docs_export,omitempty"`
 }
 
 // Auth holds authentication credentials
@@ -297,7 +309,12 @@ func ReadConfig() (*Config, error) {
 		}
 		return nil, err
 	}
+	return ParseConfig(data)
+}
 
+// ParseConfig reads the content of a config.json as ReadConfig does, with the
+// previous architecture_* and initiative_* keys mapped onto the canonical ones.
+func ParseConfig(data []byte) (*Config, error) {
 	// Parse into the legacy struct that has both old and new keys
 	var legacy legacyConfig
 	if err := json.Unmarshal(data, &legacy); err != nil {
@@ -306,6 +323,7 @@ func ReadConfig() (*Config, error) {
 
 	// RepositoryID is copied like every other field: one missing from this
 	// block is dropped on read and erased by the next write (REQ-CROSS-503).
+	// So is DocsExport (Epic 547, 1b82cf45).
 	config := &Config{
 		APIURL:         legacy.APIURL,
 		RepositoryID:   legacy.RepositoryID,
@@ -313,6 +331,7 @@ func ReadConfig() (*Config, error) {
 		AutoSync:       legacy.AutoSync,
 		CurrentRelease: legacy.CurrentRelease,
 		Environments:   legacy.Environments,
+		DocsExport:     legacy.DocsExport,
 	}
 	// Use new epic_* keys if present, otherwise fall back to old initiative_* keys.
 	if legacy.EpicID > 0 {

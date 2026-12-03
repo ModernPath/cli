@@ -283,8 +283,12 @@ func TestD3_9ca2ef3a_BacklogGetServesTheDifference(t *testing.T) {
 	if len(fields) != 1 {
 		t.Errorf("--fields difference gives %#v; want the difference alone", fields)
 	}
-	if _, given := decoded(t)["difference"]; given {
-		t.Errorf("the default read gives the difference; it gives only the record's identity and disposition")
+	// Epic 546 (criterion f78440ca): the default read of a difference gives its
+	// gap_kind and difference beside the record's identity and disposition.
+	plain := decoded(t)
+	servedDifference(t, plain)
+	if plain["gap_kind"] != "difference" {
+		t.Errorf("the default read gives gap_kind %#v; want difference", plain["gap_kind"])
 	}
 }
 

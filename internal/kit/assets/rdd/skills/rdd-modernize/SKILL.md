@@ -49,6 +49,12 @@ Before the capture steps, do these three things in this order.
    revision, on the Modernization tab of the Release page. No command can
    choose it.
 
+When a legacy test fails at the newest commit of the legacy repository, the
+agent commits the scripts on a branch made from the last commit at which every
+legacy test passed, records the results at the commit on that branch that
+holds the scripts, and tells the person who chooses the reference revision
+that the commit is on that branch and why.
+
 ## The capture steps
 
 A capture is a recording of the legacy system's behaviour, not the source
@@ -107,11 +113,19 @@ commit, so it can place no later capture or legacy change against one.
     the replay and its break test again and record their results after the
     move. A replay keeps its break test's results when its link moves.
 
-The replay and its break test are tests of an Epic of the Initiative. Keep the
-replay's first failing run in the pull request's notes, and record the passing
-outcomes of the replay and its break test with the evidence command as the
-current results of the criterion they verify: onto a new system the new
-requirement's criterion, in place the kept requirement's own.
+The replay and its break test are tests of an Epic of the Initiative. Plan them
+as tests of each criterion that the capture records, and of no other, in each
+requirement that proves the legacy requirement: onto a new system each new
+requirement that modernizes it, in place the legacy requirement itself, kept or
+changed. The capture records a criterion when the behaviour the criterion
+states is in the capture's recorded answers, so that the replay fails if the
+new system breaks it. A requirement reaches Compared or Screens compared only
+when the tests of each of its criteria include both, so when the capture does
+not record every criterion of such a requirement, tell the person that the
+legacy requirement can reach no level above Tests only. Keep the replay's first
+failing run in the pull request's notes, and record the passing outcomes of the
+replay and its break test with the evidence command as the current results of
+each criterion they are tests of.
 
 ## Differences
 

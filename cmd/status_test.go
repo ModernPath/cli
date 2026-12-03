@@ -314,3 +314,112 @@ func TestStatusNamesTheRevisionTheServerRuns(t *testing.T) {
 		})
 	}
 }
+
+// Epic 547, criterion dfd062bf:
+// in text output, where the binding read names no System, the System: line of
+// status and env --set, and auth status after its System: label, name init
+// and import where the current folder is its own binding folder; keep today's
+// init hint in a folder with its own config.json below another binding; name
+// the folder the binding is read from where that is another folder; and name
+// the workspace above where the current folder's own .modernpath holds no
+// config.json. Run in each of the ten folder states.
+// TC-FH-2 6e1f993e-b4c4-4dc8-8112-9950837e5f99
+func TestNotBoundLinesNameInitAndImport(t *testing.T) {
+	for _, name := range folderStateNames {
+		t.Run(name+" status", func(t *testing.T) {
+			s := buildFolderState(t, name, folderStateOptions{apiURL: "http://127.0.0.1:1"})
+			out, err := runCombined(t, "status")
+			if err != nil {
+				t.Fatalf("status: %v\n%s", err, out)
+			}
+			if name == "S9" || name == "S10" {
+				// No .modernpath at or above: status keeps its warning and prints
+				// no System line.
+				if !strings.Contains(out, "Not a ModernPath project") || strings.Contains(out, "System:") {
+					t.Fatalf("status outside a .modernpath folder keeps its warning:\n%s", out)
+				}
+				return
+			}
+			if want := "System:  " + s.notBoundWords() + "\n"; !strings.Contains(out, want) {
+				t.Fatalf("status in %s must print %q:\n%s", name, want, out)
+			}
+		})
+		t.Run(name+" auth status", func(t *testing.T) {
+			s := buildFolderState(t, name, folderStateOptions{apiURL: "http://127.0.0.1:1"})
+			out, _ := runCombined(t, "auth", "status", "--offline")
+			if want := "  System:       " + s.notBoundWords() + "\n"; !strings.Contains(out, want) {
+				t.Fatalf("auth status in %s must print %q:\n%s", name, want, out)
+			}
+		})
+		t.Run(name+" env --set", func(t *testing.T) {
+			// The binding names a System where it can; the switch to an
+			// environment with nothing stashed leaves it naming none.
+			s := buildFolderState(t, name, folderStateOptions{apiURL: "http://127.0.0.1:1",
+				system: map[string]any{"system_id": 7, "system_name": "Legacy orders", "system_slug": "legacy-orders"}})
+			out, err := runCombined(t, "env", "--set", "production")
+			if err != nil {
+				t.Fatalf("env --set: %v\n%s", err, out)
+			}
+			// env --set writes the binding before it prints, so its line tells
+			// the state after the write: it creates this folder's .modernpath
+			// where none is at or above (S10), and writes a config.json into the
+			// .modernpath it reads (S3 and S4 then hold their own, S8's folder
+			// above then holds one).
+			words := s.notBoundWords()
+			if name == "S4" {
+				words = notBoundNestedWords
+			}
+			if want := "  System:  " + words + "\n"; !strings.Contains(out, want) {
+				t.Fatalf("env --set in %s must print %q:\n%s", name, want, out)
+			}
+		})
+	}
+
+	// Where two folders above hold a binding file, the workspace named is the
+	// nearest; where the nearest .modernpath above holds none and one further
+	// above does, the binding is read from the nearest.
+	t.Run("the nearest of two workspaces above", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		outer := t.TempDir()
+		inner := filepath.Join(outer, "inner")
+		member := filepath.Join(inner, "member")
+		writeJSON(t, outer, ".modernpath/config.json", map[string]any{"api_url": "http://127.0.0.1:1"})
+		writeJSON(t, inner, ".modernpath/config.json", map[string]any{"api_url": "http://127.0.0.1:1"})
+		if err := os.MkdirAll(filepath.Join(member, ".modernpath"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(member)
+		out, _ := runCombined(t, "status")
+		if !strings.Contains(out, "System:  "+notBoundInsideWords(inner)+"\n") {
+			t.Fatalf("the nearest workspace above is %s:\n%s", inner, out)
+		}
+	})
+	t.Run("the nearest .modernpath above", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		outer := t.TempDir()
+		inner := filepath.Join(outer, "inner")
+		sub := filepath.Join(inner, "sub")
+		writeJSON(t, outer, ".modernpath/config.json", map[string]any{"api_url": "http://127.0.0.1:1"})
+		if err := os.MkdirAll(filepath.Join(inner, ".modernpath"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(sub)
+		out, _ := runCombined(t, "auth", "status", "--offline")
+		if !strings.Contains(out, "  System:       "+notBoundBindingFolderWords(inner)+"\n") {
+			t.Fatalf("the binding is read from %s:\n%s", inner, out)
+		}
+	})
+
+	// A bound binding keeps its line.
+	t.Run("bound", func(t *testing.T) {
+		buildFolderState(t, "S1", folderStateOptions{apiURL: "http://127.0.0.1:1",
+			system: map[string]any{"system_id": 7, "system_name": "Legacy orders", "system_slug": "legacy-orders"}})
+		out, _ := runCombined(t, "status")
+		if !strings.Contains(out, "System:  Legacy orders (ID: 7)\n") || strings.Contains(out, "not bound") {
+			t.Fatalf("a bound checkout keeps its System line:\n%s", out)
+		}
+	})
+}

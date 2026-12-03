@@ -12,7 +12,9 @@ import (
 // bindingLines is the one renderer of the server, system and sign-in lines
 // the `status` command prints, keeping its workspace details consistent
 // the binding (REQ-CROSS-391). auth may be nil (unreadable credential file).
-func bindingLines(cfg *config.Config, auth *config.Auth) []string {
+// place is where the binding is read from: an unbound System line names the
+// commands or the folder it gives (Epic 547, dfd062bf).
+func bindingLines(cfg *config.Config, auth *config.Auth, place bindingPlace) []string {
 	apiURL := cfg.APIURL
 	if apiURL == "" {
 		apiURL = config.DefaultAPIURL
@@ -25,7 +27,7 @@ func bindingLines(cfg *config.Config, auth *config.Auth) []string {
 		}
 		lines = append(lines, fmt.Sprintf("System:  %s (ID: %d)", name, cfg.SystemID))
 	} else {
-		lines = append(lines, "System:  not bound (run 'modernpath init')")
+		lines = append(lines, "System:  "+place.notBoundWords())
 	}
 	switch {
 	case auth == nil || auth.Token == "":

@@ -26,6 +26,7 @@ package cmd
 // the slice and guard them. The test uses no new Go symbol.
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -200,7 +201,10 @@ func d4ReleaseBlocks(t *testing.T, out string) map[string]string {
 
 // 6fd3853c-134d-4044-b58b-02ae6f669be5
 func TestD4_6fd3853c_RoadmapShowReadinessPrintsEachModernizationReleasesReadiness(t *testing.T) {
-	server, seen := d4ReadinessServer(t, d4RoadmapReadinessReply)
+	// Epic 563 (criterion a5080d26): the server also answers the close
+	// readiness read, which --readiness sends for each open Modernization
+	// Release, and the guard counts the Roadmap reads.
+	server, seen := rbReadinessServer(t, d4RoadmapReadinessReply, nil)
 	cobraWorkspace(t, server, 1)
 
 	out, err := runRoot(t, "roadmap", "show", "--readiness")
@@ -209,10 +213,16 @@ func TestD4_6fd3853c_RoadmapShowReadinessPrintsEachModernizationReleasesReadines
 	}
 
 	t.Run("the flag sends readiness=true (guard)", func(t *testing.T) {
-		if len(*seen) != 1 {
-			t.Fatalf("requests = %d; want one GET of the Roadmap", len(*seen))
+		roadmap := []*http.Request{}
+		for _, r := range *seen {
+			if !strings.HasSuffix(r.URL.Path, "/close-readiness") {
+				roadmap = append(roadmap, r)
+			}
 		}
-		got := (*seen)[0]
+		if len(roadmap) != 1 {
+			t.Fatalf("requests = %d; want one GET of the Roadmap", len(roadmap))
+		}
+		got := roadmap[0]
 		if got.Method != http.MethodGet || got.URL.Path != "/api/v1/systems/1/roadmap" {
 			t.Fatalf("request = %s %s; want GET /api/v1/systems/1/roadmap", got.Method, got.URL.Path)
 		}
@@ -270,7 +280,8 @@ func TestD4_6fd3853c_RoadmapShowReadinessPrintsEachModernizationReleasesReadines
 
 	t.Run("the latest replays line with the changed, the captured once and the not captured replays", func(t *testing.T) {
 		requireIn(t, "Cutover",
-			"Latest replays, newest capture 2026-11-10: 1 of 2 match · 1 changed since the capture before",
+			// Epic 543 (27d5ddca): the Progress box's counts: 2 of the 3 replays captured, 1 matches, 1 changed.
+			"Latest replays, newest capture 2026-11-10: 2 of 3 replays captured, 1 matches · 1 changed since the capture before",
 			"Invoice totals replay: passed at 1a2b3c4 on 2026-11-01, then failed at 5d6e7f8 on 2026-11-10",
 			"Credit note replay: captured once, passed at 5d6e7f8 on 2026-11-10",
 			"Dunning replay: not captured yet")
@@ -617,6 +628,289 @@ func TestH3_RoadmapShowReadinessPrintsTheNextStepOfTheReferenceRevision(t *testi
 		}
 		if strings.Contains(out, "which has not run yet") {
 			t.Errorf("roadmap show --readiness still says the analysis has not run yet:\n%s", out)
+		}
+	})
+}
+
+// Epic 543, criterion 27d5ddca: after "Latest replays, newest capture <date>:"
+// roadmap show --readiness prints the replay counts of the Modernization tab's
+// Progress box: "<c> of <n> replays captured, <m> match", replay when n is 1
+// and matches when m is 1, then "; no earlier capture to compare with yet"
+// while each replay with a captured result was captured at one commit only,
+// else " · <k> changed since the capture before". Cutover's replays in the
+// served read are replaced by each case's. Before the build the line reads
+// "<m> of <c> match · <k> changed since the capture before" in every case, and
+// the help and the CLI guide do not give the counts.
+// 6fd3853c-134d-4044-b58b-02ae6f669be5
+func TestD4_6fd3853c_RoadmapShowReadinessGivesTheProgressBoxReplayCounts(t *testing.T) {
+	start := strings.Index(d4RoadmapReadinessReply, `"replays":{"captured":true`)
+	end := strings.Index(d4RoadmapReadinessReply, `"title":"Dunning replay"}]}`)
+	if start < 0 || end < start {
+		t.Fatalf("the served read has no captured replays for Cutover")
+	}
+	end += len(`"title":"Dunning replay"}]}`)
+	once := func(id, outcome string) string {
+		return `{"test_case_id":"` + id + `","title":"Replay ` + id + `","newest":{"outcome":"` + outcome + `","commit":"5d6e7f8","captured_at":"2026-11-10T09:30:00.000000Z"}}`
+	}
+	replays := func(n, c, m int, changed, unchanged, capturedOnce, notCaptured string) string {
+		return fmt.Sprintf(`"replays":{"captured":true,"message":null,"replays":%d,"with_result":%d,"match":%d,`+
+			`"newest":{},"previous":{},"newest_capture_at":"2026-11-10T09:30:00.000000Z",`+
+			`"changed":[%s],"unchanged":[%s],"captured_once":[%s],"not_captured":[%s]}`, n, c, m, changed, unchanged, capturedOnce, notCaptured)
+	}
+	const line = "Latest replays, newest capture 2026-11-10: "
+	for _, tc := range []struct {
+		name, replays, want string
+	}{
+		{"one replay captured once that passed: replay and matches", replays(1, 1, 1, "", "", once("a", "pass"), ""),
+			line + "1 of 1 replay captured, 1 matches; no earlier capture to compare with yet"},
+		{"every replay counted, one captured once that failed", replays(2, 1, 0, "", "", once("a", "fail"), `{"test_case_id":"b","title":"Replay b"}`),
+			line + "1 of 2 replays captured, 0 match; no earlier capture to compare with yet"},
+		{"both compared and unchanged", replays(2, 2, 2, "", once("a", "pass")+","+once("b", "pass"), "", ""),
+			line + "2 of 2 replays captured, 2 match · 0 changed since the capture before"},
+		{"one captured once beside one compared", replays(3, 2, 1, "", once("a", "fail"), once("b", "pass"), `{"test_case_id":"c","title":"Replay c"}`),
+			line + "2 of 3 replays captured, 1 matches · 0 changed since the capture before"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server, _ := d4ReadinessServer(t, d4RoadmapReadinessReply[:start]+tc.replays+d4RoadmapReadinessReply[end:])
+			cobraWorkspace(t, server, 1)
+			out, err := runRoot(t, "roadmap", "show", "--readiness")
+			if err != nil {
+				t.Fatalf("roadmap show --readiness: %v\n%s", err, out)
+			}
+			block := d4ReleaseBlocks(t, out)["Cutover"]
+			if !strings.Contains(block, tc.want+"\n") {
+				t.Errorf("the block of Release Cutover lacks the line %q:\n%s", tc.want, block)
+			}
+		})
+	}
+
+	t.Run("the help and the CLI guide give the counts", func(t *testing.T) {
+		help, err := runRoot(t, "roadmap", "show", "--help")
+		if err != nil {
+			t.Fatalf("roadmap show --help: %v\n%s", err, help)
+		}
+		guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		section := strings.Join(strings.Fields(strings.ReplaceAll(d2GuideSection(string(guide), "roadmap show --readiness"), "`", "")), " ")
+		for where, text := range map[string]string{"the help of roadmap show": strings.Join(strings.Fields(help), " "), "the CLI guide's Roadmap section": section} {
+			for _, want := range []string{"replays captured", "no earlier capture to compare with yet", "changed since the capture before"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("%s does not say %q", where, want)
+				}
+			}
+			if strings.Contains(text, "of 2 match ·") {
+				t.Errorf("%s still gives the old count %q", where, "of 2 match ·")
+			}
+		}
+	})
+}
+
+// Epic 563, SR "roadmap show --readiness says whether each open Modernization
+// Release can close and what stops it", criterion a5080d26: with --readiness,
+// roadmap show prints under each planned or active Modernization Release whose
+// legacy System exists, after its Readiness block, the answer of the close
+// readiness read: Can close, the count of blockers, and one line per blocker
+// with its remedy; or, when that read is refused, fails or gives no
+// can_close, that whether the Release can close could not be read. A closed or
+// Delivery Release and one whose legacy System was deleted print none of it
+// and get no request; --json prints the Roadmap read alone. Before the build
+// roadmap show reads only the Roadmap, so the Can close lines and the
+// requests are missing.
+
+// rbAnswer is the close readiness read's status and body for one Release.
+type rbAnswer struct {
+	status int
+	body   string
+}
+
+// rbReadinessServer answers the reachability probe, the Roadmap read with
+// roadmap, and GET /api/compliance/releases/<id>/close-readiness with the
+// answer for <id> (Can close: yes with no blocker for one not listed); it
+// records every other request.
+func rbReadinessServer(t *testing.T, roadmap string, answers map[int]rbAnswer) (*httptest.Server, *[]*http.Request) {
+	t.Helper()
+	seen := []*http.Request{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/systems" {
+			healthyProbe(w, r)
+			return
+		}
+		seen = append(seen, r.Clone(r.Context()))
+		w.Header().Set("Content-Type", "application/json")
+		var id int
+		if _, err := fmt.Sscanf(r.URL.Path, "/api/compliance/releases/%d/close-readiness", &id); err == nil {
+			answer, ok := answers[id]
+			if !ok {
+				answer = rbAnswer{200, `{"data":{"can_close":true,"carries":0,"blockers":[],"initiatives":[]}}`}
+			}
+			w.WriteHeader(answer.status)
+			_, _ = w.Write([]byte(answer.body))
+			return
+		}
+		_, _ = w.Write([]byte(roadmap))
+	}))
+	t.Cleanup(server.Close)
+	return server, &seen
+}
+
+// rbReleaseJSON is one Release of the Roadmap read with the readiness keys
+// (a Readiness block); legacy 0 serves a deleted legacy System.
+func rbReleaseJSON(id int, name, status, kind string, legacy int) string {
+	legacyID, legacyName := "null", "null"
+	if legacy > 0 {
+		legacyID, legacyName = fmt.Sprint(legacy), `"Legacy orders"`
+	}
+	modernization := `null`
+	if kind == "modernization" {
+		modernization = `{"contexts":[{"code":"ORD","name":"Orders","in_scope":2,"undecided":0,"decided":2,"drafted":1,"built":1}],
+   "proof_waits_for_reference_revision":false,
+   "standing":{"proved":1,"drafted_not_proved":0,"proved_below":0,"proved_below_accepted":0,"drafted_not_proved_yet":0,"not_drafted":1,"undecided":0,"dropped":0,"kept_or_changed":2,"decided_elsewhere":0},
+   "readiness":{"proved":1,"of":2,"percent":50},"built":1,"accepted":{"count":0,"of":1},
+   "ledger_misses":{"analysed":true,"message":null,"total":0,"contexts":[],"not_placed":{"count":0,"files":[]}},
+   "replays":{"captured":false,"message":"No replay has been captured in this Release yet.","replays":0,"with_result":0,"match":0,
+    "newest":{"pass":0,"fail":0,"error":0,"skip":0,"inconclusive":0},"previous":{"pass":0,"fail":0,"error":0,"skip":0,"inconclusive":0},
+    "newest_capture_at":null,"changed":[],"unchanged":[],"captured_once":[],"not_captured":[]}}`
+	}
+	return fmt.Sprintf(`{"id":%d,"name":%q,"status":%q,"planning_context":{},"release_type":%q,"legacy_system_id":%s,"legacy_system_name":%s,
+  "in_place":false,"legacy_scope":null,"legacy_reference_revision":"a1b2c3d4","modernization":%s,"initiatives":[]}`,
+		id, name, status, kind, legacyID, legacyName, modernization)
+}
+
+// Spring (active) and Summer (planned) replace Legacy orders; Autumn is a
+// Delivery Release; Orphan's legacy System was deleted; Winter is released.
+var rbRoadmapReply = `{"data":{"system_id":1,"plan_state":"agreed","contexts":[{"code":"ORD","name":"Orders"}],"releases":[` +
+	strings.Join([]string{
+		rbReleaseJSON(31, "Spring", "active", "modernization", 41),
+		rbReleaseJSON(32, "Summer", "planned", "modernization", 41),
+		rbReleaseJSON(33, "Autumn", "planned", "delivery", 0),
+		rbReleaseJSON(34, "Orphan", "active", "modernization", 0),
+		rbReleaseJSON(35, "Winter", "released", "modernization", 41),
+	}, ",") + `],"no_release":{"now":[],"next":[],"later":[]}}}`
+
+// rbBlock is the Release's block of the output, from its heading to the next.
+func rbBlock(t *testing.T, out, name string) string {
+	t.Helper()
+	start := strings.Index(out, "Release "+name+" (")
+	if start < 0 {
+		t.Fatalf("output lacks Release %s:\n%s", name, out)
+	}
+	rest := out[start+1:]
+	end := strings.Index(rest, "\nRelease ")
+	if next := strings.Index(rest, "\nNo release"); end < 0 || (next >= 0 && next < end) {
+		end = next
+	}
+	return out[start : start+1+end]
+}
+
+// rbReadinessPaths are the close readiness reads the command sent, in order.
+func rbReadinessPaths(seen []*http.Request) []string {
+	paths := []string{}
+	for _, r := range seen {
+		if strings.HasSuffix(r.URL.Path, "/close-readiness") {
+			paths = append(paths, r.URL.Path+"?"+r.URL.RawQuery)
+		}
+	}
+	return paths
+}
+
+const rbBlockerJSON = `{"code":"approved_epic_placement_locked","message":"Epic 7 \"Order export\" is in progress and no other open Release can take it.","remedy":"Create the next Modernization Release, or return it to planning, before this Release can close.","section":"work","epic_ids":[7],"initiative_id":null}`
+const rbSecondJSON = `{"code":"no_continuation_release","message":"Replace orders has decisions that are neither proved as agreed nor accepted at a lower level (2), and no open Release can take them.","remedy":null,"section":"work","epic_ids":[],"initiative_id":"line-1"}`
+
+// 016cb784-a84c-4bbf-8084-d04f88ec20fa
+func TestRB_016cb784_RoadmapShowReadinessSaysWhetherEachModernizationReleaseCanClose(t *testing.T) {
+	run := func(t *testing.T, answers map[int]rbAnswer, args ...string) (string, []*http.Request) {
+		t.Helper()
+		server, seen := rbReadinessServer(t, rbRoadmapReply, answers)
+		cobraWorkspace(t, server, 1)
+		out, err := runRoot(t, append([]string{"roadmap", "show"}, args...)...)
+		if err != nil {
+			t.Fatalf("roadmap show %v: %v\n%s", args, err, out)
+		}
+		return out, *seen
+	}
+	requireLines := func(t *testing.T, block string, lines ...string) {
+		t.Helper()
+		at := -1
+		for _, line := range lines {
+			next := strings.Index(block, line)
+			if next < 0 {
+				t.Fatalf("the block lacks %q:\n%s", line, block)
+			}
+			if next < at {
+				t.Fatalf("%q is out of order:\n%s", line, block)
+			}
+			at = next
+		}
+	}
+
+	t.Run("yes, planned, closed, delivery, deleted-legacy: a read for each planned or active Modernization Release whose legacy System exists, after its Readiness block", func(t *testing.T) {
+		out, seen := run(t, nil, "--readiness")
+		if got, want := rbReadinessPaths(seen), []string{
+			"/api/compliance/releases/31/close-readiness?system_id=1",
+			"/api/compliance/releases/32/close-readiness?system_id=1",
+		}; strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatalf("close readiness reads = %v; want %v", got, want)
+		}
+		for _, name := range []string{"Spring", "Summer"} {
+			requireLines(t, rbBlock(t, out, name), "Readiness:", "Built, their Epic complete:", "No replay has been captured in this Release yet.", "Can close: yes · No blocker.")
+		}
+		for _, name := range []string{"Autumn", "Orphan", "Winter"} {
+			if block := rbBlock(t, out, name); strings.Contains(block, "Can close") || strings.Contains(block, "can close") {
+				t.Errorf("Release %s prints a verdict:\n%s", name, block)
+			}
+		}
+		requireLines(t, rbBlock(t, out, "Orphan"), "The legacy system was deleted, so its readiness can no longer be read.")
+	})
+
+	t.Run("yes-one-carry and yes-carries", func(t *testing.T) {
+		out, _ := run(t, map[int]rbAnswer{
+			31: {200, `{"data":{"can_close":true,"carries":1,"blockers":[],"initiatives":[]}}`},
+			32: {200, `{"data":{"can_close":true,"carries":2,"blockers":[],"initiatives":[]}}`},
+		}, "--readiness")
+		requireLines(t, rbBlock(t, out, "Spring"), "Can close: yes, with 1 carry · No blocker.")
+		requireLines(t, rbBlock(t, out, "Summer"), "Can close: yes, with 2 carries · No blocker.")
+	})
+
+	t.Run("no-one and no-two: the count, then one line per blocker in the read's order, its remedy after a space", func(t *testing.T) {
+		out, _ := run(t, map[int]rbAnswer{
+			31: {200, `{"data":{"can_close":false,"carries":0,"blockers":[` + rbBlockerJSON + `],"initiatives":[]}}`},
+			32: {200, `{"data":{"can_close":false,"carries":1,"blockers":[` + rbBlockerJSON + `,` + rbSecondJSON + `],"initiatives":[]}}`},
+		}, "--readiness")
+		one := `Epic 7 "Order export" is in progress and no other open Release can take it. Create the next Modernization Release, or return it to planning, before this Release can close.`
+		second := "Replace orders has decisions that are neither proved as agreed nor accepted at a lower level (2), and no open Release can take them."
+		requireLines(t, rbBlock(t, out, "Spring"), "Can close: no · 1 blocker stops the close.", one)
+		summer := rbBlock(t, out, "Summer")
+		requireLines(t, summer, "Can close: no · 2 blockers stop the close.", one, second)
+		if strings.Contains(summer, second+" ") {
+			t.Errorf("a blocker with no remedy prints more than its message:\n%s", summer)
+		}
+	})
+
+	t.Run("refused and no-can-close: whether the Release can close could not be read, with the reason", func(t *testing.T) {
+		out, _ := run(t, map[int]rbAnswer{
+			31: {422, `{"error":"release_not_open","message":"Spring is not open."}`},
+			32: {200, `{"data":{"carries":0,"blockers":[]}}`},
+		}, "--readiness")
+		spring := rbBlock(t, out, "Spring")
+		requireLines(t, spring, "Whether Spring can close could not be read: ", "release_not_open")
+		requireLines(t, rbBlock(t, out, "Summer"), "Whether Summer can close could not be read: ")
+		if strings.Contains(spring, "Can close:") || strings.Contains(rbBlock(t, out, "Summer"), "Can close:") {
+			t.Errorf("a read that failed prints a verdict:\n%s", out)
+		}
+		out, _ = run(t, map[int]rbAnswer{31: {500, `{"error":"internal"}`}}, "--readiness")
+		requireLines(t, rbBlock(t, out, "Spring"), "Whether Spring can close could not be read: ")
+	})
+
+	t.Run("json and no-flag: no close readiness read, nothing of it printed", func(t *testing.T) {
+		out, seen := run(t, nil, "--json", "--readiness")
+		if paths := rbReadinessPaths(seen); len(paths) != 0 || strings.Contains(out, "Can close") {
+			t.Fatalf("--json reads %v and prints:\n%s", paths, out)
+		}
+		out, seen = run(t, nil)
+		if paths := rbReadinessPaths(seen); len(paths) != 0 || strings.Contains(out, "Can close") {
+			t.Fatalf("without --readiness: reads %v and prints:\n%s", paths, out)
 		}
 	})
 }

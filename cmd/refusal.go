@@ -328,6 +328,9 @@ func reasonSentence(reason string) string {
 		return "the release PIN of the signed-in person is required; it is set in Mission Control — pass it with --pin"
 	case "pin_locked":
 		return "repeated failures locked the PIN for a while — retry later"
+	case "attributable_decision_required":
+		// Epic 545 (criterion 7e08b595): only requirements update to DONE meets it.
+		return `work_status DONE needs "source": "USER:<the person's decision>" in the file and a --reason`
 	}
 	return ""
 }

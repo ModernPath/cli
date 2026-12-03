@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/fatih/color"
+	"github.com/modernpath/cli/internal/api"
 	"github.com/modernpath/cli/internal/config"
 	"github.com/spf13/cobra"
 )
@@ -124,6 +125,10 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return reportFailure(fmt.Errorf("failed to get current directory: %w", err))
 	}
 	folderName := filepath.Base(cwd)
+	// Epic 547: decided before anything is written. Only where the current
+	// folder is its own binding folder is the binding read the file this
+	// import writes (decisions 24 and 35 of 29 Nov 2026).
+	ownBindingFolder := currentBindingPlace().own
 
 	if !machine {
 		fmt.Printf("Directory: %s\n", cwd)
@@ -165,6 +170,9 @@ func runImport(cmd *cobra.Command, args []string) error {
 	if !machine {
 		fmt.Printf("Import: %s\nSource: %s\nAPI: %s\n", archName, cwd, baseURL)
 	}
+	if ownBindingFolder {
+		warnBeforeImport(baseURL, auth.Token, archName)
+	}
 
 	ok, err := confirmAction("Proceed with import", importYes, false)
 	if err != nil {
@@ -178,7 +186,54 @@ func runImport(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	return importViaUpload(baseURL, auth.Token, archName, cwd, cmd)
+	if err := importViaUpload(baseURL, auth.Token, archName, cwd, cmd); err != nil {
+		return err
+	}
+	// Epic 547 (5ebf344d): the last line, after the next steps or the JSON
+	// result, on standard error.
+	if ownBindingFolder {
+		printInfo(installNextStep)
+	}
+	return nil
+}
+
+// warnBeforeImport says, before the confirmation, which System the binding
+// this import replaces names (9da09489) and which Systems the signed-in person
+// can list have the new System's name, letter case aside (23a8334d). Neither
+// refuses the import; a list that cannot be read drops its warning.
+func warnBeforeImport(baseURL, token, name string) {
+	if cfg, err := config.ReadConfig(); err == nil && cfg.SystemID > 0 {
+		if cfg.SystemName != "" {
+			printWarning("This checkout is bound to system %d, %s; the import creates a new System and binds this checkout to it.\n", cfg.SystemID, cfg.SystemName)
+		} else {
+			printWarning("This checkout is bound to system %d; the import creates a new System and binds this checkout to it.\n", cfg.SystemID)
+		}
+	}
+	systems, err := api.NewClient(baseURL, token).ListSystems()
+	if err != nil {
+		return
+	}
+	seen := map[int]bool{}
+	var ids []int
+	for _, system := range systems {
+		if strings.EqualFold(system.Name, name) && !seen[system.ID] {
+			seen[system.ID] = true
+			ids = append(ids, system.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	sort.Ints(ids)
+	which := fmt.Sprintf("system %d", ids[0])
+	if len(ids) > 1 {
+		parts := make([]string, len(ids))
+		for i, id := range ids {
+			parts[i] = fmt.Sprint(id)
+		}
+		which = "systems " + strings.Join(parts, ", ")
+	}
+	printWarning("A System named %s already exists (%s); this import creates another System with the same name. --name gives the new System another name.\n", name, which)
 }
 
 // detectGitRemote is the URL of the checkout's origin remote, shown for
@@ -567,6 +622,12 @@ func handleImportSuccess(baseURL string, archID int, archName, archSlug string, 
 	cfg := &config.Config{}
 	if existing, err := os.ReadFile(configPath); err == nil {
 		_ = json.Unmarshal(existing, cfg)
+		// Epic 547 (1b82cf45): a file that names a System, in the current or
+		// the old architecture_* keys, keeps its docs_export or takes that
+		// System's; a file that names none keeps docs_export as it holds it.
+		if named, err := config.ParseConfig(existing); err == nil && named.SystemID > 0 && cfg.DocsExport == nil {
+			cfg.DocsExport = &config.DocsExport{SystemID: named.SystemID, SystemSlug: named.SystemSlug}
+		}
 	}
 	cfg.APIURL = baseURL
 	cfg.SystemID = archID

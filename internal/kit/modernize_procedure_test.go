@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,19 @@ import (
 // through the procedure's sentences, the three scenarios of "Record the
 // legacy system's behaviour and link each replay test to its capture"
 // (ceb2dee2, c437b9a2 and 32f35836, as Epic 390's plan revised scenarios 1 and
-// 3); no criterion has it as its own test.
+// 3). Since Epic 550 it is also the test of criterion a4dae20b of "The
+// modernize procedure says which criteria the replay and its break test
+// verify": the closing paragraph of the capture steps plans the replay and its
+// break test as tests of each criterion the capture records, and of no other,
+// in each requirement that proves the legacy requirement (onto a new system
+// each new requirement that modernizes it, in place the legacy requirement
+// itself, kept or changed); says when the capture records a criterion; tells
+// the person that the legacy requirement can reach no level above Tests only
+// when the capture does not record every criterion of such a requirement;
+// keeps the replay's first failing run in the pull request's notes; and
+// records the passing outcomes as the current results of each criterion they
+// are tests of. The paragraph is the last of the section "## The capture
+// steps", in the kit and in both installed copies.
 //
 // The kit check runs exactly this function, so every phrase test of the
 // procedure is a subtest of it (contract §11). The skill the kit embeds,
@@ -23,7 +36,10 @@ import (
 // capture is recorded from a folder bound to the new system as an entry with
 // no criterion, the sentence on the in-place Epic's relates trace went, and the
 // closing paragraph keeps the replay's first failing run in the pull request's
-// notes; the removed sentences are asserted absent.
+// notes; the removed sentences are asserted absent. Epic 550 rewrote that
+// closing paragraph: D5's subtest on the passing outcomes now asserts that
+// they are the current results of each criterion the replay and its break
+// test are tests of, and the sentence it replaces is asserted absent.
 //
 // On the first slice the skill holds only its frontmatter, its heading and one
 // sentence, and the agents block names the skill with a stub line, so every
@@ -88,8 +104,15 @@ func TestModernizeProcedure(t *testing.T) {
 			"In the new system's repository, create the replay and its break test, and trace each to its files with relates: the replay to its test file, its stored capture, its masks and its data mapping."},
 		{"D1 25690857 both linked to the capture before either runs",
 			"Link both to the capture before either runs, so that the masks are named before the replay first fails."},
+		// Epic 550, criterion a4dae20b: the closing paragraph's sentences.
+		{"550 25690857 a4dae20b the replay and its break test are tests of each criterion the capture records, and of no other, in each requirement that proves the legacy requirement",
+			modernizeReplayCriteria},
+		{"550 25690857 a4dae20b the capture records a criterion when its behaviour is in the recorded answers",
+			modernizeCaptureRecords},
+		{"550 25690857 a4dae20b a capture that does not record every criterion: the person is told the legacy requirement reaches no level above Tests only",
+			modernizeNotEveryCriterion},
 		{"D5 25690857 the replay's first failing run is kept in the pull request's notes and the passing outcomes become current results",
-			"Keep the replay's first failing run in the pull request's notes, and record the passing outcomes of the replay and its break test with the evidence command as the current results of the criterion they verify: onto a new system the new requirement's criterion, in place the kept requirement's own."},
+			modernizePassingOutcomes},
 		{"D1 25690857 the procedure names no command",
 			"This procedure names no command: the commands are in the CLI reference."},
 	} {
@@ -114,6 +137,10 @@ func TestModernizeProcedure(t *testing.T) {
 			"Run the command in the checkout that holds the run's commit"},
 		{"D5 25690857 the procedure does not say when a run of the new system is captured",
 			"Record their runs with the capture command too"},
+		// Epic 550 replaced the sentence that made the passing outcomes the
+		// results of one criterion.
+		{"550 25690857 a4dae20b the passing outcomes are no longer the results of the one criterion they verify",
+			"Keep the replay's first failing run in the pull request's notes, and record the passing outcomes of the replay and its break test with the evidence command as the current results of the criterion they verify: onto a new system the new requirement's criterion, in place the kept requirement's own."},
 	} {
 		t.Run(removed.name, func(t *testing.T) {
 			if strings.Contains(skill, removed.text) {
@@ -122,10 +149,81 @@ func TestModernizeProcedure(t *testing.T) {
 		})
 	}
 
+	// Epic 550, criterion a4dae20b: the paragraph is the closing paragraph of
+	// the capture steps, in the kit and in each copy that install writes.
+	t.Run("550 25690857 a4dae20b the paragraph is the closing paragraph of the capture steps", func(t *testing.T) {
+		raw, err := assets.ReadFile("assets/rdd/skills/rdd-modernize/SKILL.md")
+		if err != nil {
+			t.Fatalf("the kit must embed rdd-modernize/SKILL.md: %v", err)
+		}
+		requireCaptureStepsClosingParagraph(t, "rdd-modernize/SKILL.md", raw)
+	})
+	t.Run("550 25690857 a4dae20b the installed copies close the capture steps with the paragraph", func(t *testing.T) {
+		root := t.TempDir()
+		if _, err := Install(root); err != nil {
+			t.Fatal(err)
+		}
+		for _, installed := range [][]string{
+			{".modernpath", "rdd", "skills", "rdd-modernize", "SKILL.md"},
+			{".claude", "skills", "rdd-modernize", "SKILL.md"},
+		} {
+			requireCaptureStepsClosingParagraph(t, filepath.Join(installed...), installedKitFile(t, root, installed...))
+		}
+	})
+
 	t.Run("D1 25690857 the agents block names rdd-modernize with its stages and capture steps", func(t *testing.T) {
 		want := "rdd-modernize — the stages of a modernization, and the capture steps that record how the legacy system behaves and link each replay test to its capture"
 		if !strings.Contains(plain("assets/agents-block.md"), want) {
 			t.Errorf("the agents block is missing %q", want)
 		}
 	})
+}
+
+// Epic 550, criterion a4dae20b: the sentences of the capture steps' closing
+// paragraph, as the plan gives them.
+const (
+	modernizeReplayCriteria    = "Plan them as tests of each criterion that the capture records, and of no other, in each requirement that proves the legacy requirement: onto a new system each new requirement that modernizes it, in place the legacy requirement itself, kept or changed."
+	modernizeCaptureRecords    = "The capture records a criterion when the behaviour the criterion states is in the capture's recorded answers, so that the replay fails if the new system breaks it."
+	modernizeNotEveryCriterion = "A requirement reaches Compared or Screens compared only when the tests of each of its criteria include both, so when the capture does not record every criterion of such a requirement, tell the person that the legacy requirement can reach no level above Tests only."
+	modernizePassingOutcomes   = "Keep the replay's first failing run in the pull request's notes, and record the passing outcomes of the replay and its break test with the evidence command as the current results of each criterion they are tests of."
+)
+
+// modernizeClosingParagraph is the capture steps' closing paragraph.
+const modernizeClosingParagraph = "The replay and its break test are tests of an Epic of the Initiative. " +
+	modernizeReplayCriteria + " " + modernizeCaptureRecords + " " + modernizeNotEveryCriterion + " " + modernizePassingOutcomes
+
+// requireCaptureStepsClosingParagraph checks that the last paragraph of the
+// section "## The capture steps", up to the next heading of its level, is a
+// paragraph of its own, neither a list item nor a step's indented text, and
+// that it is modernizeClosingParagraph, with whitespace folded and code marks
+// stripped.
+func requireCaptureStepsClosingParagraph(t *testing.T, where string, body []byte) {
+	t.Helper()
+	section, _ := h3Section(t, string(body), "## The capture steps")
+	if section == "" {
+		t.Errorf("%s has no section ## The capture steps", where)
+		return
+	}
+	lines := strings.Split(section, "\n")
+	end := len(lines)
+	for end > 0 && strings.TrimSpace(lines[end-1]) == "" {
+		end--
+	}
+	start := end
+	for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
+		start--
+	}
+	last := lines[start:end]
+	if len(last) == 0 {
+		t.Errorf("the section ## The capture steps of %s is empty", where)
+		return
+	}
+	first := last[0]
+	if first != strings.TrimLeft(first, " \t") || strings.HasPrefix(first, "- ") || (len(first) > 1 && first[0] >= '0' && first[0] <= '9') {
+		t.Errorf("the last paragraph of ## The capture steps in %s is not a paragraph of its own: %q", where, first)
+	}
+	got := strings.Join(strings.Fields(strings.ReplaceAll(strings.Join(last, "\n"), "`", "")), " ")
+	if got != modernizeClosingParagraph {
+		t.Errorf("the closing paragraph of ## The capture steps in %s is not the paragraph.\n got: %s\nwant: %s", where, got, modernizeClosingParagraph)
+	}
 }

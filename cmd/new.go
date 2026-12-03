@@ -317,6 +317,12 @@ func runNew(cmd *cobra.Command, args []string) error {
 			}
 
 			configPath := filepath.Join(modernpathDir, "config.json")
+			if inPlace {
+				// Epic 547 (1b82cf45): the file this replaces keeps its
+				// docs_export, the System its local export was extracted for;
+				// nothing else of it carries over.
+				cfg.DocsExport = docsExportOf(configPath)
+			}
 			configData, _ := json.MarshalIndent(cfg, "", "  ")
 			if err := os.WriteFile(configPath, configData, 0644); err != nil {
 				printWarning("Failed to save config: %v\n", err)
@@ -359,6 +365,21 @@ func runNew(cmd *cobra.Command, args []string) error {
 
 	link := systemAppLink(readAppURL(newAuthenticatedClient(&config.Config{APIURL: baseURL})), baseURL, archResult.ID, "overview")
 	return writeRecord(cmd, map[string]any{"operation": "created", "system_id": archResult.ID, "epic_id": epicID, "name": name, "path": projectDir, "url": link})
+}
+
+// docsExportOf is the docs_export record of the config.json at path, read
+// as ReadConfig reads one; nil when the file is missing, unreadable or not
+// valid JSON.
+func docsExportOf(path string) *config.DocsExport {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	existing, err := config.ParseConfig(data)
+	if err != nil {
+		return nil
+	}
+	return existing.DocsExport
 }
 
 func ifThen(cond bool, a, b int) int {

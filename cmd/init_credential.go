@@ -104,9 +104,32 @@ func initListingRefused(baseURL string, err error) error {
 	return fmt.Errorf("could not list systems (%v) — run 'modernpath init' again, or bind one directly with 'modernpath init --system <id>'", err)
 }
 
+// chooseCheckoutSystemWithoutTerminal stands in for init's picker when stdin
+// is not a terminal (Epic 547, 32f7bfa3). It binds no System it would have to
+// pick itself: one System is listed as several are, and the error names
+// --system-id with its id and name; none and several keep their errors. Where
+// the current folder is its own binding folder it names, before the error,
+// import with the server this init connected to, for a directory whose code is
+// not in ModernPath yet. init workspace keeps chooseSystemWithoutTerminal.
+func chooseCheckoutSystemWithoutTerminal(systems []api.System, baseURL string) (*api.System, error) {
+	var err error
+	if len(systems) == 1 {
+		fmt.Println("Systems available:")
+		fmt.Printf("  %d  %s\n", systems[0].ID, systems[0].Name)
+		// "run the command again": --force, --local and --api-url carry over.
+		err = fmt.Errorf("one system and no terminal to confirm it — run the command again with --system-id %d to bind %s", systems[0].ID, systems[0].Name)
+	} else {
+		_, err = chooseSystemWithoutTerminal(systems)
+	}
+	if currentBindingPlace().own {
+		printInfo("To upload this directory as a new System instead, run 'modernpath import --yes --api-url %s' in it: it creates a new System with this directory as its repository.\n", baseURL)
+	}
+	return nil, err
+}
+
 // chooseSystemWithoutTerminal stands in for the picker when stdin is not a
 // terminal: one system is bound as the only choice; several are listed and
-// the flag that names one is the next step.
+// the flag that names one is the next step. `init workspace` uses it.
 func chooseSystemWithoutTerminal(systems []api.System) (*api.System, error) {
 	if len(systems) == 1 {
 		selected := systems[0]

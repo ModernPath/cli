@@ -109,7 +109,22 @@ Done; No work yet when none of its linked work counts; or Not done with how
 many of its Epics, user requirements and system requirements are complete
 (only the kinds it has). Under an Initiative that is not done, one line per
 unfinished item of its linked work gives its step and whose turn it is, or
-says it waits for the team to shape it into work.
+says it waits for the team to shape it into work. A proposed Epic reads Plan
+being prepared, the turn of The team, until its plan can go to the Entry
+gate's check: its current planning cycle holds a plan review, an answer to
+each decision the plan names and a confirmation of each removal, and no
+requirement the plan holds or retires is owned by an Epic or, when it retires
+it, in progress or in review. From then on, while the System or its Workspace
+has an Active Engineering Constraint, it reads Constraint review not recorded
+yet, the turn of The team, until a constraint review covers each of its
+requirements. It then reads Link states waiting for approval, the turn of A
+person on the team, until each requirement's link state is approved and
+current. After
+that it reads Plan waiting for approval, the turn of A person on the team. When
+one person holds its requirements, the line names that person in place of the
+turn: that person approves the plan, or a member who first takes the
+requirement over. An Epic in progress reads Being built, with the name of the
+one person who holds its requirements in progress, else The team.
 
 Before those lines, an Initiative that replaces part of the legacy system and
 is not done has a line for the agreement of Now: with a proposed Epic, under
@@ -139,7 +154,12 @@ Acceptance test not started, Acceptance test in progress or New acceptance
 test needed: a spec changed after the sign-off, the turn of A person on the
 team, or Waits for the requirements that modernize its kept and changed
 requirements, the turn of The team; an open difference's step is Open
-difference: fix it or accept it by name, the turn of The team. One shown
+difference: fix it or accept it by name, or Defect: waits for a fix for one
+recorded as a defect, the turn of The team. Under a planned or active Release
+the acceptance line of a person's turn ends with "<name> (acceptance tester)"
+in place of A person on the team while the Initiative names its acceptance
+tester; --json carries acceptance_tester. roadmap proof prints the same lines
+in the same way. One shown
 under a Release whose last close came before the platform recorded the
 acceptance at a close is read as before: done when its work is complete.
 
@@ -154,11 +174,15 @@ read, n open differences), such as "Accepted · 2 proved below the agreed level
 · 1 open difference"; Done; or Done · accepted for new work whose Release has
 a signed-off acceptance report. Under one that is not done the lines also give
 its proof: "<n> proved below the agreed level: Prove it at the agreed level or
-accept the lower level by name", the turn of A person on the team; "<n> not
-proved yet: Waits for a run that proves it", the turn of The team;
-"Reference revision: Set the Release's reference revision", the turn of A
-person on the team; or "Proof cannot be read" with the server's sentence, the
-turn of A person on the team.
+accept the lower level by name", the turn of A person on the team, or, while
+every row below the agreed level only waits for the merge commit to be
+recorded or for a run at it, "<n> proved below the agreed level: Waits for the
+run at the merge commit", the turn of The team; "<n> not proved yet: Waits for
+a run that proves it", the turn of The team; "Reference revision: Record the
+legacy test results", the turn of The team, while no legacy test result is
+recorded, then "Reference revision: Set the Release's reference revision", the
+turn of A person on the team; or "Proof cannot be read" with the server's
+sentence, the turn of A person on the team.
 
 Under a Modernization Release come the legacy system it replaces (or "in
 place"), its reference revision, one line per context of its scope with how
@@ -203,13 +227,26 @@ the way the Heartbeat counts them:
   files cannot be read, the read's message, which says why. Every such file
   follows by path and role ("no role" when its analysis gave none) under its
   context, then those not placed in a context.
-- The latest replays: how many of the replays with a captured result match
-  in their newest capture and how many changed since the capture before,
-  then each changed replay with both outcomes, commits and dates, each replay
-  captured once and each not captured yet; or "No replay has been captured
-  in this Release yet."
+- The latest replays, in the counts of the Release page's Progress box:
+  "<c> of <n> replays captured, <m> match", n counting the Release's replays,
+  c those with a captured result and m those whose newest captured result
+  passed; then "no earlier capture to compare with yet" while each of them
+  was captured at one commit only, else how many changed since the capture
+  before. Each changed replay follows with both outcomes, commits and dates,
+  then each replay captured once and each not captured yet; or "No replay has
+  been captured in this Release yet."
 For a Release whose legacy system was deleted the block is one sentence:
 "The legacy system was deleted, so its readiness can no longer be read."
+Under each planned or active Modernization Release with a Readiness block,
+--readiness then prints whether it can close, from Ready to close?'s read
+(GET /api/compliance/releases/<id>/close-readiness): "Can close: yes", "Can
+close: yes, with <n> carries" (1 carry) or "Can close: no", then " · " and
+"No blocker.", "1 blocker stops the close." or "<n> blockers stop the
+close."; then one line per blocker, in the read's order, its message and,
+when it has one, its remedy. When that read is refused, fails or gives no
+can_close, one line says "Whether <Release> can close could not be read:
+<the reason>." A closed or Delivery Release, and one whose legacy system was
+deleted, print none of this and send no such read.
 The block's Built counts the kept or changed requirements of the Initiatives
 shown under the Release, as Proved does, while the context lines' built
 counts over every decided row of the context. So the context lines can add
@@ -247,7 +284,13 @@ accepted, ledger_misses and replays.`,
 			if machine, _ := cmd.Flags().GetBool("json"); machine {
 				return writeCommandJSON(cmd, data)
 			}
-			return writeRoadmap(cmd, data, readiness)
+			// Epic 563 (criterion a5080d26): with --readiness, each open
+			// Modernization Release's close readiness, read in its System.
+			closeReadiness := func(releaseID int) (int, map[string]any, error) {
+				return env.get("/api/compliance/releases/" + strconv.Itoa(releaseID) +
+					"/close-readiness?system_id=" + strconv.Itoa(env.SystemID))
+			}
+			return writeRoadmap(cmd, data, readiness, closeReadiness)
 		}}
 	show.Flags().Bool("json", false, "Emit JSON")
 	show.Flags().Bool("readiness", false, "Print each Modernization Release's readiness, what the ledger misses and the latest replays (sends readiness=true)")
@@ -693,7 +736,8 @@ var roadmapPlanStates = map[string]string{
 
 var roadmapWorkKinds = map[string]string{"new_work": "new work", "replaces_legacy": "replaces legacy"}
 
-func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool) error {
+func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool,
+	closeReadiness func(releaseID int) (int, map[string]any, error)) error {
 	out := cmd.OutOrStdout()
 	names := map[string]string{}
 	if contexts, ok := data["contexts"].([]any); ok {
@@ -719,8 +763,8 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool) error
 		}
 		fmt.Fprintf(out, "\nRelease %s (%s%s)\n", str(release, "name"), orDash(str(release, "status")), roadmapTarget(release))
 		writeRoadmapModernization(cmd, release, "  ")
-		if readiness {
-			writeRoadmapReadiness(cmd, release, "  ")
+		if readiness && writeRoadmapReadiness(cmd, release, "  ") && roadmapOpen(release) {
+			writeRoadmapCanClose(cmd, release, closeReadiness, "  ")
 		}
 		writePlanningContext(cmd, release["planning_context"], "  ")
 		initiatives, _ := release["initiatives"].([]any)
@@ -732,7 +776,7 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool) error
 				fmt.Fprintln(out, "  "+roadmapInitiative(m, names))
 				writeRoadmapContinuation(cmd, m, "    ")
 				writeRoadmapDecisions(cmd, m, "    ")
-				writeRoadmapDone(cmd, m, "    ")
+				writeRoadmapDone(cmd, m, "    ", str(release, "status"))
 				writePlanningContext(cmd, m["planning_context"], "    ")
 			}
 		}
@@ -751,7 +795,7 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool) error
 				fmt.Fprintln(out, "    "+roadmapInitiative(m, names))
 				writeRoadmapContinuation(cmd, m, "      ")
 				writeRoadmapDecisions(cmd, m, "      ")
-				writeRoadmapDone(cmd, m, "      ")
+				writeRoadmapDone(cmd, m, "      ", "")
 				writePlanningContext(cmd, m["planning_context"], "      ")
 			}
 		}
@@ -873,20 +917,21 @@ func roadmapLegacyRequirements(count int) string {
 // reference revision is not chosen (Epic 460). A Release whose legacy system
 // was deleted, which the server serves with a null legacy_system_id and none
 // of the readiness keys, prints one sentence. A Delivery Release, or a read
-// without the readiness, prints nothing.
-func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent string) {
+// without the readiness, prints nothing. It answers whether it printed a
+// Readiness block.
+func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent string) bool {
 	if str(release, "release_type") != "modernization" {
-		return
+		return false
 	}
 	out := cmd.OutOrStdout()
 	modernization, _ := release["modernization"].(map[string]any)
 	if id, present := release["legacy_system_id"]; present && id == nil {
 		fmt.Fprintln(out, indent+"The legacy system was deleted, so its readiness can no longer be read.")
-		return
+		return false
 	}
 	standing, ok := modernization["standing"].(map[string]any)
 	if !ok {
-		return
+		return false
 	}
 	fmt.Fprintln(out, indent+"Readiness:")
 	inner := indent + "  "
@@ -927,6 +972,76 @@ func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent st
 	writeRoadmapReplays(cmd, modernization["replays"], inner)
 	if next := roadmapReferenceRevisionNext(modernization); next != "" {
 		fmt.Fprintln(out, inner+next)
+	}
+	return true
+}
+
+// roadmapOpen is whether the Release is planned or active.
+func roadmapOpen(release map[string]any) bool {
+	status := str(release, "status")
+	return status == "planned" || status == "active"
+}
+
+// writeRoadmapCanClose prints, after a Release's Readiness block, whether it
+// can close (Epic 563, criterion a5080d26), from GET
+// /api/compliance/releases/<id>/close-readiness: "Can close: yes", "Can close:
+// yes, with <n> carries" (1 carry) or "Can close: no", then " · " and "No
+// blocker.", "1 blocker stops the close." or "<n> blockers stop the close.";
+// then one line per blocker in the read's order, its message and, when it
+// has one, its remedy after a space. When the read is refused, fails or gives
+// no can_close, one line says that whether the Release can close could not be
+// read, and why.
+func writeRoadmapCanClose(cmd *cobra.Command, release map[string]any,
+	closeReadiness func(releaseID int) (int, map[string]any, error), indent string) {
+	out := cmd.OutOrStdout()
+	name := str(release, "name")
+	unreadable := func(reason string) {
+		fmt.Fprintf(out, "%sWhether %s can close could not be read: %s.\n", indent, name, strings.TrimSuffix(reason, "."))
+	}
+	id, ok := roadmapNumber(release["id"])
+	if !ok || closeReadiness == nil {
+		unreadable("the Release has no id")
+		return
+	}
+	status, body, err := closeReadiness(int(id))
+	if err != nil {
+		unreadable(err.Error())
+		return
+	}
+	if status < 200 || status >= 300 {
+		unreadable(fmt.Sprintf("server %d: %s", status, refusalText(body)))
+		return
+	}
+	data, _ := body["data"].(map[string]any)
+	canClose, ok := data["can_close"].(bool)
+	if !ok {
+		unreadable("the answer does not say whether it can close")
+		return
+	}
+	blockers, _ := data["blockers"].([]any)
+	verdict := "no"
+	if canClose {
+		verdict = "yes"
+		if carries := roadmapCount(data["carries"]); carries > 0 {
+			verdict += ", with " + roadmapPlural(carries, "carry", "carries")
+		}
+	}
+	count := "No blocker."
+	switch len(blockers) {
+	case 0:
+	case 1:
+		count = "1 blocker stops the close."
+	default:
+		count = fmt.Sprintf("%d blockers stop the close.", len(blockers))
+	}
+	fmt.Fprintf(out, "%sCan close: %s · %s\n", indent, verdict, count)
+	for _, b := range blockers {
+		blocker, _ := b.(map[string]any)
+		line := str(blocker, "message")
+		if remedy := str(blocker, "remedy"); remedy != "" {
+			line += " " + remedy
+		}
+		fmt.Fprintln(out, indent+"  "+line)
 	}
 }
 
@@ -1077,11 +1192,10 @@ func roadmapNumber(value any) (float64, bool) {
 	}
 }
 
-// writeRoadmapReplays prints the latest replays: how many of the replays
-// with a captured result match in their newest capture and how many changed
-// since the capture before, then each changed replay, each replay captured
-// once and each not captured yet; or the read's sentence when no replay of
-// the Release has a captured result.
+// writeRoadmapReplays prints the latest replays: the replay counts of the
+// Modernization tab's Progress box (roadmapReplayCounts), then each changed
+// replay, each replay captured once and each not captured yet; or the read's
+// sentence when no replay of the Release has a captured result.
 func writeRoadmapReplays(cmd *cobra.Command, value any, indent string) {
 	replays, ok := value.(map[string]any)
 	if !ok {
@@ -1097,8 +1211,7 @@ func writeRoadmapReplays(cmd *cobra.Command, value any, indent string) {
 		}
 		fmt.Fprintln(out, indent+message)
 	} else {
-		fmt.Fprintf(out, "%sLatest replays, newest capture %s: %d of %d match · %d changed since the capture before\n", indent,
-			roadmapDay(newest), roadmapCount(replays["match"]), roadmapCount(replays["with_result"]), len(changed))
+		fmt.Fprintf(out, "%sLatest replays, newest capture %s: %s\n", indent, roadmapDay(newest), roadmapReplayCounts(replays))
 	}
 	for _, r := range changed {
 		if replay, ok := r.(map[string]any); ok {
@@ -1120,6 +1233,30 @@ func writeRoadmapReplays(cmd *cobra.Command, value any, indent string) {
 			fmt.Fprintf(out, "%s  %s: not captured yet\n", indent, str(replay, "title"))
 		}
 	}
+}
+
+// roadmapReplayCounts is Epic 543's replay counts (SR-4495-2 criterion
+// 27d5ddca), the words of the Modernization tab's Progress box: "<c> of <n>
+// replays captured, <m> match", replay when n is 1 and matches when m is 1,
+// then "; no earlier capture to compare with yet" while each replay with a
+// captured result was captured at one commit only, else " · <k> changed since
+// the capture before".
+func roadmapReplayCounts(replays map[string]any) string {
+	n, c, m := roadmapCount(replays["replays"]), roadmapCount(replays["with_result"]), roadmapCount(replays["match"])
+	changed, _ := replays["changed"].([]any)
+	once, _ := replays["captured_once"].([]any)
+	noun, verb := "replays", "match"
+	if n == 1 {
+		noun = "replay"
+	}
+	if m == 1 {
+		verb = "matches"
+	}
+	counts := fmt.Sprintf("%d of %d %s captured, %d %s", c, n, noun, m, verb)
+	if len(changed) == 0 && len(once) >= c {
+		return counts + "; no earlier capture to compare with yet"
+	}
+	return fmt.Sprintf("%s · %d changed since the capture before", counts, len(changed))
 }
 
 // roadmapResultWords are the outcomes of a captured result in words.
@@ -1164,12 +1301,17 @@ func roadmapJoinWords(names []string) string {
 // roadmapSteps and roadmapTurns are the Initiative page's words for the step
 // and turn codes of waiting_for (Epic 326, A3).
 var roadmapSteps = map[string]string{
-	"blocked":             "Blocked",
-	"not_shaped":          "Not shaped into work yet",
-	"building":            "Being built",
-	"plan_approval":       "Plan waiting for approval",
-	"completion_approval": "Completion waiting for approval",
-	"deferred":            "Deferred",
+	"blocked":    "Blocked",
+	"not_shaped": "Not shaped into work yet",
+	"building":   "Being built",
+	// Epic 546: a proposed Epic whose plan cannot go to the Entry gate's check yet.
+	"plan_being_prepared": "Plan being prepared",
+	// Small change of 2 Dec 2026: the Entry gate's constraint review holds the plan.
+	"constraint_review_not_recorded": "Constraint review not recorded yet",
+	"link_states_waiting":            "Link states waiting for approval",
+	"plan_approval":                  "Plan waiting for approval",
+	"completion_approval":            "Completion waiting for approval",
+	"deferred":                       "Deferred",
 	// Epic 337 (D3): the acceptance and the open differences of an Initiative
 	// that replaces part of the legacy system.
 	"acceptance_not_started":            "Acceptance test not started",
@@ -1177,11 +1319,17 @@ var roadmapSteps = map[string]string{
 	"acceptance_retest":                 "New acceptance test needed: a spec changed after the sign-off",
 	"acceptance_waits_for_requirements": "Waits for the requirements that modernize its kept and changed requirements",
 	"difference_open":                   "Open difference: fix it or accept it by name",
+	// Epic 546: a difference recorded as a defect is fixed, never accepted.
+	"difference_defect": "Defect: waits for a fix",
 	// Epic 459 (H2): the proof items of an Initiative that replaces part of the
 	// legacy system, under an open Release or none.
 	"proof_below_agreed_level":           "Prove it at the agreed level or accept the lower level by name",
 	"proof_not_yet":                      "Waits for a run that proves it",
 	"proof_waits_for_reference_revision": "Set the Release's reference revision",
+	// Epic 548: the team's legacy test results before the reference revision,
+	// and the run at the merge commit while every row below only waits for it.
+	"proof_waits_for_legacy_results": "Record the legacy test results",
+	"proof_waits_for_run":            "Waits for the run at the merge commit",
 }
 
 var roadmapTurns = map[string]string{"team": "The team", "person": "A person on the team"}
@@ -1220,7 +1368,12 @@ func roadmapWorkParts(entry map[string]any) []string {
 
 // roadmapWaitingWords is an item of waiting_for in words: its title, its
 // step and whose turn it is.
-func roadmapWaitingWords(item map[string]any) string {
+func roadmapWaitingWords(item map[string]any) string { return roadmapWaitingWordsFor(item, "") }
+
+// roadmapWaitingWordsFor is roadmapWaitingWords naming the acceptance tester
+// (Epic 546): an acceptance item of turn person ends with "<tester>
+// (acceptance tester)" while tester is not "".
+func roadmapWaitingWordsFor(item map[string]any, tester string) string {
 	title := str(item, "title")
 	if ref := str(item, "display_ref"); ref != "" {
 		title = ref + " " + title
@@ -1242,7 +1395,26 @@ func roadmapWaitingWords(item map[string]any) string {
 	if turn == "" {
 		turn = orDash(str(item, "turn"))
 	}
+	if tester != "" && str(item, "kind") == "acceptance" && str(item, "turn") == "person" {
+		turn = tester + " (acceptance tester)"
+	}
+	// Small change of 2 Dec 2026: the one person who holds the Epic's
+	// requirements, in place of the turn (they act, or a member who first
+	// takes the requirement over).
+	if person, ok := item["person"].(map[string]any); ok && str(person, "name") != "" {
+		turn = str(person, "name")
+	}
 	return fmt.Sprintf("%s: %s, %s", title, step, turn)
+}
+
+// roadmapTester is the name of an Initiative's acceptance tester while it is
+// shown under a planned or active Release (Epic 546), else "".
+func roadmapTester(m map[string]any, releaseStatus string) string {
+	if releaseStatus != "planned" && releaseStatus != "active" {
+		return ""
+	}
+	tester, _ := m["acceptance_tester"].(map[string]any)
+	return str(tester, "name")
 }
 
 // roadmapPlanningWords is an item of planning_waits in words (Epic 471, H5b,
@@ -1278,14 +1450,15 @@ func roadmapPlanningWords(item map[string]any) string {
 // roadmapProofWait is a proof item's title and step in the Overview's words
 // (Epic 459, H2): the count of rows proved below the agreed level or not
 // proved yet, the reference revision, or that the proof cannot be read with
-// the refusal's sentence as its step.
+// the refusal's sentence as its step. Epic 548: the run wait names the rows
+// below, and the legacy test results are a reference revision wait.
 func roadmapProofWait(item map[string]any, step string) (string, string) {
 	switch str(item, "step") {
-	case "proof_below_agreed_level":
+	case "proof_below_agreed_level", "proof_waits_for_run":
 		return fmt.Sprintf("%d proved below the agreed level", roadmapCount(item["count"])), step
 	case "proof_not_yet":
 		return fmt.Sprintf("%d not proved yet", roadmapCount(item["count"])), step
-	case "proof_waits_for_reference_revision":
+	case "proof_waits_for_reference_revision", "proof_waits_for_legacy_results":
 		return "Reference revision", step
 	case "proof_unreadable":
 		reason, _ := item["reason"].(map[string]any)
@@ -1368,7 +1541,7 @@ func roadmapAcceptedRemains(m map[string]any) []string {
 // 459 (H2) an Initiative that is built, accepted or done prints its stage
 // phrase instead, and the proof items print in the Overview's words. A read
 // without done prints nothing.
-func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent string) {
+func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent, releaseStatus string) {
 	done, ok := m["done"].(bool)
 	if !ok {
 		return
@@ -1379,7 +1552,7 @@ func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent string) {
 		if done {
 			return
 		}
-		writeRoadmapWaits(out, m, indent)
+		writeRoadmapWaits(out, m, indent, releaseStatus)
 		return
 	}
 	if done {
@@ -1400,12 +1573,16 @@ func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent string) {
 	} else {
 		fmt.Fprintln(out, indent+"Not done: "+strings.Join(parts, ", ")+" complete")
 	}
-	writeRoadmapWaits(out, m, indent)
+	writeRoadmapWaits(out, m, indent, releaseStatus)
 }
 
 // writeRoadmapWaits prints one line per item of an Initiative's waiting_for,
-// after one line per item of its planning_waits (Epic 471, H5b).
-func writeRoadmapWaits(out io.Writer, m map[string]any, indent string) {
+// after one line per item of its planning_waits (Epic 471, H5b). Epic 546:
+// roadmap show and roadmap proof print the waits through it, and under a
+// planned or active Release (releaseStatus) the acceptance line names the
+// Initiative's acceptance tester while the tester has a name.
+func writeRoadmapWaits(out io.Writer, m map[string]any, indent, releaseStatus string) {
+	tester := roadmapTester(m, releaseStatus)
 	planning, _ := m["planning_waits"].([]any)
 	for _, p := range planning {
 		if item, ok := p.(map[string]any); ok {
@@ -1422,7 +1599,7 @@ func writeRoadmapWaits(out io.Writer, m map[string]any, indent string) {
 			fmt.Fprintln(out, indent+"  Waits for the team to shape it into work")
 			continue
 		}
-		fmt.Fprintf(out, "%s  Waits for %s\n", indent, roadmapWaitingWords(item))
+		fmt.Fprintf(out, "%s  Waits for %s\n", indent, roadmapWaitingWordsFor(item, tester))
 	}
 }
 

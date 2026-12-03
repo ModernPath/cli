@@ -151,7 +151,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 
 	// REQ-CROSS-391: the binding lines are the renderer for the binding lines shown below.
 	auth, _ := config.ReadAuth()
-	for _, line := range bindingLines(cfg, auth) {
+	for _, line := range bindingLines(cfg, auth, currentBindingPlace()) {
 		fmt.Println(line)
 	}
 	if cfg.SystemID > 0 {

@@ -76,10 +76,17 @@ open difference and, under an open Release or none, Proved as agreed: n of m
 with the rows proved below the agreed level, accepted by name and not proved
 yet, nothing kept or changed to prove, read once the Release's reference
 revision is set, or proof cannot be read with the server's sentence), and what
-it waits for of its acceptance, its open differences and its proof, in the
-words of roadmap show; the acceptance for the Release it is
-shown under, with its step, the report's state, its counts and each
-requirement's state (passed, excluded, failed or not tested yet) with its
+it waits for, printed as roadmap show prints it: a line for each of its
+planning steps, then one for each item it waits for, each step in the
+Initiative page's words, Plan being prepared and Defect: waits for a fix
+included, and, under a planned or active Release, "<name> (acceptance
+tester)" in place of A person on the team on the acceptance line while the
+Initiative names its acceptance tester. It builds those lines from the Done
+when items (its acceptance, its open differences and its proof) only from an
+answer with no waiting_for, as an older server gives. Then come the
+acceptance for the Release it is shown under, with its step, the report's
+state, its counts and each requirement's state (passed, excluded, failed or
+not tested yet) with its
 revision, the notes of what failed or could not be tried and the legacy
 requirements it modernizes; and its differences, each with its reference,
 title and state, who accepted it, and the legacy requirement it names. A mask
@@ -334,6 +341,14 @@ func writeRoadmapProofDone(out io.Writer, data map[string]any) {
 			}
 		}
 	}
+	// Epic 546 (criterion 9fd0471d): the proof route's own waits, as roadmap
+	// show prints them; only an answer with no waiting_for, from an older
+	// server, prints the waits built from done_when.
+	if _, served := data["waiting_for"]; served {
+		release, _ := data["release"].(map[string]any)
+		writeRoadmapWaits(out, data, "", str(release, "status"))
+		return
+	}
 	waits = append(waits, proofWaits...)
 	for _, item := range waits {
 		fmt.Fprintln(out, "  Waits for "+roadmapWaitingWords(item))
@@ -377,20 +392,32 @@ func roadmapProofStands(item map[string]any) string {
 
 // roadmapProofWaits are the proof items an unmet Proved as agreed waits for,
 // as the Roadmap read gives them in waiting_for (contract §3): the proof that
-// cannot be read, alone; else the reference revision, alone; else the rows
-// proved below the agreed level, a person's turn, and those not proved yet,
-// the team's, each while its count is above zero.
+// cannot be read, alone; else the reference revision, a person's turn, after
+// Epic 548's legacy test results, the team's, while none is recorded; else
+// the rows proved below the agreed level, a person's turn, or Epic 548's run
+// at the merge commit, the team's, while every row below only waits for it,
+// and those not proved yet, the team's, each while its count is above zero.
+// An item from a core before Epic 548 has neither key: legacy_results_recorded
+// missing reads as recorded and below_waits_for_run missing as false.
 func roadmapProofWaits(item map[string]any) []map[string]any {
 	if reason, ok := item["reason"].(map[string]any); ok {
 		return []map[string]any{{"kind": "proof", "step": "proof_unreadable", "turn": "person", "reason": reason}}
 	}
 	if waits, _ := item["waits_for_reference_revision"].(bool); waits {
-		return []map[string]any{{"kind": "proof", "step": "proof_waits_for_reference_revision", "turn": "person"}}
+		reference := map[string]any{"kind": "proof", "step": "proof_waits_for_reference_revision", "turn": "person"}
+		if recorded, known := item["legacy_results_recorded"].(bool); known && !recorded {
+			return []map[string]any{{"kind": "proof", "step": "proof_waits_for_legacy_results", "turn": "team"}, reference}
+		}
+		return []map[string]any{reference}
 	}
 	counts, _ := item["counts"].(map[string]any)
 	var items []map[string]any
 	if below := roadmapCount(counts["below"]); below > 0 {
-		items = append(items, map[string]any{"kind": "proof", "step": "proof_below_agreed_level", "turn": "person", "count": float64(below)})
+		if waits, _ := item["below_waits_for_run"].(bool); waits {
+			items = append(items, map[string]any{"kind": "proof", "step": "proof_waits_for_run", "turn": "team", "count": float64(below)})
+		} else {
+			items = append(items, map[string]any{"kind": "proof", "step": "proof_below_agreed_level", "turn": "person", "count": float64(below)})
+		}
 	}
 	if notYet := roadmapCount(counts["not_yet"]); notYet > 0 {
 		items = append(items, map[string]any{"kind": "proof", "step": "proof_not_yet", "turn": "team", "count": float64(notYet)})

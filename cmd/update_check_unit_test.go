@@ -125,11 +125,14 @@ func TestUpdateCheckPrepareCLILine(t *testing.T) {
 
 	// No connected repository, and a configuration that can't be read: prepare
 	// stops early, still names the release state and lists the upgrade first.
+	// Epic 547 (f490a2de): with no connected repository and no kit file,
+	// modernpath init comes first and a drifted kit's install steps follow.
 	early := []struct {
-		name, config, last string
+		name, config, first, last string
+		steps                     int // the Next: lines without a newer release
 	}{
-		{"no connected repository", "", "modernpath init"},
-		{"unreadable configuration", "{", "modernpath init --help"},
+		{"no connected repository", "", "modernpath init", "modernpath install --check", 4},
+		{"unreadable configuration", "{", "modernpath init --help", "modernpath init --help", 1},
 	}
 	for _, tc := range early {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,8 +173,11 @@ func TestUpdateCheckPrepareCLILine(t *testing.T) {
 					if state.name == "newer" && steps[0] != ucPlatformUpgrade(runtime.GOOS) {
 						t.Fatalf("a newer CLI release must be the first Next: line, got %q", steps)
 					}
-					if state.name != "newer" && len(steps) != 1 {
-						t.Fatalf("only %q is expected, got %q", tc.last, steps)
+					if state.name != "newer" && (len(steps) != tc.steps || steps[0] != tc.first) {
+						t.Fatalf("%d Next: lines from %q to %q are expected, got %q", tc.steps, tc.first, tc.last, steps)
+					}
+					if state.name == "newer" && ucIndex(steps, tc.first) < 1 {
+						t.Fatalf("%q must follow the upgrade lines, got %q", tc.first, steps)
 					}
 				})
 			}

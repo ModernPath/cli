@@ -111,6 +111,14 @@ func runInstall(cmd *cobra.Command, args []string) error {
 	if err := kit.ValidateInstall(root); err != nil {
 		return fmt.Errorf("install preflight failed: %w", err)
 	}
+	// Epic 547 (71d90369): a first install into a git checkout names the
+	// commit; a later one does not, since the team's copy is already committed.
+	firstInstall := false
+	if installed, err := kit.Installed(root, generated...); err == nil && !installed {
+		if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
+			firstInstall = true
+		}
+	}
 
 	res, err := kit.Install(root, generated...)
 	if err != nil {
@@ -147,6 +155,9 @@ func runInstall(cmd *cobra.Command, args []string) error {
 		for _, f := range sortInstallStrings(res.Removed) {
 			fmt.Printf("  %s: retired file removed\n", f)
 		}
+	}
+	if firstInstall {
+		printInfo("Next: commit the installed files on a branch and merge them through your team's review, so every checkout of this repository uses the same process.\n")
 	}
 	return nil
 }

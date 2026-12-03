@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/modernpath/cli/internal/config"
+	"github.com/modernpath/cli/internal/kit"
 )
 
 // Epic 288 (B5): an accidental nested workspace. `install` below a bound
@@ -107,7 +108,10 @@ func TestInitRefusesInsideABoundWorkspaceWithoutForce(t *testing.T) {
 	}
 
 	// `init --force` is the deliberate nested binding (credential carry case).
+	// Epic 547 (32f7bfa3): without a terminal init no longer binds the only
+	// System by itself, so the System is named.
 	force = true
+	systemIDFlag = 1
 	out, err := runCapturing(t, func() error { return initCmd.RunE(initCmd, nil) })
 	if err != nil {
 		t.Fatalf("init --force below a binding is the deliberate nested case: %v\n%s", err, out)
@@ -300,5 +304,114 @@ func TestInstallHintsDocsSyncOnAnUnsyncedSystem(t *testing.T) {
 	_, stderr, err = runAskStreams(t, "install")
 	if err != nil || strings.Contains(stderr, "modernpath docs sync") {
 		t.Fatalf("a synced legacy export gets no sync hint: %v\n%s", err, stderr)
+	}
+}
+
+// Epic 547, criterion 71d90369:
+// in text output, an install that writes the kit into a folder holding .git
+// where the kit was not installed before it ran ends with the commit line.
+// Elsewhere, and with --json, there is no such line.
+// TC-FH-9 d433e9ee-e87a-4455-9b18-29694ccfb4b5
+func TestFirstInstallNamesTheCommit(t *testing.T) {
+	const commit = "→ Next: commit the installed files on a branch and merge them through your team's review, so every checkout of this repository uses the same process."
+	checkout := func(t *testing.T, git string) string {
+		t.Helper()
+		t.Setenv("HOME", t.TempDir())
+		root := t.TempDir()
+		switch git {
+		case "dir":
+			if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		case "file": // a linked worktree's root
+			writeTestFile(t, root, ".git", "gitdir: /nowhere/.git/worktrees/x\n")
+		}
+		t.Chdir(root)
+		return root
+	}
+
+	for _, tc := range []struct {
+		name string
+		git  string
+		args []string
+	}{
+		{"a git checkout", "dir", []string{"install"}},
+		{"a git checkout, --verbose", "dir", []string{"install", "--verbose"}},
+		{"a linked worktree's root", "file", []string{"install"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkout(t, tc.git)
+			out, err := runCombined(t, tc.args...)
+			if err != nil {
+				t.Fatalf("install: %v\n%s", err, out)
+			}
+			if got := lastLine(out); got != commit {
+				t.Fatalf("a first install ends with %q, got %q:\n%s", commit, got, out)
+			}
+			// The kit is installed now: the next install has no such line.
+			out, err = runCombined(t, tc.args...)
+			if err != nil || strings.Contains(out, "Next: commit") {
+				t.Fatalf("a later install names no commit: %v\n%s", err, out)
+			}
+		})
+	}
+	t.Run("after the docs sync hint", func(t *testing.T) {
+		root := checkout(t, "dir")
+		writeTestFile(t, root, ".modernpath/config.json", `{"api_url":"http://127.0.0.1:1","system_id":7,"system_name":"Seven","system_slug":"seven"}`)
+		out, err := runCombined(t, "install")
+		if err != nil || lastLine(out) != commit || !strings.Contains(out, "modernpath docs sync") {
+			t.Fatalf("the commit line is the last line, after the sync hint: %v\n%s", err, out)
+		}
+	})
+	t.Run("an install that fails", func(t *testing.T) {
+		root := checkout(t, "dir")
+		// .codex is a link to a folder that does not exist. Install must create
+		// .codex/agents, and mkdir refuses a path that is a link whatever the
+		// user's permissions, root included (a read-only folder does not stop
+		// root). Every kit file still reads as missing, so this is a first
+		// install that fails, not a later one.
+		if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, ".codex")); err != nil {
+			t.Fatal(err)
+		}
+		if installed, err := kit.Installed(root); err != nil || installed {
+			t.Fatalf("the kit must read as not installed before this install: %v, %v", installed, err)
+		}
+		out, err := runCombined(t, "install")
+		if err == nil || !strings.Contains(err.Error(), ".codex") || strings.Contains(out, "Next: commit") {
+			t.Fatalf("an install that cannot write the kit names no commit: %v\n%s", err, out)
+		}
+	})
+	t.Run("no .git", func(t *testing.T) {
+		checkout(t, "")
+		out, err := runCombined(t, "install")
+		if err != nil || strings.Contains(out, "Next: commit") {
+			t.Fatalf("a folder without .git gets no commit line: %v\n%s", err, out)
+		}
+	})
+	t.Run("a kit installed in part", func(t *testing.T) {
+		for _, path := range []string{".modernpath/cli-reference.md", ".claude/hooks/rdd-gate.sh"} {
+			root := checkout(t, "dir")
+			writeTestFile(t, root, path, "from an earlier kit\n")
+			out, err := runCombined(t, "install")
+			if err != nil || strings.Contains(out, "Next: commit") {
+				t.Fatalf("with %s the kit was installed before: no commit line: %v\n%s", path, err, out)
+			}
+		}
+	})
+	t.Run("--json", func(t *testing.T) {
+		checkout(t, "dir")
+		stdout, stderr, err := runAskStreams(t, "install", "--json")
+		if err != nil || strings.Contains(stdout+stderr, "Next: commit") {
+			t.Fatalf("install --json prints no commit line: %v\n%s%s", err, stdout, stderr)
+		}
+	})
+	for _, flag := range []string{"--check", "--dry-run"} {
+		t.Run(flag, func(t *testing.T) {
+			checkout(t, "dir")
+			out, _ := runCombined(t, "install", flag)
+			if strings.Contains(out, "Next: commit") {
+				t.Fatalf("install %s writes nothing and names no commit:\n%s", flag, out)
+			}
+		})
 	}
 }

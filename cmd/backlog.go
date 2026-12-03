@@ -205,7 +205,7 @@ target's title, display_ref and available on each link.`,
 			if !strings.EqualFold(row["id"].(string), args[0]) {
 				return fmt.Errorf("Backlog response has a different record identity")
 			}
-			selected, err := selectRecordFields(cmd, row, []string{"id", "display_ref", "system_id", "kind", "title", "disposition"}, backlogFields, nil)
+			selected, err := selectRecordFields(cmd, row, backlogGetDefaults(row), backlogFields, nil)
 			if err != nil {
 				return err
 			}
@@ -560,6 +560,18 @@ func backlogTargetTitle(row map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// backlogGetDefaults are the fields backlog get prints with neither --fields
+// nor --full: the record's identity and disposition, and (Epic 546) for a
+// difference, a gap of gap_kind difference, its gap_kind and the difference
+// object the server serves, so a defect shows changes_stored_values true.
+func backlogGetDefaults(row map[string]any) []string {
+	defaults := []string{"id", "display_ref", "system_id", "kind", "title", "disposition"}
+	if row["kind"] == "gap" && row["gap_kind"] == "difference" {
+		defaults = append(defaults, "gap_kind", "difference")
+	}
+	return defaults
 }
 
 // backlogDispositionText renders a disposition for text output: the stored

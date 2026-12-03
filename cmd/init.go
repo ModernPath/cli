@@ -95,7 +95,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	selectedSystem, err := resolveSingleRepoSystemSelection(client, systems)
+	selectedSystem, err := resolveSingleRepoSystemSelection(client, systems, baseURL)
 	if err != nil {
 		return err
 	}
@@ -230,7 +230,7 @@ func connectInitClient() (*api.Client, string, error) {
 	return client, baseURL, nil
 }
 
-func resolveSingleRepoSystemSelection(client *api.Client, systems []api.System) (*api.System, error) {
+func resolveSingleRepoSystemSelection(client *api.Client, systems []api.System, baseURL string) (*api.System, error) {
 	if systemIDFlag > 0 {
 		for i := range systems {
 			if systems[i].ID == systemIDFlag {
@@ -254,7 +254,7 @@ func resolveSingleRepoSystemSelection(client *api.Client, systems []api.System) 
 	}
 
 	if !stdinIsTerminal() {
-		return chooseSystemWithoutTerminal(systems)
+		return chooseCheckoutSystemWithoutTerminal(systems, baseURL)
 	}
 	return selectSystem(client, systems)
 }
@@ -339,6 +339,8 @@ func finalizeSystemInit(client *api.Client, baseURL string, selectedSystem *api.
 		LastSyncAt:   syncedAt,
 		InitMode:     opts.initMode,
 		Environments: environmentsInDir(cwd),
+		// The System whose export was just extracted (Epic 547, 1b82cf45).
+		DocsExport: &config.DocsExport{SystemID: selectedSystem.ID, SystemSlug: selectedSystem.Slug},
 	}
 
 	if opts.initMode == "workspace" {
@@ -400,9 +402,13 @@ func finalizeSystemInit(client *api.Client, baseURL string, selectedSystem *api.
 		return err
 	}
 	// Until install runs there is no AGENTS.md telling an agent what to read.
-	printInfo("Next: run 'modernpath install' to add the delivery process and agent instructions to this checkout.\n")
+	printInfo(installNextStep)
 	return nil
 }
+
+// installNextStep is the line init and import end with once they have bound
+// a checkout (SR-5068-1 C1; Epic 547, 5ebf344d).
+const installNextStep = "Next: run 'modernpath install' to add the delivery process and agent instructions to this checkout.\n"
 
 func downloadExportWithStatus(client *api.Client, systemID int) ([]byte, error) {
 	return client.DownloadExportWithProgress(systemID, func(status, progress string) {

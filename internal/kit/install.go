@@ -684,6 +684,43 @@ func ListAssets() ([]string, error) {
 	return out, err
 }
 
+// Installed reports whether root holds any file Check compares in whole: a
+// generated file, the managed reference inventory, a kit file (process, skill
+// or agent) or a file of an earlier kit that install removes. A managed block
+// in a file of the team's does not count (Epic 547, f490a2de): an AGENTS.md
+// that a team copied with the block is not an installed kit.
+func Installed(root string, generated ...Generated) (bool, error) {
+	targets := []string{managedSkillReferencesFile}
+	for _, g := range generated {
+		targets = append(targets, g.Target)
+	}
+	assetPaths, err := ListAssets()
+	if err != nil {
+		return false, fmt.Errorf("list embedded assets: %w", err)
+	}
+	for _, asset := range assetPaths {
+		if target, owned := TargetForAsset(asset); owned {
+			targets = append(targets, target)
+		}
+		if target, owned := ClaudeSkillTargetForAsset(asset); owned {
+			targets = append(targets, target)
+		}
+	}
+	retired, err := RetiredTargets()
+	if err != nil {
+		return false, err
+	}
+	targets = append(targets, retired...)
+	for _, target := range targets {
+		if _, err := os.Stat(filepath.Join(root, target)); err == nil {
+			return true, nil
+		} else if !os.IsNotExist(err) {
+			return false, fmt.Errorf("stat %s: %w", target, err)
+		}
+	}
+	return false, nil
+}
+
 // Check reports which kit-owned files differ from what this binary would
 // install — edited, or missing entirely. Process changes belong in this
 // repository's assets/rdd sources and arrive through a new CLI build rather

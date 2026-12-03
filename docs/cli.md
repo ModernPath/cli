@@ -1006,10 +1006,21 @@ Mutation files accept these fields:
 | `remove_traces` | Save-only array of named Trace UUIDs. Additions and removals total at most 1000. |
 | Outcome fields | Save-only optional declaration using either mode described below. |
 
+`content` takes the editable fields of the requirement's kind except `context` and `context_name`; a published requirement moves to another context with `requirements set-context`.
+A criterion has `id`, `kind`, `position`, `status`, `statement`, `given`, `when` and `then`.
+A trace has `id`, `source_type`, `source_id`, `source_integer_id`, `target_type`, `target_id`, `target_integer_id` and `link_kind`.
+A `criteria`, `traces` or `remove_traces` list the file sends replaces that list of the current generation; a key the file leaves out keeps it.
+So a later save that adds a trace sends every trace the earlier save added too, and a criterion that a sent `criteria` list leaves out is retired at completion.
+`requirements proposal save --help` gives an example file.
+
+Before it sends anything, the command refuses a top-level field it does not take, naming the field and the fields it takes, and so does cancellation with its two fields.
+It also refuses `context` or `context_name` in `content`, and `repository_key`, `path` or `revision` in a trace, whatever their value; a link to a source file by its path is recorded with `reverse-engineer record`.
+
 `--reason` is required for save and cancellation. It contains 1 to 2000 bytes of nonblank text.
 Cancellation files contain only `proposal_id` and `expected_generation`.
 GET sends no mutation selectors. It discovers the one open proposal and returns its complete canonical generation.
 The receipt contains scoped requirement identity, `proposal_id`, `proposal_generation`, `baseline_revision`, `content`, `criteria`, `traces` and `remove_traces`.
+The receipts of save and GET also give `saved_by` (`id` and `name`, the name null when the workspace member list does not name the person), `saved_at` and `reason` of the save that made the current generation; the cancellation receipt does not.
 No open proposal returns scoped `not_found`, including after cancellation or completion.
 After `proposal_stale`, read the current proposal, reconcile the intended edit and retry using its exact canonical selectors.
 
@@ -1340,13 +1351,29 @@ confirmation. The line reads `Done`, `No work yet` when no linked work counts,
 or `Not done: 1 of 2 Epics complete`, naming only the kinds it has (Epics,
 user requirements, system requirements). Under an Initiative that is not done,
 one line per unfinished item gives its title, its step (Blocked, Not shaped
-into work yet, Being built, Plan waiting for approval, Completion waiting for
-approval, Deferred) and whose turn it is (The team, A person on the team),
-blocked items first and deferred ones last; one with no linked work waits for
-the team to shape it into work. `--json` carries `done`, `done_when` (the
-`work_complete` item with `met` and the counts by kind) and `waiting_for`
-(each item's `kind`, `id`, `title`, `step`, `turn` and the `member_epic` that
-gives a user requirement its step) on each Initiative.
+into work yet, Being built, Plan being prepared, Constraint review not
+recorded yet, Link states waiting for approval, Plan waiting for approval,
+Completion waiting for approval, Deferred) and whose turn it is (The team, A
+person on the team), blocked items first and deferred ones last; one with no
+linked work waits for the team to shape it into work. A proposed Epic reads
+`Plan being prepared`, the team's turn, until its plan can go to the Entry
+gate's check: its current planning cycle holds a plan review, an answer to
+each decision the plan names and a confirmation of each removal, and no
+requirement the plan holds or retires is owned by an Epic or, when it retires
+it, in progress or in review. From then on, while the System or its Workspace
+has an Active Engineering Constraint, it reads `Constraint review not
+recorded yet`, the team's turn, until a constraint review covers each of its
+requirements. It then reads `Link states waiting for approval`, a person's
+turn, until each requirement's link state is approved and current. After that
+it reads `Plan waiting for approval`, a person's turn. When one person holds
+its requirements, the line names that person in place of the turn: that
+person approves the plan, or a member who first takes the requirement over.
+An Epic in progress reads `Being built`, with the name of the one person who
+holds its requirements in progress, else `The team`. `--json` carries `done`, `done_when` (the `work_complete` item
+with `met` and the counts by kind) and `waiting_for` (each item's `kind`,
+`id`, `title`, `step`, `turn`, the `member_epic` that gives a user requirement
+its step and, when one person holds the Epic's requirements, `person`) on
+each Initiative.
 
 Before those lines, an Initiative that replaces part of the legacy system and
 is not done has a line for the agreement of Now: with a proposed Epic, under
@@ -1390,13 +1417,21 @@ is in progress, in review or done. They print as:
 ```text
 Waits for Acceptance for Billing modernization: Acceptance test in progress, A person on the team
 Waits for Gap 7 Retries stop after three: Open difference: fix it or accept it by name, The team
+Waits for Gap 9 Archive writes a column: Defect: waits for a fix, The team
 ```
 
 The acceptance's step is Acceptance test not started, Acceptance test in
 progress or New acceptance test needed: a spec changed after the sign-off, a
 person's turn, or Waits for the requirements that modernize its kept and
 changed requirements, the team's turn, also while an approved Epic is still
-building one of them. An Initiative shown under a Release
+building one of them. A difference recorded as a defect reads `Defect: waits
+for a fix`, the team's turn. Under a planned or active Release the acceptance
+line of a person's turn ends with `<name> (acceptance tester)` in place of `A
+person on the team` while the Initiative names its acceptance tester, as in
+`Waits for Acceptance for Billing modernization: Acceptance test not started,
+Tess Tester (acceptance tester)`; `--json` carries `acceptance_tester` (`{id,
+name}` or null) on each Initiative. `roadmap proof` prints the same lines in
+the same way. An Initiative shown under a Release
 whose last close came before the platform recorded the acceptance at a close
 keeps `work_complete` alone and reads as before.
 
@@ -1406,8 +1441,12 @@ kept or changed requirement on its Proof tab is proved as agreed or proved
 below the agreed level with the lower level accepted by name, and when it keeps
 or changes none. The item carries `waits_for_reference_revision` and `counts`
 (`kept_or_changed`, `as_agreed`, `below`, `below_accepted`, `not_yet`), or,
-when the proof cannot be read, `reason` with its `code` and `message`. Under a
-closed Release the item is not there.
+when the proof cannot be read, `reason` with its `code` and `message`. It also
+carries `legacy_results_recorded`, whether a legacy test result is recorded
+while the proof waits for the reference revision (null otherwise), and
+`below_waits_for_run`, true while every row below the agreed level only waits
+for the merge commit to be recorded or for a run at it. Under a closed Release
+the item is not there.
 
 An Initiative that is built, accepted or done prints its stage in the web
 app's words in place of the done line:
@@ -1431,6 +1470,12 @@ Waits for 1 not proved yet: Waits for a run that proves it, The team
 Waits for Reference revision: Set the Release's reference revision, A person on the team
 Waits for Proof cannot be read: The initiative's release does not replace a legacy system, A person on the team
 ```
+
+While no legacy test result is recorded, `Waits for Reference revision: Record
+the legacy test results, The team` comes before the reference revision's line.
+While every row below the agreed level only waits for the merge commit to be
+recorded or for a run at it, `Waits for 2 proved below the agreed level: Waits
+for the run at the merge commit, The team` takes the place of the first line.
 
 `--json` carries `progress` (`built`, `accepted` and `done` among its codes)
 and `accepted` on each Initiative, with `done_when` and `waiting_for`.
@@ -1479,7 +1524,7 @@ the way the Heartbeat counts it:
       legacy/invoices/invoice_controller.rb (controller)
     Not placed in a context: 1 file
       legacy/jobs/nightly_worker.rb (worker)
-    Latest replays, newest capture 2026-11-10: 1 of 2 match · 1 changed since the capture before
+    Latest replays, newest capture 2026-11-10: 2 of 3 replays captured, 1 matches · 1 changed since the capture before
       Invoice totals replay: passed at 1a2b3c4 on 2026-11-01, then failed at 5d6e7f8 on 2026-11-10
       Credit note replay: captured once, passed at 5d6e7f8 on 2026-11-10
       Dunning replay: not captured yet
@@ -1511,8 +1556,15 @@ the way the Heartbeat counts it:
   (`ledger_misses.reason`): no repository is linked to the legacy system, its
   analysis is running or failed, it found no file, or it was never started.
 - **Latest replays** compares each replay's newest captured result with the
-  one captured before it. When no replay of the Release has a captured
-  result, the line says `No replay has been captured in this Release yet.`
+  one captured before it, in the counts of the Release page's Progress box:
+  `<c> of <n> replays captured, <m> match`, where n counts the Release's
+  replays, c those with a captured result and m those whose newest captured
+  result passed (`replay` when n is 1, `matches` when m is 1). While each
+  replay with a captured result was captured at one commit only, the line
+  ends `; no earlier capture to compare with yet`; otherwise it ends with how
+  many changed since the capture before. When no replay of the Release has a
+  captured result, the line says `No replay has been captured in this Release
+  yet.`
 - For a closed Release whose legacy system was deleted, the block is one
   sentence: `The legacy system was deleted, so its readiness can no longer be
   read.`
@@ -1525,6 +1577,29 @@ the way the Heartbeat counts it:
   are recorded, `Next: a person chooses the reference revision on the Release
   page's Modernization tab.` No command chooses it. A chosen revision, or a
   server that gives no `progress`, prints no such line.
+
+Under each planned or active Modernization Release with a Readiness block, the
+command then prints whether the Release can close, from the read behind Ready
+to close? on the Release page (`GET
+/api/compliance/releases/<id>/close-readiness?system_id=<id>`, one request per
+such Release):
+
+```text
+  Can close: no · 2 blockers stop the close.
+    Epic 7 "Order export" is in progress and no other open Release can take it. Create the next Modernization Release, or return it to planning, before this Release can close.
+    Replace orders has decisions that are neither proved as agreed nor accepted at a lower level (2), and no open Release can take them. Create the next Modernization Release for Legacy orders that covers Orders, or settle each decision first on the Proof tab or the Selection tab: prove it, accept its lower level, or change a decision that is not held.
+```
+
+The first line is `Can close: yes`, `Can close: yes, with <n> carries` (`1
+carry`) or `Can close: no`, then ` · ` and `No blocker.`, `1 blocker stops the
+close.` or `<n> blockers stop the close.`. One line per blocker follows, in
+the read's order, with its message and, when it has one, its remedy after a
+space. Epics refused with the same message share one line, so the count is
+the number of lines. When that read is refused, fails or gives no `can_close`, the command
+prints `Whether <Release> can close could not be read: <the reason>.` in place
+of those lines. A closed or Delivery Release, and a Release whose legacy
+system was deleted, print none of these lines and get no such request.
+`--json` prints the Roadmap read alone.
 
 The block's Built counts the kept or changed requirements of the Initiatives
 shown under the Release, as Proved does, while the context lines' built counts
@@ -1904,8 +1979,15 @@ agreed level` and, while a person's acceptance of that lower level applies,
 
 For an Initiative that replaces part of the legacy system it then prints its
 Done when items with where each stands, as the Initiative's Overview tab lists
-them, and what it waits for of its acceptance and its open differences, in the
-words of `roadmap show`; the acceptance for the Release it is shown under, with
+them, and what it waits for, printed as `roadmap show` prints it: a line for
+each of its planning steps, then one for each item it waits for, each step in
+the Initiative page's words, `Plan being prepared` and `Defect: waits for a
+fix` included, and, under a planned or active Release, `<name> (acceptance
+tester)` in place of `A person on the team` on the acceptance line while the
+Initiative names its acceptance tester. It builds those lines from the Done
+when items (its acceptance, its open differences and its proof) only from an
+answer with no `waiting_for`, as an older server gives. Then come the
+acceptance for the Release it is shown under, with
 its step, the report's state, its counts and one line per requirement with its
 revision, its state (passed, excluded, failed or not tested yet; in progress
 while an approved Epic is still building it, or spec pending while it has no
@@ -1938,7 +2020,9 @@ after the Initiative's Release closed is listed and the Initiative does not wait
 for it. A mask added to a replay after its first failing run cites an accepted
 difference by the reference printed here. `--json` carries `done`,
 `done_when`, `acceptance` (with `requirements` and `waits_for_requirements`),
-`differences`, `open_differences` and each row's `differences`. A read from a
+`differences`, `open_differences` and each row's `differences`, and the
+Initiative's `planning_waits`, `waiting_for` and `acceptance_tester` as the
+Initiative read gives them, with its release's `status`. A read from a
 server before the acceptance and the differences prints none of these lines.
 
 Under an open Release or under none, Proved as agreed stands as `n of m`, then
@@ -1985,7 +2069,9 @@ signed-in person, and its audit event names the agent beside them.
 The server accepts the lower level only on a row below its agreed level of an
 Initiative shown under an open Release or under none, while the row is at the
 levels the person saw. A row proved as agreed, a row not proved yet and a
-closed Release are refused. The acceptance counts while the row's Initiative,
+closed Release are refused. The Proof tab offers no Accept the lower level on
+a row that only waits for a run (`waits_for_run` true in `roadmap proof
+--json`). The acceptance counts while the row's Initiative,
 outcome and agreed level stay the same and the row is at exactly the level
 accepted, and it counts again when they match again. The same person's same
 acceptance again writes nothing; a new acceptance of the row replaces the
@@ -2726,7 +2812,12 @@ Existing focus remains intact; a focus failure rolls back creation. Automatic
 issue reports in ModernPath Systems must use `--focus`.
 Read back with `modernpath backlog list --json` and
 `modernpath backlog get <uuid> --full --json`. List output supports `--limit`
-and `--offset`; detail output supports `--fields` or `--full`. Each served
+and `--offset`; detail output supports `--fields` or `--full`. With neither,
+`backlog get` prints the record's `id`, `display_ref`, `system_id`, `kind`,
+`title` and `disposition`, and for a difference (a gap of `gap_kind`
+`difference`) also its `gap_kind` and `difference`, the object of its fields
+as the server serves it, so one recorded as a defect shows
+`changes_stored_values` true. Each served
 `links` entry names its target: `title`, `display_ref` (requirements and test
 cases) and `available` (false for a deleted target). Text output prints a
 routing or closure target's title after the disposition, as
@@ -3225,7 +3316,10 @@ the commit passed, the commit's message, author and date, or `message and
 author not recorded` and the day its results were recorded; `--json` carries
 `recorded`, `passed`, `subject`, `author` and `committed_at` (null when not
 known) on each of `passing_revisions`. With `--commit` it gives the results
-recorded at that commit.
+recorded at that commit, and the commit's `subject`, `author` and
+`committed_at` by the same rule as a passing revision's: from the newest run
+at that commit that holds them, else from the legacy System's analysed git
+history, else null.
 
 ## Personal focus on Backlog records
 

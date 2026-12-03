@@ -437,11 +437,31 @@ func TestRoadmapProofPrintsWhereProvedAsAgreedStandsInEachCase(t *testing.T) {
 		{"rows below, none accepted", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":false,"counts":{"kept_or_changed":5,"as_agreed":3,"below":2,"below_accepted":0,"not_yet":0}}`,
 			"Not done yet", "  Proved as agreed: not met, 3 of 5 · 2 proved below the agreed level",
 			[]string{"  Waits for 2 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team"}},
-		{"no row kept or changed", `{"key":"proof_as_agreed","met":true,"waits_for_reference_revision":true,"counts":{"kept_or_changed":0,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":0}}`,
+		// The core gives no wait with no row (Epic 548 takes the state the core gives).
+		{"no row kept or changed", `{"key":"proof_as_agreed","met":true,"waits_for_reference_revision":false,"legacy_results_recorded":null,"below_waits_for_run":false,"counts":{"kept_or_changed":0,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":0}}`,
 			"Done", "  Proved as agreed: met, nothing kept or changed to prove", []string{}},
 		{"the proof waits for the reference revision", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":true,"counts":{"kept_or_changed":2,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":2}}`,
 			"Not done yet", "  Proved as agreed: not met, read once the Release's reference revision is set",
 			[]string{"  Waits for Reference revision: Set the Release's reference revision, A person on the team"}},
+		// Epic 548 (criterion b8acce8e's waits, in the web app's words): the team records the legacy
+		// test results first, then a person sets the reference revision; a read without
+		// legacy_results_recorded (an older core) reads as recorded, as the case above.
+		{"the team records the legacy test results first", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":true,"legacy_results_recorded":false,"below_waits_for_run":false,"counts":{"kept_or_changed":2,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":2}}`,
+			"Not done yet", "  Proved as agreed: not met, read once the Release's reference revision is set",
+			[]string{"  Waits for Reference revision: Record the legacy test results, The team",
+				"  Waits for Reference revision: Set the Release's reference revision, A person on the team"}},
+		{"the legacy test results recorded", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":true,"legacy_results_recorded":true,"below_waits_for_run":false,"counts":{"kept_or_changed":2,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":2}}`,
+			"Not done yet", "  Proved as agreed: not met, read once the Release's reference revision is set",
+			[]string{"  Waits for Reference revision: Set the Release's reference revision, A person on the team"}},
+		// Epic 548: while every row below only waits for a run, the team waits for the run; a read
+		// without below_waits_for_run (an older core) reads as false, as "rows below, none accepted".
+		{"every row below only waits for a run", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":false,"legacy_results_recorded":null,"below_waits_for_run":true,"counts":{"kept_or_changed":5,"as_agreed":2,"below":2,"below_accepted":0,"not_yet":1}}`,
+			"Not done yet", "  Proved as agreed: not met, 2 of 5 · 2 proved below the agreed level · 1 not proved yet",
+			[]string{"  Waits for 2 proved below the agreed level: Waits for the run at the merge commit, The team",
+				"  Waits for 1 not proved yet: Waits for a run that proves it, The team"}},
+		{"a row below that does not wait", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":false,"legacy_results_recorded":null,"below_waits_for_run":false,"counts":{"kept_or_changed":5,"as_agreed":3,"below":2,"below_accepted":0,"not_yet":0}}`,
+			"Not done yet", "  Proved as agreed: not met, 3 of 5 · 2 proved below the agreed level",
+			[]string{"  Waits for 2 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team"}},
 		{"the proof cannot be read", `{"key":"proof_as_agreed","met":false,"waits_for_reference_revision":false,"reason":{"code":"release_not_modernization","message":"` + unreadable + `"}}`,
 			"Not done yet", "  Proved as agreed: not met, proof cannot be read: " + unreadable,
 			[]string{"  Waits for Proof cannot be read: The initiative's release does not replace a legacy system, A person on the team"}},

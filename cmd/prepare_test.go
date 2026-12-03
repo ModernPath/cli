@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/modernpath/cli/internal/config"
+	"github.com/modernpath/cli/internal/kit"
 )
 
 func TestPrepareReportsReadOnlySessionAndNextSteps(t *testing.T) {
@@ -309,5 +310,311 @@ func TestPrepareLaterDocumentPageFailureRemainsUnknown(t *testing.T) {
 	checkLiveDocuments(&authenticatedClient{client: srv.Client(), baseURL: srv.URL, token: "test"}, 17, &report)
 	if requests != 6 || report.DocsMetadata != "unavailable" || report.DocsState != "unknown" {
 		t.Fatalf("requests=%d, report=%+v; want unavailable after late failure", requests, report)
+	}
+}
+
+// preparedReport runs prepare in the current folder, as text and with --json.
+func preparedReport(t *testing.T) (string, map[string]any, error) {
+	t.Helper()
+	text, _, err := runAskStreams(t, "prepare")
+	stdout, _, jsonErr := runAskStreams(t, "prepare", "--json")
+	if (err == nil) != (jsonErr == nil) {
+		t.Fatalf("prepare and prepare --json disagree on the exit: %v, %v", err, jsonErr)
+	}
+	var report map[string]any
+	if decodeErr := json.Unmarshal([]byte(stdout), &report); decodeErr != nil {
+		t.Fatalf("prepare --json: %v: %q", decodeErr, stdout)
+	}
+	return text, report, err
+}
+
+// Epic 547, criterion f490a2de:
+// in a checkout root that holds none of the files install --check compares in
+// whole, prepare says Kit: not installed, gives kit not_installed and no
+// kit_differences with --json, lists the next steps of a drifted kit and exits
+// non-zero. Any one such file, an earlier kit's included, makes the kit
+// drifted; a managed block in a file of the team's does not count.
+// TC-FH-6 deb70a69-c934-4bd6-9918-498fd834d164
+func TestPrepareTellsAKitThatIsNotInstalled(t *testing.T) {
+	assets, err := kit.ListAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kitTargets := map[string]bool{}
+	for _, asset := range assets {
+		if target, ok := kit.TargetForAsset(asset); ok {
+			kitTargets[target] = true
+		}
+		if target, ok := kit.ClaudeSkillTargetForAsset(asset); ok {
+			kitTargets[target] = true
+		}
+	}
+	retired, err := kit.RetiredTargets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	retiredTargets := map[string]bool{}
+	for _, target := range retired {
+		retiredTargets[target] = true
+	}
+	workspace := func(t *testing.T) string {
+		t.Helper()
+		t.Setenv("HOME", t.TempDir())
+		root := t.TempDir()
+		writeJSON(t, root, ".modernpath/config.json", map[string]any{"api_url": "http://127.0.0.1:1"})
+		t.Chdir(root)
+		return root
+	}
+	block := kit.BeginMarker + "\nmanaged\n" + kit.EndMarker + "\n"
+
+	// The drifted kit's next steps, from a checkout with only the CLI reference.
+	root := workspace(t)
+	writeTestFile(t, root, ".modernpath/cli-reference.md", "an older reference\n")
+	_, drifted, _ := preparedReport(t)
+	if drifted["kit"] != "drifted" {
+		t.Fatalf("a checkout with the CLI reference has a drifted kit: %v", drifted)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+	}{
+		{"no kit file", nil},
+		{"only managed blocks in the team's files", map[string]string{"AGENTS.md": "# Team\n\n" + block, "CLAUDE.md": block, ".github/copilot-instructions.md": block}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := workspace(t)
+			for path, body := range tc.files {
+				writeTestFile(t, root, path, body)
+			}
+			text, report, err := preparedReport(t)
+			if err == nil {
+				t.Fatalf("a kit that is not installed keeps prepare non-zero:\n%s", text)
+			}
+			if !strings.Contains(text, "\nKit: not installed\n") {
+				t.Fatalf("prepare must say Kit: not installed:\n%s", text)
+			}
+			if report["kit"] != "not_installed" {
+				t.Fatalf("--json kit = %v, want not_installed", report["kit"])
+			}
+			if _, present := report["kit_differences"]; present {
+				t.Fatalf("--json gives no kit_differences for a kit that is not installed: %v", report["kit_differences"])
+			}
+			if fmt.Sprint(report["next_steps"]) != fmt.Sprint(drifted["next_steps"]) {
+				t.Fatalf("next steps = %v, want the drifted kit's %v", report["next_steps"], drifted["next_steps"])
+			}
+		})
+	}
+
+	// A folder with no .modernpath folder at or above it: modernpath init
+	// first, then the drifted kit's install steps. There is no session to
+	// check, so the session's steps that follow them in a checkout are absent.
+	t.Run("no .modernpath folder", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		t.Chdir(t.TempDir())
+		var want []any
+		for _, step := range drifted["next_steps"].([]any) {
+			want = append(want, step)
+			if step == "modernpath install --check" {
+				break
+			}
+		}
+		if len(want) == 0 || want[0] != "modernpath init" || want[len(want)-1] != "modernpath install --check" {
+			t.Fatalf("the drifted kit's next steps start with modernpath init and include modernpath install --check: %v", drifted["next_steps"])
+		}
+		text, report, err := preparedReport(t)
+		if err == nil {
+			t.Fatalf("a kit that is not installed keeps prepare non-zero:\n%s", text)
+		}
+		if !strings.Contains(text, "\nKit: not installed\n") {
+			t.Fatalf("prepare must say Kit: not installed:\n%s", text)
+		}
+		if report["kit"] != "not_installed" {
+			t.Fatalf("--json kit = %v, want not_installed", report["kit"])
+		}
+		if _, present := report["kit_differences"]; present {
+			t.Fatalf("--json gives no kit_differences for a kit that is not installed: %v", report["kit_differences"])
+		}
+		if fmt.Sprint(report["next_steps"]) != fmt.Sprint(want) {
+			t.Fatalf("next steps = %v, want %v", report["next_steps"], want)
+		}
+	})
+
+	// Each kind of file install --check compares in whole counts as installed.
+	for _, path := range []string{
+		".modernpath/cli-reference.md",
+		".modernpath/skill-references.json",
+		".modernpath/rdd/PROCESS.md",
+		".modernpath/rdd/skills/rdd-start/SKILL.md",
+		".claude/skills/rdd-start/SKILL.md",
+		".claude/skills/mp-knowledge-search/SKILL.md",
+		".claude/agents/rdd-cold-reviewer.md",
+		".codex/agents/rdd-pr-reviewer.toml",
+		".claude/rdd/PROCESS.md",
+		".claude/hooks/rdd-gate.sh",
+	} {
+		t.Run("only "+path, func(t *testing.T) {
+			generated := path == ".modernpath/cli-reference.md" || path == ".modernpath/skill-references.json"
+			if !generated && !kitTargets[path] && !retiredTargets[path] {
+				t.Fatalf("%s is neither a kit file nor a file of an earlier kit", path)
+			}
+			root := workspace(t)
+			body := "edited\n"
+			if path == ".modernpath/skill-references.json" {
+				body = "[]\n" // a list, as an earlier install wrote it
+			}
+			writeTestFile(t, root, path, body)
+			text, report, err := preparedReport(t)
+			if err == nil || report["kit"] != "drifted" || !strings.Contains(text, "\nKit: drifted\n") {
+				t.Fatalf("with %s the kit is drifted: %v %v\n%s", path, err, report["kit"], text)
+			}
+			if differences, _ := report["kit_differences"].([]any); len(differences) == 0 {
+				t.Fatalf("a drifted kit keeps its differences: %v", report)
+			}
+		})
+	}
+
+	// A kit this CLI installed matches, as before.
+	t.Run("installed", func(t *testing.T) {
+		root := workspace(t)
+		if _, err := kit.Install(root, kit.Generated{Target: cliReferenceTarget, Body: []byte(renderCLIReference(rootCmd))}); err != nil {
+			t.Fatal(err)
+		}
+		_, report, _ := preparedReport(t)
+		if report["kit"] != "matches" {
+			t.Fatalf("an installed kit matches: %v", report["kit"])
+		}
+	})
+}
+
+// anotherSystemsExport is a checkout bound to system 9 (legacy-orders) whose
+// export of that slug is on disk, served by a server that lists system 9 and
+// records whether the live document list was read.
+func anotherSystemsExport(t *testing.T, docsExport any, withExport bool) (string, *[]string) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/systems":
+			_, _ = w.Write([]byte(`[{"id":9,"name":"Legacy orders","slug":"legacy-orders"}]`))
+		case "/api/systems/9/documents":
+			_, _ = w.Write([]byte(`{"data":{"documents":[],"next_cursor":null}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	root := t.TempDir()
+	cfg := map[string]any{"api_url": srv.URL, "system_id": 9, "system_name": "Legacy orders", "system_slug": "legacy-orders"}
+	if docsExport != nil {
+		cfg["docs_export"] = docsExport
+	}
+	writeJSON(t, root, ".modernpath/config.json", cfg)
+	writeTestFile(t, root, ".modernpath/auth.json", `{"token":"test-token"}`)
+	if withExport {
+		writeTestFile(t, root, ".modernpath/legacy-orders/docs_push_manifest.json", `{"generated_at":"2026-10-19T12:00:00Z"}`)
+	}
+	t.Chdir(root)
+	return root, &paths
+}
+
+// docsLines is prepare's Docs: line and the line after it.
+func docsLines(text string) (string, string) {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "Docs: ") && i+1 < len(lines) {
+			return line, lines[i+1]
+		}
+	}
+	return "", ""
+}
+
+// Epic 547, criterion 901a4d81:
+// where the binding's docs_export holds the binding's system_slug with another
+// System's id and that slug's export is on disk, prepare says Docs: missing,
+// names both Systems on the next line, reads no live document list and gives
+// the next steps of a missing export.
+// TC-FH-8 346ccd9c-9308-4f8b-ac33-9ce709e747d1
+func TestPrepareNamesAnotherSystemsLocalExport(t *testing.T) {
+	const detail = "the local export of legacy-orders was synced for system 4, not for the bound system 9"
+	readDocuments := func(paths *[]string) bool {
+		for _, p := range *paths {
+			if p == "/api/systems/9/documents" {
+				return true
+			}
+		}
+		return false
+	}
+
+	_, paths := anotherSystemsExport(t, map[string]any{"system_id": 4, "system_slug": "legacy-orders"}, true)
+	text, report, err := preparedReport(t)
+	if err == nil {
+		t.Fatalf("a missing export keeps prepare non-zero:\n%s", text)
+	}
+	docs, next := docsLines(text)
+	if !strings.HasPrefix(docs, "Docs: missing (") || next != detail {
+		t.Fatalf("prepare must say Docs: missing and then %q, got %q / %q:\n%s", detail, docs, next, text)
+	}
+	if docs != "Docs: missing (local sync: —; export: —)" || report["docs_metadata"] != "not_checked" {
+		t.Fatalf("no export time is read and docs_metadata stays not_checked: %q, %v", docs, report["docs_metadata"])
+	}
+	if report["docs_state"] != "missing" || report["docs_detail"] != detail {
+		t.Fatalf("--json: docs_state %v, docs_detail %v", report["docs_state"], report["docs_detail"])
+	}
+	if readDocuments(paths) {
+		t.Fatalf("prepare must read no live document list: %v", *paths)
+	}
+
+	// The next steps of a missing export: the same checkout without the export.
+	_, _ = anotherSystemsExport(t, map[string]any{"system_id": 4, "system_slug": "legacy-orders"}, false)
+	_, missing, _ := preparedReport(t)
+	if missing["docs_state"] != "missing" || missing["docs_detail"] != nil {
+		t.Fatalf("without the export the docs are missing with no detail: %v", missing)
+	}
+	if fmt.Sprint(report["next_steps"]) != fmt.Sprint(missing["next_steps"]) || !strings.Contains(fmt.Sprint(report["next_steps"]), "modernpath docs sync") {
+		t.Fatalf("next steps = %v, want a missing export's %v", report["next_steps"], missing["next_steps"])
+	}
+
+	// An unreadable credential: missing with the line, and the next steps of a
+	// missing export in that session.
+	root, _ := anotherSystemsExport(t, map[string]any{"system_id": 4, "system_slug": "legacy-orders"}, true)
+	writeTestFile(t, root, ".modernpath/auth.json", "{broken")
+	text, report, _ = preparedReport(t)
+	if _, next := docsLines(text); next != detail || report["docs_state"] != "missing" {
+		t.Fatalf("with an unreadable credential the line still shows:\n%s", text)
+	}
+	unreadable := report["next_steps"]
+	root, _ = anotherSystemsExport(t, map[string]any{"system_id": 4, "system_slug": "legacy-orders"}, false)
+	writeTestFile(t, root, ".modernpath/auth.json", "{broken")
+	_, report, _ = preparedReport(t)
+	if fmt.Sprint(unreadable) != fmt.Sprint(report["next_steps"]) {
+		t.Fatalf("next steps = %v, want a missing export's %v", unreadable, report["next_steps"])
+	}
+
+	// The record names the bound System, another slug, or nothing: as before.
+	for _, tc := range []struct {
+		name   string
+		record any
+	}{
+		{"the bound System's own export", map[string]any{"system_id": 9, "system_slug": "legacy-orders"}},
+		{"another System's export of another slug", map[string]any{"system_id": 4, "system_slug": "orders-old"}},
+		{"no record, written by an earlier CLI", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, paths := anotherSystemsExport(t, tc.record, true)
+			text, report, _ := preparedReport(t)
+			if report["docs_state"] == "missing" || strings.Contains(text, "was synced for system") {
+				t.Fatalf("the export is the bound System's as far as the record says: %v\n%s", report["docs_state"], text)
+			}
+			if !readDocuments(paths) {
+				t.Fatalf("the live document check still runs: %v", *paths)
+			}
+		})
 	}
 }

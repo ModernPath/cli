@@ -81,7 +81,16 @@ const h2StageRoadmap = `{"data":{"system_id":1,"plan_state":"agreed",
      {"key":"proof_as_agreed","met":true,"waits_for_reference_revision":false,"counts":{"kept_or_changed":2,"as_agreed":1,"below":0,"below_accepted":1,"not_yet":0}}],
    "waiting_for":[
      {"kind":"difference","id":"c2d00002-0000-4000-8000-000000000002","display_ref":"Gap 5","system_id":1,"title":"Dates in UTC","step":"difference_open","turn":"team","member_epic":null},
-     {"kind":"difference","id":"c2d00003-0000-4000-8000-000000000003","display_ref":"Gap 6","system_id":1,"title":"Archive sorted by id","step":"difference_open","turn":"team","member_epic":null}]}]},
+     {"kind":"difference","id":"c2d00003-0000-4000-8000-000000000003","display_ref":"Gap 6","system_id":1,"title":"Archive sorted by id","step":"difference_open","turn":"team","member_epic":null}]},
+  {"id":"c2000014-0000-4000-8000-000000000014","text":"Order totals","horizon":"now","context":"ORD","new_context":false,"work_kind":"replaces_legacy","release_id":31,"epic_ids":[77],
+   "progress":"accepted","accepted":true,"done":false,
+   "done_when":[
+     {"key":"work_complete","met":true,"counts":{"epic":{"done":1,"counting":1},"user_requirement":{"done":0,"counting":0},"system_requirement":{"done":0,"counting":0}}},
+     {"key":"acceptance","met":true,"step":null,"release":{"id":31,"name":"Orders modernization"},"report_id":"c2e00001-0000-4000-8000-000000000001","counts":{"passed":2,"excluded":0,"failed":0,"not_tested":0,"total":2}},
+     {"key":"differences_resolved","met":true,"open":0},
+     {"key":"proof_as_agreed","met":false,"waits_for_reference_revision":false,"legacy_results_recorded":null,"below_waits_for_run":true,"counts":{"kept_or_changed":4,"as_agreed":2,"below":2,"below_accepted":0,"not_yet":0}}],
+   "waiting_for":[
+     {"kind":"proof","id":"c2000014-0000-4000-8000-000000000014","display_ref":null,"title":null,"system_id":1,"step":"proof_waits_for_run","turn":"team","member_epic":null,"count":2}]}]},
  {"id":32,"name":"Returns modernization","status":"active","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy orders",
   "legacy_reference_revision":null,"modernization":{"contexts":[]},"new_since_agreement_count":0,"initiatives":[
   {"id":"c2000005-0000-4000-8000-000000000005","text":"Return labels","horizon":"now","context":"ORD","new_context":false,"work_kind":"replaces_legacy","release_id":32,"epic_ids":[76],
@@ -92,7 +101,17 @@ const h2StageRoadmap = `{"data":{"system_id":1,"plan_state":"agreed",
      {"key":"differences_resolved","met":true,"open":0},
      {"key":"proof_as_agreed","met":false,"waits_for_reference_revision":true,"counts":{"kept_or_changed":2,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":2}}],
    "waiting_for":[
-     {"kind":"proof","id":"c2000005-0000-4000-8000-000000000005","display_ref":null,"title":null,"system_id":1,"step":"proof_waits_for_reference_revision","turn":"person","member_epic":null}]}]},
+     {"kind":"proof","id":"c2000005-0000-4000-8000-000000000005","display_ref":null,"title":null,"system_id":1,"step":"proof_waits_for_reference_revision","turn":"person","member_epic":null}]},
+  {"id":"c2000015-0000-4000-8000-000000000015","text":"Return refunds","horizon":"now","context":"ORD","new_context":false,"work_kind":"replaces_legacy","release_id":32,"epic_ids":[78],
+   "progress":"accepted","accepted":true,"done":false,
+   "done_when":[
+     {"key":"work_complete","met":true,"counts":{"epic":{"done":1,"counting":1},"user_requirement":{"done":0,"counting":0},"system_requirement":{"done":0,"counting":0}}},
+     {"key":"acceptance","met":true,"step":null,"release":{"id":32,"name":"Returns modernization"},"report_id":"c2e00002-0000-4000-8000-000000000002","counts":{"passed":1,"excluded":0,"failed":0,"not_tested":0,"total":1}},
+     {"key":"differences_resolved","met":true,"open":0},
+     {"key":"proof_as_agreed","met":false,"waits_for_reference_revision":true,"legacy_results_recorded":false,"below_waits_for_run":false,"counts":{"kept_or_changed":1,"as_agreed":0,"below":0,"below_accepted":0,"not_yet":1}}],
+   "waiting_for":[
+     {"kind":"proof","id":"c2000015-0000-4000-8000-000000000015","display_ref":null,"title":null,"system_id":1,"step":"proof_waits_for_legacy_results","turn":"team","member_epic":null},
+     {"kind":"proof","id":"c2000015-0000-4000-8000-000000000015","display_ref":null,"title":null,"system_id":1,"step":"proof_waits_for_reference_revision","turn":"person","member_epic":null}]}]},
  {"id":33,"name":"Winter cutover","status":"released","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy orders",
   "legacy_reference_revision":"abc0000","modernization":{"contexts":[]},"new_since_agreement_count":0,"initiatives":[
   {"id":"c2000006-0000-4000-8000-000000000006","text":"Old invoices","horizon":"now","context":"ORD","new_context":false,"work_kind":"replaces_legacy","release_id":33,"epic_ids":[61],
@@ -153,15 +172,18 @@ const h2StageRoadmap = `{"data":{"system_id":1,"plan_state":"agreed",
    "waiting_for":[{"kind":"initiative","id":"c2000013-0000-4000-8000-000000000013","display_ref":null,"system_id":1,"title":"Points for every order","step":"not_shaped","turn":"team","member_epic":null}]}],
  "later":[]}}}`
 
-var h2StageTitles = []string{"Order history", "Order export", "Order search", "Order archive", "Return labels", "Old invoices", "Old statements",
+var h2StageTitles = []string{"Order history", "Order export", "Order search", "Order archive", "Order totals", "Return labels", "Return refunds", "Old invoices", "Old statements",
 	"Gift cards", "Tax report", "Card wallet", "Loyalty export", "Ledger export", "Points for every order"}
 
 // The wait lines of the proof items, in the Overview's words (contract §5).
 const (
-	h2WaitBelowOne   = "Waits for 1 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team"
-	h2WaitBelowTwo   = "Waits for 2 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team"
-	h2WaitNotYetOne  = "Waits for 1 not proved yet: Waits for a run that proves it, The team"
-	h2WaitReference  = "Waits for Reference revision: Set the Release's reference revision, A person on the team"
+	h2WaitBelowOne  = "Waits for 1 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team"
+	h2WaitBelowTwo  = "Waits for 2 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team"
+	h2WaitNotYetOne = "Waits for 1 not proved yet: Waits for a run that proves it, The team"
+	h2WaitReference = "Waits for Reference revision: Set the Release's reference revision, A person on the team"
+	// Epic 548: the team's legacy test results before the reference revision, and the run at the merge commit.
+	h2WaitLegacy     = "Waits for Reference revision: Record the legacy test results, The team"
+	h2WaitRunTwo     = "Waits for 2 proved below the agreed level: Waits for the run at the merge commit, The team"
 	h2WaitUnreadable = "Waits for Proof cannot be read: The initiative's release does not replace a legacy system, A person on the team"
 )
 
@@ -203,8 +225,12 @@ func TestRoadmapShowPrintsTheStagePhraseAndTheProofWaits(t *testing.T) {
 		{"Order archive", "Accepted · 2 open differences", []string{
 			"Waits for Gap 5 Dates in UTC: Open difference: fix it or accept it by name, The team",
 			"Waits for Gap 6 Archive sorted by id: Open difference: fix it or accept it by name, The team"}},
+		// Epic 548: while every row below only waits for a run, the team waits for that run.
+		{"Order totals", "Accepted · 2 proved below the agreed level", []string{h2WaitRunTwo}},
 		// While the proof waits for the reference revision, neither count shows.
 		{"Return labels", "Accepted · proof waits for the reference revision", []string{h2WaitReference}},
+		// Epic 548: before any legacy test result, the team records them, then a person sets the revision.
+		{"Return refunds", "Accepted · proof waits for the reference revision", []string{h2WaitLegacy, h2WaitReference}},
 		// Under a Release closed since D3: no proof item, the words change only.
 		{"Old invoices", "Accepted · 1 open difference", []string{
 			"Waits for Gap 2 Rounding: Open difference: fix it or accept it by name, The team"}},
@@ -239,6 +265,7 @@ func TestRoadmapShowPrintsTheStagePhraseAndTheProofWaits(t *testing.T) {
 
 	t.Run("no line says Completed or a step code", func(t *testing.T) {
 		for _, word := range []string{"Completed", "proof_below_agreed_level", "proof_not_yet", "proof_waits_for_reference_revision", "proof_unreadable",
+			"proof_waits_for_legacy_results", "proof_waits_for_run",
 			"release_not_modernization", "less well", "as well as expected", "less than expected", "should reach"} {
 			if strings.Contains(out, word) {
 				t.Errorf("roadmap show prints %q:\n%s", word, out)

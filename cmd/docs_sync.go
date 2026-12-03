@@ -111,6 +111,8 @@ func runDocsSync(cmd *cobra.Command, args []string) error {
 	// Keep the server's export timestamp in shared config for existing CLI
 	// status consumers; an older server leaves it unknown.
 	cfg.LastSyncAt = syncedAt
+	// The System whose export was just extracted (Epic 547, 1b82cf45).
+	cfg.DocsExport = &config.DocsExport{SystemID: cfg.SystemID, SystemSlug: slug}
 	if err := config.WriteConfig(cfg); err != nil {
 		if rollbackErr := install.rollback(); rollbackErr != nil {
 			err = fmt.Errorf("sync stamp failed: %v; export rollback failed: %w", err, rollbackErr)

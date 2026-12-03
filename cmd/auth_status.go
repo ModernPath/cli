@@ -355,7 +355,10 @@ func renderAuthStatusHuman(st authStatus) {
 	if st.SystemID != 0 {
 		fmt.Printf("%d\n", st.SystemID)
 	} else {
-		fmt.Println("not bound (run 'modernpath init')")
+		// Epic 547 (dfd062bf): the words status prints, read here from the
+		// folders rather than from a field of authStatus, whose JSON names
+		// are a contract.
+		fmt.Println(currentBindingPlace().notBoundWords())
 	}
 	if st.Issuer != "" {
 		cyan.Printf("  Issuer:       ")

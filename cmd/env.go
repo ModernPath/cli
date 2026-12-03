@@ -501,7 +501,8 @@ func switchEnvironment(cfg *config.Config, newURL string) error {
 	}
 
 	printSuccess("Environment set to %s\n", envName)
-	for _, line := range bindingLines(cfg, auth) {
+	// Read after the write above: the line tells the binding as it now is.
+	for _, line := range bindingLines(cfg, auth, currentBindingPlace()) {
 		fmt.Printf("  %s\n", line)
 	}
 	if note != "" {
