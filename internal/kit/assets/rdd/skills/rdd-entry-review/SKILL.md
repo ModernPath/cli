@@ -42,6 +42,11 @@ review before approval.
 Present the user outcome, included requirements and exclusions, material
 sources, risks, test strategy, recorded decision answers, review verdict,
 material findings, notes, limitations and gate blockers in plain language.
+Show also the backlog, gap and tooling records routed to the Epic, read from
+the server, the plan's size when `rdd-plan` says to give it, and the
+assumptions in the Epic's own planning context. Show each sentence that needs
+the human's approval, such as a screen or Help sentence, from its criterion or
+requirement field.
 Present each requirement's link state (`constraints review show <id>`): Never
 reviewed, Review proposed, Approved on <date> by <person>, or Outdated with
 its cause; a `constraint_review` blocker names the requirements whose state is
@@ -83,14 +88,15 @@ When the planning cycle has three or more plan reviews, say so and present the
 choices `PROCESS.md` §Planning and readiness gives for the cap, instead of
 offering a further review.
 
-Ask the human to approve eligible content, request a revision or further review,
-or reject the plan. Wait for that decision. Notes do not require plan edits.
+Before you ask and again before you run the approval, follow `PROCESS.md`
+§Human approvals. Ask the human to approve eligible content, request a revision
+or further review, or reject the plan. Wait for that decision. Notes do not require plan edits.
 Do not imply that a passing review or autopilot grant is completion approval.
 
 After applying the human's disposition, record actual resolutions and reasons
 through the CLI, including findings from older reviews. Do not mark a promised
-correction resolved. Record the disposition of each note the human leaves to
-the build, so the build finds it with the review. Route a finding about
+correction resolved. Record the disposition of each build note as `PROCESS.md`
+§Planning and readiness says, so the build finds it with the review. Route a finding about
 existing behavior that the Epic leaves unchanged to `rdd-triage` as a Backlog
 record, unless the human widens the Epic. A requested revision returns
 to `rdd-plan` for the specified changes, one new review and, when it is due,

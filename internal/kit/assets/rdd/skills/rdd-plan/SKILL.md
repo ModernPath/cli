@@ -15,7 +15,9 @@ procedure does not apply.
 
 Read `PROCESS.md`, the selected Epic and its requirement links. Inspect
 relevant product documents, code and tests; do not treat repository state as
-process authority.
+process authority. A delegated author gets the store reads it needs in its
+brief and hands back the store writes and the questions for the human
+(`PROCESS.md` §Delegated passes).
 
 Before planning, read the Roadmap with `modernpath roadmap show`, which lists
 each Initiative with the Epics it covers. Place the Epic's requirements in the
@@ -34,14 +36,14 @@ the review that follows them. Before the new review of a requested revision:
   flag, general claim or record shape that the finding does not need.
 - Change only what the material findings and the human's request need. Fix no
   other note in the same revision: each further fix adds text for the next
-  review to fault. Propose to the human only the notes that would change
-  behavior or publish false requirement content, and leave the rest to the
-  build or a follow-up record.
+  review to fault. Propose to the human only the notes that `PROCESS.md`
+  §Planning and readiness does not let you leave to the build, and leave the
+  rest to the build or a follow-up record.
 - Treat a correction a reviewer suggests, and each option you offered the
   human, as a claim to check, not as a verified fix.
 - Give every claim, path, name, tool and record shape a fix adds the same
   reconnaissance as the first draft: a question for the code, answered with
-  file and line. Run any tool a fix names. Follow a changed record shape, such
+  the file and the function or module. Run any tool a fix names. Follow a changed record shape, such
   as a trace, an obligation, a test link or an id, through approval, evidence
   recording and completion; a passing plan-ready check does not show that it
   works there.
@@ -50,6 +52,11 @@ the review that follows them. Before the new review of a requested revision:
   the plan) for the old wording, and inspect what else reads the changed
   behavior, including code that reads any path, folder or name the change
   introduces and the actual output of any tool it names.
+- Check each sentence the revision writes or changes, including one that
+  carries an answer and one that a split moves, for each state in which it
+  would be false, as step 8 says. Read every field and criterion of a
+  requirement the revision corrects, and make them agree with each other
+  before the save.
 - Write a fix into the text it corrects. Keep review markers, round numbers
   and finding ids out of requirement fields and criteria as well as the plan
   body; the review record holds them.
@@ -59,10 +66,15 @@ the review that follows them. Before the new review of a requested revision:
   changes the plan body, name in the `--reason` the exact heading of every
   section it changed.
 - Then give the changes to a read-only agent that did not write them, to check
-  each fix against the code in the same way, and correct what it finds. This
+  each fix against the code in the same way, and correct what it finds in those
+  fixes. This
   check records no review. The read-only check reads the text you will save.
   Check a correction you make after the check once more, reading only the
-  corrected text.
+  corrected text. A plan revision gets at most two such checks, a check of a
+  correction included. When the second check still finds a problem, stop
+  checking: give the human the open findings in the brief, and the human
+  decides whether to save the plan as it stands for its review or to fix and
+  check once more.
 
 1. Confirm the exact Epic, its lifecycle and intended outcome. Preserve
    IDs and identify included requirements and explicit exclusions.
@@ -83,19 +95,33 @@ the review that follows them. Before the new review of a requested revision:
    the human in step 3.
    Before writing the design, turn each claim it depends on into a question
    for the code, such as which transaction a write runs in and who calls it,
-   and record the answer with file and line. Delegate many such reads to a
-   read-only agent that returns the answers. Also search the stored requirements
-   and the kit's own rules (`PROCESS.md`, the skills and the CLI reference) for
-   anything the change would contradict.
+   and record the answer with the file and the function or module. Delegate
+   many such reads to a read-only agent that returns the answers. Also search
+   the stored requirements and the kit's own rules (`PROCESS.md`, the skills and
+   the CLI reference) for anything the change would contradict. The search also
+   covers the published requirements of completed Epics on the same behavior
+   and other Epics' tests that assert text or behavior the change alters; name
+   in the plan body, as `PROCESS.md` §Planning and readiness says, each such
+   test and each such requirement that stays outside the plan.
+   Find those tests by a search of every test file, the browser specs and the
+   repository's own checks, such as those of its documentation. Search them for
+   the words of each sentence the change rewords, each key or field it adds to
+   an answer that a test compares exactly, and each element that a test counts
+   or expects once. Find also every test that compares a whole request,
+   answer, read or printed output to which the change adds a key, a field or a
+   line. Such a test does not name what the change adds. Look for it among the
+   tests that call each changed endpoint, command or read, or send each changed
+   request: it compares the whole result, for example by an equality on the
+   whole body, a snapshot or a golden file.
    Read each reconnaissance area of `PROCESS.md` §Planning and readiness that
    the change touches, in the files the project's instructions name for it,
    before you write the design, and write the plan's `Reconnaissance` section
    from what you read.
 3. Before you put a product question to the human, look for its answer in a
    recorded human decision, then in a published requirement, then in the
-   legacy system. When a source answers it, write the answer into the plan
-   with the source: the decision or requirement, or the file and line. Ask the
-   human only what no source answers.
+   legacy system. When a source answers it, name the source in the plan: a recorded
+   decision by its title, a requirement by its reference, or the file and the
+   function or module. Do not ask or declare it again. Ask the human only what no source answers.
    A decision in the planning context of the Epic's Release or Initiative
    counts as a recorded human decision here, whether or not the context is
    agreed or locked. Apply it, name it in the plan as the source, and do not
@@ -114,9 +140,16 @@ the review that follows them. Before the new review of a requested revision:
      isolated;
    - who reads or generates each output and document the change alters.
 
-   If the prompt you ask through holds fewer questions than you have, ask the
-   ones that change scope and put the rest in the plan as assumptions the human
-   approves. Declare each question as a decision through the CLI and name it in
+   For each rule with states, such as a status, a verdict or a list with
+   exceptions, give the human a table of its states with the questions. Start
+   the draft after the answers. An author that cannot ask the human, such as a
+   delegated agent, drafts only what the sources decide and returns the open
+   questions with their options to the agent handling the task; the resumed
+   author, or the agent handling the task, finishes the draft after the
+   answers. Under an autopilot grant,
+   `PROCESS.md` §Autopilot says which of the questions you may answer yourself
+   and where you record those answers. If the prompt you ask through holds fewer questions than you have, ask the
+   ones that change scope first and the rest in a next prompt. Declare each question as a decision through the CLI and name it in
    the plan's verification decisions. Give each question a one-line title that
    names the choice, and put its alternatives in `options`, with the
    recommended one marked; the background stays in the question text. Mission
@@ -145,6 +178,9 @@ the review that follows them. Before the new review of a requested revision:
 5. Define behavior boundaries, acceptance scenarios, code/test targets,
    expected RED assertions, focused and proportional regression checks,
    operational and security risks, and the requirement content that completion would publish.
+   The plan body lists none of the criteria the plan changes and, apart from
+   `Reconnaissance`, states each fact in one section only (`PROCESS.md`
+   §Planning and readiness).
    When the change is process or prompt text, state each rule in one place and
    let the other files name that place. A rule that several files repeat must
    change in all of them at once, so the plan lists every file that repeats it.
@@ -160,39 +196,89 @@ the review that follows them. Before the new review of a requested revision:
    Retain criterion identities when their behavior remains the same; link the
    TestCases required to verify each criterion.
    Write criteria as observable behavior, with kit or prompt wording checked
-   by phrase tests. Gate only on deterministic tests; plan a model-dependent
+   by phrase tests. State only what a test observes, not how the code gets
+   there. A criterion may promise less than the code does: when a sentence
+   keeps drawing findings because it describes more of the code than a test
+   observes, promise less. Gate only on deterministic tests; plan a model-dependent
    run as a measurement reported at the end.
 7. Record open questions, conflicts, assumptions, deferred scope and risk in
-   plain language. Write each human decision into the plan in the human's own
-   words, in quotation marks. Put your reading of it under the plan's
-   assumptions, where the human can correct it. Do not invent a CLI command or
-   local plan format.
+   plain language. Name each human answer in the plan by its declared
+   decision, without quoting it (`PROCESS.md` §Planning and readiness). Record
+   your reading of an answer as an assumption in the Epic's planning context
+   (`epics update`, `shared_context`), where the human can correct it. A
+   revision that carries an answer changes only what the words of the answer
+   cover; a reading that changes behavior is a declared decision for the
+   human. Do not invent a CLI command or local plan format.
 8. Before the first review, check the draft:
-   - every design claim cites a file and line you read;
+   - every design claim cites the file and the function or module you read,
+     as `PROCESS.md` §Planning and readiness says;
    - each expected RED says what the code does at the first commit and which
      assertion fails because of it;
    - the plan states behavior at the largest expected input, and the
      privileges and bypasses of any database or security mechanism it relies on;
    - every screen, serializer and other reader of changed data is covered;
-   - documented behavior the change alters is named.
+   - each criterion that defines states, a verdict or a list holds for every
+     row of a table of its cases, taken from the branches of the code that
+     decides it or, for a new rule, from the table of its states in step 3;
+     each user-visible sentence is true for each row, and the table stays in
+     working notes, not in the plan body;
+   - for each sentence of a rule that has states or cases, in a criterion, a
+     requirement field or the plan body, name each state you can find in which
+     the sentence would be false. Check in the code whether that state can
+     occur, in the table of cases or outside it, and where it can, correct the
+     sentence or the plan;
+   - where a criterion or the plan body says "every command that", "each place
+     that", "all tests that" or the like, find the members by a search of the
+     code for the write, the call or the comparison itself. A search for a
+     write looks for each place that writes the file or record by its name or
+     path, not only for the callers of the helper that usually writes it. Name
+     the search in `Reconnaissance`; a list of the members you already know is
+     not that search;
+   - the plan promises that two reads agree only where one function computes
+     both;
+   - each requirement and document outside the plan that the change makes
+     untrue is named once, with what corrects it.
 
-   State each behavior once, in its criterion, and let requirement fields and
-   the plan body refer to it instead of restating it. Define each term the
-   criteria rely on once, and use only the term elsewhere.
+   Before every plan save, check in the text the save adds or changes that each
+   behavior is stated once, in its criterion: requirement descriptions, boundaries and titles, test case
+   titles and the plan body, including its opening summary, hold no condition
+   of their own and refer to the criterion; apart from `Reconnaissance`, the
+   plan body states each fact in one section only. Define each term the criteria rely on once, and use only
+   the term elsewhere.
 
    Before the first review, count the characters of the saved plan body and of
    the criteria the plan adds or changes. Above about 25,000 in total, ask the
    human to split the Epic or keep it whole, as a declared decision. More than
    15 criteria is a reason to consider a split, not a limit. Count again after
    a revision, and tell the human the size when it is above about 25,000.
-9. Save the plan through the CLI and read back the exact
+   Give the size in the presentation (`rdd-entry-review`), not in the plan
+   body. Plans cut from one larger plan keep each definition they share in one
+   of them, and the others refer to it.
+9. Before the plan save, give each piece of work the plan leaves for later, not
+   each exclusion, a Backlog record (`rdd-triage`); a small change that does
+   the work closes the record (`PROCESS.md` §Small changes). Name the record,
+   by what it holds, in the section of the plan body that names the deferred
+   item. Before every plan save, carry into the plan, as step 7 says, each
+   answer the human gave while the plan was being written. The agent handling
+   the task gives an answer it received to the resumed author, or carries it in
+   itself before the save. Read also each record the plan names as the home of deferred work
+   or of a correction, and make it agree with the plan: it holds that work in
+   words and does not propose what the plan withdrew. Save the plan through the CLI and read back the exact
    saved content. Then use the CLI to mark each backlog, gap or tooling
    record the plan delivers as routed to the Epic, with a reference to this
-   plan save, and read the record back. List those records in the plan body.
-   Do the same when a later plan save adds a record. Obtain and record
+   plan save, and read the record back. Do the same when a later plan save adds
+   a record. Obtain and record
    answers to declared decisions. Inspect the CLI's read-only phase readiness
    and correct structural blockers before retaining the review bundle; a missing
-   independent review is expected at this point. When the System has Active
+   independent review is expected at this point. When the plan changes a
+   requirement that another Epic owns, request its first review only after that
+   Epic's completion, unless the human chooses an earlier review. The
+   implementation gate refuses the plan while the other Epic owns the
+   requirement (`requirement_owned`). After that completion, read the published
+   requirement again and bring the plan's proposed content up to date before
+   you request the review. This plan's completion publishes the requirement as
+   the plan holds it, so a stale plan would undo the other Epic's changes to its
+   fields and retire the criteria that Epic added. When the System has Active
    Engineering Constraints, record the constraint review of the saved plan:
    judge each requirement of the plan against each Active constraint, write
    the links you propose (constraint, reason, evidence kind) and the gaps into

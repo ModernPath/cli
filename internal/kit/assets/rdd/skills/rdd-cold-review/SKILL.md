@@ -30,11 +30,19 @@ each TestCase the plan links and the planning contexts of the Epic's Release
 and Initiative. Supply a missing part from `modernpath test-cases get <uuid>`
 or `modernpath epics get <epic-id> --fields planning_contexts`, and tell the
 reviewer where it came from. Name a part you cannot supply to the reviewer
-once, and report the tooling gap through the project's named channel. Before
+once, and report the tooling gap through the project's named channel. Supply
+also the Epic's own planning context from
+`modernpath epics get <epic-id> --fields shared_context --json`, which the
+bundle does not carry. Before
 you request a plan review, count the plan reviews of the planning cycle: the
 records in the bundle's `reviews` whose `phase` is `plan`. At three or more,
 request no review unless the human chose a revision with its review or asked
 for a review, and follow the cap of `PROCESS.md` §Planning and readiness.
+When the plan changes a requirement that another Epic owns, request the first
+review as `rdd-plan` step 9 says.
+Check also on the store that each Backlog record the plan names for work it
+leaves for later exists; record a missing one (`rdd-plan` step 9) before you
+request the review.
 
 For a review of the change, also supply the output of
 `modernpath epics plan history <epic-id> --limit 50 --json`, fetched after the
@@ -97,18 +105,20 @@ Check that:
 
 A source link resolving is not proof that it supports the claim. Open the
 source and assess the connection. Report findings with severity, the precise
-claim or plan section, inspected evidence and a concrete correction. Check a
-correction you suggest in the code before you suggest it, including how a
-changed record shape behaves after approval; the planner treats it as a claim
-to verify. Mark each
-note as requirement text, when the plan would publish false requirement content
-or change promised behavior, or as build, for test detail, plan wording and
-disclosures. Return one review with all findings and limitations. Notes are
+claim or plan section, inspected evidence and a concrete correction; for
+requirement content, the correction says what must hold, not the replacement
+text. A review run without the delegated reviewer follows
+the reviewer's definition (`.claude/agents/rdd-cold-reviewer.md`) as its
+checklist. That definition says how to check a correction, when to write a
+note and how to mark it. Return one review with all findings and limitations. Notes are
 nonblocking.
 
 The agent handling the task records the actual verdict, coverage, reason and
 findings without uploading a presentation, then runs the `plan-ready` Epic gate
-check once. Record the reviewer's reason with its first words unchanged. A
+check once. When a review confirms that a finding of an earlier review is
+fixed, record that finding's resolution when you record the review, not when
+the completion gate finds it missing; it records what the review found, not a
+decision for the human. Record the reviewer's reason with its first words unchanged. A
 review whose reason does not start with `Review of the change.` counts as a
 full review. After recording a review of the change, the agent handling the
 task fetches the bundle again; a reviewer still uses only the bundle it was
@@ -117,7 +127,10 @@ and hand both reviews to `rdd-entry-review`. Hand off to `rdd-entry-review`
 with the exact saved plan, review and recorded blockers, including a failed
 review or blocked gate. Do not revise the plan, resolve findings on the human's
 behalf, or request another review before the human decides, except the full
-review before approval. Keep review results out of the saved plan body.
+review before approval. Keep review results out of the saved plan body. That
+includes the `Notes not restated:` line that ends the reason of a later review
+(the reviewer's definition): it is part of the review you record; do not record
+those notes again as findings.
 
 A human-requested revision gets one new independent review, then the full
 review before approval when it is due, and another human decision. Reuse an

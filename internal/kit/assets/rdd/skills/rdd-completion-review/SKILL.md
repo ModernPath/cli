@@ -23,17 +23,34 @@ still-published requirements, ownership, implementation, traces and evidence.
    outcome, and its pass after the fix or the rerun. Run the owning checks for
    every other criterion, and record those outcomes and limits before obtaining
    the implementation review. Request the implementation review after the full
-   run has passed, where there is one.
+   run has passed, where there is one. A browser or user-flow TestCase reaches
+   the implementation review only after one run at the commit the review
+   reads; report one that has not run as a gap, not as proof. After a fix,
+   run the Epic's browser and user-flow TestCases again at the commit the
+   review of the fix reads before you request that review, whatever the fix
+   touched. One run at the head of the sprint branch can serve several Epics
+   whose reviews read that head, when it holds the browser and user-flow
+   TestCases of each of them.
    Explicitly authorized deletion
    can leave affected paths broken; disclose those failures without restoring
    deleted machinery or claiming unproven behavior works.
-2. Fetch and retain the authoritative review bundle after current results are recorded.
-   Supply its current facts to a review context independent of the author. Record the
+2. Fetch and retain the authoritative review bundle after current results are
+   recorded, also after a fix (`PROCESS.md` §Evidence and completion).
+   Supply its current facts, the commit the review reads and the build's table
+   of each changed criterion's clauses (`rdd-build`), where the build keeps
+   one, to a review context independent of the author. After a fix, supply also
+   the previous implementation review, the difference since the commit its
+   reason names and the criteria whose recorded evidence changed since that
+   review. When that difference holds a merge of the release branch, limit it
+   to the files the Epic's build record names. Record the
    implementation review with coverage of every criterion and obligation and
    confirmation whether all approved scope is implemented. Context labels attest
    separation; they do not prove different people reviewed the work.
    Resolve and explicitly record resolutions for material correctness,
-   security, data-loss, contract, traceability and testability findings. Keep
+   security, data-loss, contract, traceability and testability findings.
+   When a review confirms that a finding of an earlier review is fixed, record
+   that finding's resolution when you record the review, not when the
+   completion gate finds it missing. Keep
    source, test, code-revision and PR links as evidence, not approval tokens.
    If reviewed content, code or structural relationships change, renew the
    independent review before submission. A material current criterion outcome
@@ -63,7 +80,11 @@ still-published requirements, ownership, implementation, traces and evidence.
    Show the full run's result and link, and each fix made after a full-run
    failure, beside the Epic's proof, and say so when the full run has not
    passed. The human's approval waits for a passing full run that contains the
-   Epic, unless the Epic changes no code or tests; no gate checks it. Also present the
+   Epic, unless the Epic changes no code or tests; no gate checks it. Where
+   the Epic adds a field to a request or an answer, or a new kind of item to a
+   list, show also what an older server and an older client do with it. Show
+   the order of deployment as the pull request description or the PR notes
+   state it (`rdd-build`). Also present the
    changes since approval and the assumed defaults not yet confirmed, which
    block nothing: the presentation lists them as `changes_since_approval` and
    `assumed_defaults`. For an Epic of a Modernization Release, also present
@@ -87,7 +108,8 @@ still-published requirements, ownership, implementation, traces and evidence.
      revision; onto a new system it compares each replay's newest captured
      result with the one captured before it.
 
-   Obtain the separate explicit completion answer; never infer it from
+   Before you ask and again before you run the approval, follow `PROCESS.md`
+   §Human approvals. Obtain the separate explicit completion answer; never infer it from
    implementation approval, an autopilot grant, tests, code review or
    repository state.
    For a round, submit with `modernpath initiative submit-review`, fetch

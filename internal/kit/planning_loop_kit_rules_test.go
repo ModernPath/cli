@@ -236,8 +236,10 @@ func TestPlanSkillKeepsReviewMarkersOutOfRequirementFieldsAndCriteria(t *testing
 func TestPlanSkillQuotesEachHumanDecisionInTheHumansOwnWords(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-plan"), []string{
-		"Write each human decision into the plan in the human's own words, in quotation marks. Put your reading of it under the plan's assumptions, where the human can correct it.",
-	}, nil)
+		"Name each human answer in the plan by its declared decision, without quoting it (`PROCESS.md` §Planning and readiness).",
+	}, []string{
+		"Write each human decision into the plan in the human's own words, in quotation marks.",
+	})
 }
 
 // TestCase 0659ba2d-dee4-4cbc-bb23-d8df29ca44d8
@@ -258,7 +260,7 @@ func TestPlanSkillAsksThreeMoreQuestionsAndDefinesEachTermOnce(t *testing.T) {
 func TestPlanSkillLooksForAnAnswerInASourceBeforeAskingTheHuman(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-plan"), []string{
-		"Before you put a product question to the human, look for its answer in a recorded human decision, then in a published requirement, then in the legacy system. When a source answers it, write the answer into the plan with the source: the decision or requirement, or the file and line. Ask the human only what no source answers.",
+		"Before you put a product question to the human, look for its answer in a recorded human decision, then in a published requirement, then in the legacy system. When a source answers it, name the source in the plan: a recorded decision by its title, a requirement by its reference, or the file and the function or module. Do not ask or declare it again. Ask the human only what no source answers.",
 	}, nil)
 }
 

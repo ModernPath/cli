@@ -19,7 +19,7 @@ func TestKitStatesThePlanReviewRules(t *testing.T) {
 			"list the questions only the human can answer and ask them together",
 			"The reviewer marks each note as requirement text or build.",
 			"each change for side effects",
-			"Record the disposition of each note the human leaves to the build",
+			"Record each build note as left to the build unless the human chose to fix it",
 			"after a first reconnaissance",
 			"or the kit's own rules",
 			"its answer is recorded once the saved plan lists it",
@@ -48,8 +48,7 @@ func TestKitStatesThePlanReviewRules(t *testing.T) {
 		},
 		"assets/rdd/skills/rdd-cold-review/SKILL.md": {
 			"Return one review with all findings and limitations.",
-			"Mark each note as requirement text",
-			"Check a correction you suggest in the code before you suggest it",
+			"That definition says how to check a correction, when to write a note and how to mark it.",
 		},
 		"assets/agents/rdd-cold-reviewer.md": {
 			"Mark each note as requirement text",
@@ -65,7 +64,7 @@ func TestKitStatesThePlanReviewRules(t *testing.T) {
 			"request a revision or further review, or reject the plan",
 			"Group the notes as the reviewer marked them",
 			"give each material finding with the correction you propose",
-			"Record the disposition of each note the human leaves to the build",
+			"Record the disposition of each build note as `PROCESS.md` §Planning and readiness says",
 			"so the human decides on facts",
 		},
 		"assets/rdd/skills/rdd-build/SKILL.md": {

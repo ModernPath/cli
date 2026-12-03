@@ -54,7 +54,7 @@ ledger, private database connection, or direct API call.
 
 Ground product claims in product documents, code, tests, or observed runs.
 When a document supplies a claim, read the relevant passage and quote or
-faithfully summarize it with the file and location. Code proves existing
+faithfully summarize it with the file and section. Code proves existing
 behavior, not intended behavior. Repository status and a change list describe
 the repository; they do not establish process approval or completion.
 
@@ -389,6 +389,30 @@ Present the outcome, included requirements, exclusions, sources, test strategy,
 decisions and risks in plain language. An approval refers to saved content that
 the human can read, not a technical hash or plan-revision token.
 
+Before you ask the human a question or for an approval, write a brief in the
+conversation, in plain words: what was built or found, what is being decided,
+what each option changes and which option you recommend. When the question is
+about a limit the process sets, such as the cap on plan reviews, the two
+read-only checks before a plan save, the plan size above which a split is asked
+or a required review, the option you recommend keeps the limit and says what
+keeping it costs. A regression is the exception: when a finding shows that the
+change breaks behavior another Epic delivered, the option you recommend fixes it
+in this Epic, whatever limit the fix passes, since filing it would ship the
+break; when the fix is outside the approved scope, say so and ask. Before you offer an option,
+check that the process can carry it out as worded. Requirement content that a
+plan would publish changes only through a revision of the plan, before
+approval or after a return to planning, or after completion through a small
+change (§Small changes) or a later Epic. A builder cannot change it, so do not offer to
+approve a plan and leave a correction of that content to the build. The question prompt only
+collects the answer; its question must make sense without the brief. Name each record by what it
+is; an id is at most a trailing reference. Your tool may ask the human to allow
+a command before it runs, such as approving a plan or an Epic's completion,
+returning an Epic to planning, retiring requirements or running
+`modernpath install`. Before you run one, say in the conversation what the
+human is about to be asked to allow, for which Epic, named by what it does, on
+whose word, and what happens if they decline. Such a command is never your
+first action after the human's message.
+
 Human completion approval is separate. Present the approved proposal beside the
 still-published baseline, the implementation evidence, review findings, known
 failures and remaining risks. Within an Epic, only that approval publishes the
@@ -568,13 +592,25 @@ sprint; it is not a completion approval. The grant names the Epic or Epics,
 end date and excluded areas and is recorded with its `USER:` source through
 the CLI. Under a current grant, the agent may continue
 within an approved saved plan and may choose an ordinary, reversible default
-for a product question nobody has answered, for a person to confirm later. Unless already explicitly authorized, it must stop for decisions whose
+for a product question nobody has answered, for a person to confirm later.
+While planning, the grant lets the agent answer such a question itself when a
+source backs the answer without settling the question. The agent looks for
+that source first: the planning context of the Initiative or the Release, a
+recorded decision, a published requirement, the knowledge core or the code. A question that a source settles
+is not open (`rdd-plan` step 3). Before it records a default that only the
+knowledge core backs, the agent checks it in the code (`mp-knowledge-search`).
+A default chosen while planning is not declared as a decision. The agent
+records it, with its source, as an assumption in the Epic's own planning
+context (`rdd-plan` step 7) and puts it on the list of what waits for the human
+(`rdd-autopilot`). A product question it cannot back with such a source waits
+for the human. Work that does not depend on the waiting question goes on, and the plan is not
+reviewed before the answer. Unless already explicitly authorized, it must stop for decisions whose
 wrong answer is hard to undo, including deletion or migration of existing
 data, security or authorization, billing or legal terms, and external-party
 contracts. It must not expand the approved Epic scope on its own.
 
-An assumed default is recorded as a backlog record of kind `assumption` with
-its question: the default the agent chose is its title, and the question it
+An assumed default chosen during the build is recorded as a backlog record of
+kind `assumption` with its question: the default the agent chose is its title, and the question it
 answers is its observation. It is routed once to the Epic being built and is
 never written into the approved plan, which stays read-only. The server
 refuses any later change of its disposition without a `USER:` source: a person
@@ -583,6 +619,8 @@ confirms it with `ACCEPTED with USER:` and their words, rejects it with
 closing it needs their words in `disposition_ref`. The server can only check
 that a `USER:` source is there, so the agent writes that source only from the
 person's own words, never from a template such as `USER:<date>:completion`.
+An assumed default never contradicts the words of an approved criterion: when
+the two conflict, stop and ask the approver.
 
 An autopilot sprint is one pull request. Each Epic lands on the sprint branch
 when its minimal tests pass, the full run runs during the sprint, and the pull
@@ -622,6 +660,26 @@ contains:
 - the proposed content, criteria and traces that completion would publish,
   and how implementation and accepted content will be reviewed.
 
+The plan body states what is true of the plan now. It holds no account of what
+a revision or a review changed, no change marks, no size history and no quoted
+answers. It does not list the criteria the plan changes, because the stored
+plan shows them against the published content. Apart from `Reconnaissance`, the
+body states each fact in one section only. Among what the stored plan cannot
+show, the body names the requirements and documents outside the plan that the
+change makes untrue, each with what corrects it (this plan or a Backlog
+record), and the tests of other Epics that change. It names the expected RED of
+a changed criterion only where the criterion does not make it plain. A human
+answer that the plan depends on is stored as a declared decision: declare the
+question on the store with a title, list its id in
+`plan.verification.decisions` and record the answer with its `USER:` source
+(`.modernpath/cli-reference.md`, `epics gates declare-decision` and
+`epics gates decision`). The plan body refers to a declared decision by its
+title; the review bundle and the presentation show the question with its
+answer. Approvals and the dispositions of assumed defaults stay in their own
+records, not in the body. The agent's reading of an answer is an assumption in
+the Epic's own planning context (its `shared_context`; it does not lock, and
+the review bundle does not carry it), not in the body.
+
 Read actual source documents, code and tests before making claims. Search for
 existing ownership and constraints, then verify each relevant match in its
 source. A source inventory is not an implementation plan. For persisted or
@@ -639,6 +697,8 @@ touches:
 - shared mechanisms the change passes through, such as authorization,
   idempotency, paging and deletion;
 - concurrency: the existing locks and transactions and their order;
+- runtime limits, when the change adds reads or writes inside a transaction or
+  a request: transaction, connection pool and gateway timeouts;
 - composition and startup: host programs, configuration, route inventories and
   startup checks;
 - existing behavior: the guards and tests that already exist, so that a
@@ -648,8 +708,16 @@ touches:
 
 The project's instructions name the files of each area. When the project names
 none for an area, find the files yourself. The saved plan has a section
-`Reconnaissance` with one line for each area: what was read, with file and
-line, or why the area does not apply.
+`Reconnaissance` with one entry for each area: what was read, with the file and
+the function or module, or why the area does not apply. For each rule the
+change alters, the section also names the code that decides it, each caller of
+that code, each writer of the data it reads and each reader of its result. It
+also names each place the result is shown or sent, such as a controller, a
+serializer, CLI output or Help text. It names the search that found them; run
+that search again after each fix. A design claim cites the file and the
+function or module, and the section names the commit that was read, once; the
+saved plan carries no line numbers.
+Line numbers stay allowed in a reviewer's findings and in working notes.
 
 Before drafting, and after a first reconnaissance, list the questions only the
 human can answer and ask them together: conflicts with stored requirements,
@@ -661,7 +729,10 @@ decision; its answer is recorded once the saved plan lists it. A question left
 for a reviewer to find costs a review round and a plan revision.
 
 A criterion states observable behavior: what the system does, refuses, saves
-or shows. Text that an agent follows (kit, prompt or instruction wording) is
+or shows. State only what a test observes, not how the code gets there. A
+criterion may promise less than the code does: when a sentence keeps drawing
+findings because it describes more of the code than a test observes, promise
+less. Text that an agent follows (kit, prompt or instruction wording) is
 checked by phrase tests under the criterion it serves; a wording change that
 keeps the behavior stays under the same criterion and needs no return to planning.
 
@@ -693,7 +764,8 @@ behavior; a build note concerns test detail, plan wording or disclosures.
 Present the notes in these two groups so the human can choose which to fix
 before approval. Do not offer to leave to the build a note that would change
 behavior, requirement content the plan would publish, or a file that other work
-reads or generates (`rdd-entry-review`). For a failed review, present each
+reads or generates (`rdd-entry-review`). Such a note is not a build note,
+whatever its mark: put it to the human. For a failed review, present each
 material finding with the
 correction the agent proposes, and ask separately any question only the human
 can answer. A finding about existing behavior that the Epic leaves unchanged
@@ -757,12 +829,27 @@ with the human's resolution recorded for each open material finding; request
 one more revision with its review; split the Epic; or reject the plan. When the
 latest plan review is out of date, say that approval needs a renewed review,
 which the human may ask for. In a round the cap is reached when any Epic in it
-has three or more.
+has three or more. The full review before approval is one of the three, so a
+planning cycle has room for the first review, the review of one revision and
+the full review before approval. Do not count on a second revision inside the
+cap: its review would take the place of the full review before approval. Only
+the human's choice for this plan, made at
+this time, starts a revision after a failed review or a plan review beyond the
+cap. An autopilot grant, an answer about other plans or about later reviews in
+general, and a direction given before the human went away are not that choice.
+Wherever a skill says that the human requests or chooses a revision or a
+review, it means this choice.
 
 A human-requested revision gets one new independent review, then returns to
 the human. The one exception to one review for each plan submission and each
-revision is the full review before approval, defined above. A fix is a design
-change: make the smallest change that removes each
+revision is the full review before approval, defined above. A revision changes
+only what the material findings and the human's request need, and fixes no
+other note and no observation in a review's closing paragraph. Whether a plan
+that grew is kept whole or split is the human's decision: tell the human its
+size (`rdd-plan` step 8), and do not split the plan, or have an author split
+it, without that decision. An answer about what to do with named plans, such
+as a revision, a review or their size, covers only those plans, not a plan
+made after the answer, such as one split off from a named plan. A fix is a design change: make the smallest change that removes each
 finding, and check every claim, option and suggested correction it relies on in
 the code as for the first draft, including how a changed record shape behaves
 through approval, evidence recording and completion. Check each change for side
@@ -779,9 +866,17 @@ review remains required for implementation approval. Gate checks, finding
 resolutions and an identical saved value do not themselves require another
 review. After applying the human's disposition, record actual resolutions and
 reasons for material findings, including findings from superseded reviews;
-editing the plan alone does not record their disposition. Record the
-disposition of each note the human leaves to the build, so the build finds it
-in the review bundle. Do not mark a
+editing the plan alone does not record their disposition. When a review
+confirms that a finding of an earlier review is fixed, record that finding's
+resolution when you record the review, not when the completion gate finds it
+missing. Record each build
+note as left to the build unless the human chose to fix it, so the build finds
+it in the review bundle. Record the disposition of every note as the resolution
+of its finding on the store, with the human's words where the human decided it:
+fixed on the human's choice, left to the build, or kept as it stands on the
+human's word. Only a build note is left to the build without the human. Name
+the human's request, and each note the human chose to fix, in the reason of the
+plan save, so the next review can tell them from other changes. Do not mark a
 promised correction resolved, manufacture a resolution or
 waive server gate conditions. The review audits the planned change, not the
 amount of prose or the presence of links.
@@ -1059,13 +1154,32 @@ returns findings, verdict and sources to the agent handling the task, who
 records them through the CLI. A PR review (`rdd-pr-review`) runs the same way:
 the reviewer returns findings, verdict and limits to the agent handling the
 task, who hands them to the person in chat and records nothing. Recording a
-reviewer's verdict does not make that agent an independent reviewer. A delegated pass that encounters a permission, authentication or
+reviewer's verdict does not make that agent an independent reviewer. The agent
+handling the task briefs a delegated author or builder with the store reads it
+needs: the Epic's plan, decisions and approval, the Roadmap and Initiative,
+planning contexts, Active Engineering Constraints, related requirements and
+traces, review findings with resolutions, and changes since approval. The
+author or builder hands back, as a list, the questions for the human and the
+store writes, such as saving the plan and reading it back, recording the
+constraint review, declaring decisions and recording the build with its
+assumed defaults; that agent does them
+afterwards.
+A delegated pass that encounters a permission, authentication or
 process-tool refusal stops and returns it verbatim; it does not retry by
 rewriting or splitting the refused action.
 A delegated pass that returns an empty or missing result has failed. Record
 nothing from it, say that it failed, and run it again once the cause is
 removed. Before a build runs again, check what it left in the working tree. A
 failed run is not a review, and a refusal is not a failed run.
+
+The CLI keeps its credential and server address in the nearest `.modernpath`
+folder at or above the working folder, and a sign-in replaces both in that
+folder. In a linked git worktree of a bound checkout whose nearest
+`.modernpath` folder, if any, holds no binding, the CLI uses the main
+checkout's folder instead. So make a sample repository or scratch checkout for
+a test of the CLI a separate repository, not a linked worktree of a bound
+checkout, with no `.modernpath` folder above it, and brief a delegated agent
+to do the same.
 
 ## Evidence and completion
 
@@ -1128,7 +1242,20 @@ evidence or a weak one, as for a criterion with thin proof, and the completion
 presentation shows each link's mark (Met by test, Attested, Measured, No
 evidence yet) beside its link state; nothing gates on it.
 
-Before completion review, record the actual outcomes of the Epic's criteria and, unless the Epic changes no code or tests, wait for a passing full run of the sprint pull request. Review from a context independent of the author. Resolve material
+Before completion review, record the actual outcomes of the Epic's criteria and, unless the Epic changes no code or tests, wait for a passing full run of the sprint pull request.
+The implementation review reads the build as recorded: its review bundle shows
+each criterion's stored outcomes. So a fix after a failed implementation review
+means that the build and its evidence are recorded again at the new head before
+the next review, and that each browser or user-flow TestCase runs again at that
+head (`rdd-completion-review` step 1). A fix after a passed implementation
+review is recorded the same way, and it needs a new review: the code changed
+(§Epic gates, verification and review), and a changed outcome, trace or
+TestCase recorded after an implementation review puts it out of date (a
+`governed_by` trace and its link evidence do not). So
+gather the fixes before the next review: make every fix the review's material
+findings need and every fix of a note the human chose, and add every missing
+assertion the review names.
+Review from a context independent of the author. Resolve material
 correctness, security, data-loss, contract, traceability and testability
 findings; explain remaining limits. Keep code integration in version control
 under the project's rules and the human's PR-specific merge approval.
@@ -1160,9 +1287,10 @@ synchronization/reconciliation protocol. Ordinary product documents remain
 in their project repositories and are read or refreshed by that project's
 documented documentation workflow; they do not become delivery state.
 
-After each process operation, read back the authoritative result and confirm
-that the expected Epic, saved/approved content, approval, requirement links or
-completion state is present. If a write outcome is uncertain, read the server
+After each write to the store, and before the next step, read the written
+record back, compare it with what was sent and confirm that the expected Epic,
+saved/approved content, approval, requirement links or completion state is
+present. If a write outcome is uncertain, read the server
 before repeating the operation. Never construct or edit a replacement record
 locally. If an expected server read or transition is unavailable, surface the
 tooling gap and leave the item explicitly incomplete.
@@ -1187,7 +1315,7 @@ a record left open, leave it open and add a note saying why. An assumed
 default is never closed by the Epic: it stays routed to the Epic until a
 person accepts or rejects it in their own words. Whether a record
 is open, routed or closed (its disposition) is read from the server, not from
-the plan text; a plan only lists the records it delivers. A discovery that
+the plan text. A discovery that
 exists only in a note is not yet a record.
 
 Preserve competing authoritative sources and ask for a human decision; never

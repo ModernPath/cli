@@ -14,7 +14,7 @@ import (
 // TestCase 792da203-2408-49d1-997b-aa7281b6fb03
 func TestColdReviewerStatesThePlanReviewOrderAndSeverityRule(t *testing.T) {
 	phrases := []string{
-		"For a plan, a citation that checks out proves nothing about the design: sample the plan's file and line claims rather than confirming each one, and spend the effort in this order.",
+		"For a plan, a citation that checks out proves nothing about the design: sample the plan's citations rather than confirming each one, and spend the effort in this order.",
 		"1. The plan itself. Is every rule in every criterion fully specified and deterministic for each format, language, state and case it claims, so that two builders would build the same thing?",
 		"Does every person or agent who must act get the instruction the mechanism depends on?",
 		"Does the plan do what each human decision and the originating need say, and does anything it leaves to the build or to an assumption change approved content?",

@@ -27,7 +27,7 @@ func TestProcessNamesTheReconnaissanceAreas(t *testing.T) {
 func TestProcessSaysTheProjectNamesFilesAndThePlanHasAReconnaissanceSection(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopProcess(t, root), []string{
-		"The project's instructions name the files of each area. When the project names none for an area, find the files yourself. The saved plan has a section `Reconnaissance` with one line for each area: what was read, with file and line, or why the area does not apply.",
+		"The project's instructions name the files of each area. When the project names none for an area, find the files yourself. The saved plan has a section `Reconnaissance` with one entry for each area: what was read, with the file and the function or module, or why the area does not apply.",
 	}, nil)
 }
 
@@ -51,7 +51,7 @@ func TestColdReviewSkillChecksTheBundleForTitlesAndPlanningContexts(t *testing.T
 func TestColdReviewerSamplesTheReconnaissanceLines(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopReviewer(t, root), []string{
-		"Sample the lines of the plan's `Reconnaissance` section as you sample its file and line claims. A missing line for an area the change touches is a note.",
+		"Sample the entries of the plan's `Reconnaissance` section as you sample its citations. A missing entry for an area the change touches is a note.",
 	}, nil)
 }
 
@@ -67,7 +67,7 @@ func TestColdReviewerNamesAnOmittedBundlePartOnce(t *testing.T) {
 func TestColdReviewerListsTheDetailsThatAreNotes(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopReviewer(t, root), []string{
-		"Anything else is a note. When nothing above makes it material, these are notes, because the build's compiler and tests settle them: the wiring of a test fixture or test host, a test helper's signature, how tests are grouped into methods or files, a mistyped command or flag in the plan's tests or checks, and a combination of edge cases that contradicts no contract, requirement or invariant the plan states.",
+		"Anything else is a note, or an observation in the closing paragraph (below). When nothing above makes it material, these are notes or observations, because the build's compiler and tests settle them: the wiring of a test fixture or test host, a test helper's signature, how tests are grouped into methods or files, a mistyped command or flag in the plan's tests or checks, and a combination of edge cases that contradicts no contract, requirement or invariant the plan states.",
 	}, nil)
 }
 

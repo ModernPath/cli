@@ -16,7 +16,15 @@ determine proof applicability.
 For each changed criterion, read its statement against its tests, also after a
 fix that changed a test. A test that proves less than the criterion states is a
 gap: close it under the TestCases of the approved plan before the independent
-implementation review, or raise it with the approver.
+implementation review, or raise it with the approver. Check the build's table
+of the criterion's clauses (`rdd-build`) where it has more than one clause or
+qualifier: each clause has an assertion that observes it and a change that
+breaks it. Check also that each state or mark the build added has an assertion
+for how it is set and for each way it can end, and that each assumed default
+that states a behavior has one. Check also the rows `rdd-build` asks for
+whatever a criterion's number of clauses: each case a clause names, each value
+of a parameter the code treats differently, each product function the diff
+changes and each function re-routed under an unchanged criterion.
 
 `ModernizationTestRun` and `ModernizationTestResult` are historical outcomes
 captured with `modernpath modernization record` under a Modernization Release.
@@ -30,6 +38,17 @@ quick checks, and any check the plan names that the full run does not run. Do
 not run the full suite here: it runs on the sprint pull request. Report runtime observations and limits. A run whose outcome depends on a language model is a measurement; report its result
 without presenting it as a deterministic test outcome. Do not reconstruct results or mark skipped tests
 as passing. Keep commands and output in PR notes, and name in the PR notes the commit your checks ran at and the tests they ran.
+Check that each test whose result depends on where it runs ran once the way
+the full run runs it (`rdd-build`), or that the PR notes say why it did not.
+When a test that is not a test of the change fails in a local run, run it
+alone and at the commit the build started from before you call it unrelated.
+Report what those runs established and what they did not, with the same
+suite's result in the full run beside them. Before you report a failing test
+or a defect as a case a person already accepted, quote the acceptance from its
+finding resolution or its Backlog record, and show that the sequence of events
+that fails is the one the acceptance names. The same symptom after a different
+sequence is a new defect: report it as one. When the acceptance is of a
+difference, record a new difference instead (`rdd-modernize` §Differences).
 
 Then read the Epic's link states (`constraints review show <id> --json`). For
 each attestation-kind link, read the constraint's current text

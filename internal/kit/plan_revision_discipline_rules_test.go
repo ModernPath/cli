@@ -13,7 +13,7 @@ func planSkillText(t *testing.T) string {
 // TestCase 0cd88607-71f5-4cd0-bc98-aca6d8669dfd
 func TestPlanKeepsARevisionToTheMaterialFindingsAndTheHumansRequest(t *testing.T) {
 	requireBuildRecordPhrases(t, "rdd-plan", planSkillText(t), []string{
-		"- Change only what the material findings and the human's request need. Fix no other note in the same revision: each further fix adds text for the next review to fault. Propose to the human only the notes that would change behavior or publish false requirement content, and leave the rest to the build or a follow-up record.",
+		"- Change only what the material findings and the human's request need. Fix no other note in the same revision: each further fix adds text for the next review to fault. Propose to the human only the notes that PROCESS.md §Planning and readiness does not let you leave to the build, and leave the rest to the build or a follow-up record.",
 	})
 }
 

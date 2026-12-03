@@ -73,7 +73,7 @@ func installA6Kit(t *testing.T) string {
 // a6AssumedDefaultPhrases are what PROCESS.md and rdd-autopilot both say of an
 // assumed default (criterion a7fba45b).
 var a6AssumedDefaultPhrases = []string{
-	"an assumed default is recorded as a backlog record of kind assumption with its question",
+	"an assumed default chosen during the build is recorded as a backlog record of kind assumption with its question",
 	"routed once to the epic being built",
 	"the server refuses any later change of its disposition without a user: source",
 	"the agent writes that source only from the person's own words, never from a template",
