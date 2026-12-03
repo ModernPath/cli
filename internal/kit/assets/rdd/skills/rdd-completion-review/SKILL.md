@@ -53,6 +53,13 @@ still-published requirements, ownership, implementation, traces and evidence.
    beside the evidence: Approved on <date> by <person> with its governed-by
    links; an Epic in review keeps its approved states, and a newer constraint
    revision is a note, not a cause.
+   Present each link's mark beside its link state (Met by test, Attested,
+   Measured, No evidence yet; `constraints review show <id>` prints one line
+   per link) and read it in the completion presentation's
+   `review.link_states[].link_state.links[].evidence`; the implementation
+   reviewer raises a finding for an attestation-kind link with no evidence or
+   a weak one, as it does for a criterion with thin proof; no review records
+   evidence; a person who agrees with a reviewer attests on their own words.
    Show the full run's result and link, and each fix made after a full-run
    failure, beside the Epic's proof, and say so when the full run has not
    passed. The human's approval waits for a passing full run that contains the

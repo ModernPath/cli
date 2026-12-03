@@ -158,3 +158,67 @@ func TestCLIReferenceDocumentsTheRulebooks(t *testing.T) {
 		t.Errorf("constraints get does not document its rulebook line:\n%s", body)
 	}
 }
+
+// Epic 557 (SR-5193 criterion b940aa07): the Verify, Review publish and
+// complete and Constraints rows name `constraints link attest` and the marks;
+// the PR review row is unchanged; the glossary has a four-cell row for each
+// attest refusal, for the local refusals and for a CLI-constant `--agent`
+// slug; `leafDispositions` classifies the leaf (tree_smoke_test.go).
+// TestCase d6c37705-64f1-4e8c-978e-8704334c4250
+func TestCLIReferenceNamesTheLinkEvidence_d6c37705(t *testing.T) {
+	loop := renderedLoop()
+	for _, want := range []struct{ row, text string }{
+		{"| Verify |", "`constraints review show <id> --json`"},
+		{"| Verify |", "`constraints link attest <id> --file evidence.json --agent <slug>`"},
+		{"| Verify |", "`constraints link attest <id> --file evidence.json --reason \"USER:<date>: ...\"`"},
+		{"| Verify |", "test-kind link"},
+		{"| Verify |", "Met by test, Attested, Measured or No evidence yet"},
+		{"| Review, publish and complete |", "`constraints review show <id>`"},
+		{"| Review, publish and complete |", "Met by test"},
+		{"| Review, publish and complete |", "Attested by <person> on <date> · agent <slug> (<confidence>)"},
+		{"| Review, publish and complete |", "`review.link_states[].link_state.links[].evidence`"},
+		{"| Review, publish and complete |", "no review writes evidence"},
+		{"| Review, publish and complete |", "`constraints link attest <id> --file evidence.json --reason \"USER:<date>: ...\"`"},
+		{"| Constraints |", "`constraints link attest <epic-id> --file evidence.json [--requirement <ref>] [--agent <slug>] [--reason \"USER:<date>: ...\"] [--git-sha <sha>]`"},
+		{"| Constraints |", `{"evidence":[{"requirement":"SR-5139","constraint":"EC-7","kind":"attestation"`},
+		{"| Constraints |", `"kind":"measurement","value":120,"unit":"ms","target":"at most 200 ms"`},
+		{"| Constraints |", "Met by test"},
+		{"| Constraints |", "Attested by <person> on <date> · agent <slug> (<confidence>)"},
+		{"| Constraints |", "Measured <value> <unit> against <target>"},
+		{"| Constraints |", "No evidence yet"},
+		{"| Constraints |", "`requirements get <ref> --fields link_state`"},
+	} {
+		if row := phaseRow(t, loop, want.row); !strings.Contains(row, want.text) {
+			t.Errorf("the %s row does not carry %q: %s", want.row, want.text, row)
+		}
+	}
+	if row := phaseRow(t, loop, "| PR review |"); strings.Contains(row, "attest") || !strings.Contains(row, "no store command writes, no review is recorded") {
+		t.Errorf("the PR review row must stay as it was: %s", row)
+	}
+	for _, code := range []string{"link_not_approved", "evidence_kind_mismatch", "attestation_incomplete", "invalid_confidence", "invalid_commit", "evidence_too_large", "constraint_not_found"} {
+		cells := strings.Split(strings.Trim(glossaryRow(t, loop, code), "| "), " | ")
+		if len(cells) != 4 || cells[1] != "server 422" || !strings.Contains(cells[2], "`constraints link attest`") || strings.TrimSpace(cells[3]) == "" {
+			t.Errorf("the %s row must give server 422, the attest cause and what clears it: %q", code, cells)
+		}
+	}
+	if row := glossaryRow(t, loop, "evidence_kind_mismatch"); !strings.Contains(row, "test-kind") {
+		t.Errorf("the evidence_kind_mismatch row does not say a test-kind link takes no evidence: %s", row)
+	}
+	cells := strings.Split(strings.Trim(glossaryRow(t, loop, "no commit: run inside the repository or pass --git-sha"), "| "), " | ")
+	if len(cells) != 4 || cells[1] != "cli" || !strings.Contains(cells[0], "`attestation entry <i> needs") || !strings.Contains(cells[0], "`measurement entry <i> needs") || !strings.Contains(cells[0], "`unsupported evidence field`") || !strings.Contains(cells[2], "nothing was sent") || !strings.Contains(cells[3], "`--git-sha`") {
+		t.Errorf("the local attest refusals row must be a cli row that sent nothing, cleared by the file or --git-sha: %q", cells)
+	}
+	if row := glossaryRow(t, loop, "unsupported constraint field"); !strings.Contains(row, "`constraints link attest`") {
+		t.Errorf("the --reason row does not cover constraints link attest: %s", row)
+	}
+	if row := glossaryRow(t, loop, "human_decision_required"); !strings.Contains(row, "`constraints link attest`") {
+		t.Errorf("the human_decision_required row does not name link attest: %s", row)
+	}
+	cells = strings.Split(strings.Trim(glossaryRow(t, loop, "--agent mp-cli"), "| "), " | ")
+	if len(cells) != 4 || !strings.Contains(cells[2], "person's form") || !strings.Contains(cells[3], "`--reason \"USER:<date>: ...\"`") || !strings.Contains(cells[3], "`claude-code`") {
+		t.Errorf("the --agent mp-cli row must say a CLI-constant slug records the person's form and needs --reason: %q", cells)
+	}
+	if d, ok := leafDispositions["constraints link attest"]; !ok || d.kind != dispExecute || !strings.Contains(strings.Join(d.args, " "), "--file - --agent smoke") {
+		t.Errorf("leafDispositions must execute `constraints link attest` with a stdin fixture: %#v", d)
+	}
+}

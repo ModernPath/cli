@@ -31,6 +31,21 @@ not run the full suite here: it runs on the sprint pull request. Report runtime 
 without presenting it as a deterministic test outcome. Do not reconstruct results or mark skipped tests
 as passing. Keep commands and output in PR notes, and name in the PR notes the commit your checks ran at and the tests they ran.
 
+Then read the Epic's link states (`constraints review show <id> --json`). For
+each attestation-kind link, read the constraint's current text
+(`constraints get <ref>`; its verification method, when written, says what
+evidence it expects) and the code the requirement's traces name, and record
+the session's attestation with
+`constraints link attest <id> --file evidence.json --agent <slug>`: the model,
+the HEAD the checks ran at, the files read, the rationale and a confidence
+high, medium or low with its one line; the slug is the one the session uses
+for its other `--agent` writes. For a measurement-kind link, record the value against
+the target when the plan says how it is measured; otherwise report that it is
+not measured. Never attest a test-kind link: its criteria prove it. A person's
+attestation is theirs: on their words,
+`constraints link attest <id> --file evidence.json --reason "USER:<date>: ..."`.
+Nothing gates on evidence.
+
 For existing behavior, verify the selected current facts without changing code or
 fabricating failures. Route missing behavior or tests to normal development. A
 material scope change requires an explicit return to planning and fresh approval.

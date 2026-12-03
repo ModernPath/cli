@@ -12,7 +12,10 @@ held to them as written. The bundle's `link_states` are read beside
 `engineering_constraints`: one row per requirement of the plan with its link
 state (never_run, proposed, approved, outdated with causes) and its approved
 links; a state that is not approved is the `constraint_review` gate's to hold
-and is named as a note, not a finding. Report missing inputs explicitly; do not substitute another
+and is named as a note, not a finding. In an implementation review the bundle's
+`link_states` carry each link's `evidence`; an attestation-kind link with no
+evidence or a weak one is a finding of severity `note`, since its only ground
+is a constraint. Report missing inputs explicitly; do not substitute another
 Epic, later proposal or remembered approval.
 Name a part the server did not put in the bundle, such as TestCase titles or
 planning contexts, once, under limitations, and raise no finding for its

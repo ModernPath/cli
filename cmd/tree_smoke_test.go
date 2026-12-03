@@ -409,9 +409,11 @@ var leafDispositions = map[string]disposition{
 	"rulebooks reorder": {kind: dispExecute, args: []string{"rulebooks", "reorder", "Smoke", "--json"}},
 	"rulebooks delete":  {kind: dispExecute, args: []string{"rulebooks", "delete", "Smoke", "--json"}},
 	// Epic 554 (SR-5141): the constraint review of an Epic plan and the person's link-state approval.
-	"constraints review record":         {kind: dispExecute, args: []string{"constraints", "review", "record", "42", "--file", "-", "--json"}},
-	"constraints review show":           {kind: dispExecute, args: []string{"constraints", "review", "show", "42", "--json"}},
-	"constraints link approve":          {kind: dispExecute, args: []string{"constraints", "link", "approve", "42", "--file", "-", "--reason", "USER:smoke", "--json"}},
+	"constraints review record": {kind: dispExecute, args: []string{"constraints", "review", "record", "42", "--file", "-", "--json"}},
+	"constraints review show":   {kind: dispExecute, args: []string{"constraints", "review", "show", "42", "--json"}},
+	"constraints link approve":  {kind: dispExecute, args: []string{"constraints", "link", "approve", "42", "--file", "-", "--reason", "USER:smoke", "--json"}},
+	// Epic 557 (SR-5193): the evidence behind a link; the seeded repo's HEAD is the commit.
+	"constraints link attest":           {kind: dispExecute, args: []string{"constraints", "link", "attest", "557", "--file", "-", "--agent", "smoke", "--json"}},
 	"acceptance specs list":             {kind: dispExecute, args: []string{"acceptance", "specs", "list", "--line", "10000000-0000-4000-8000-000000000001", "--json"}},
 	"acceptance specs create":           {kind: dispExecute, args: []string{"acceptance", "specs", "create", "--line", "10000000-0000-4000-8000-000000000001", "--file", "-", "--json"}},
 	"acceptance specs update":           {kind: dispExecute, args: []string{"acceptance", "specs", "update", "10000000-0000-4000-8000-000000000001", "--file", "-", "--json"}},
@@ -660,6 +662,9 @@ func TestEveryLeafIsClassifiedAndBehavesAsClassified(t *testing.T) {
 		}
 		if name == "constraints link approve" {
 			rootCmd.SetIn(strings.NewReader(`{"requirements":[{"ref":"SR-1","links":[{"constraint":"EC-1","evidence_kind":"test"}]}]}`))
+		}
+		if name == "constraints link attest" {
+			rootCmd.SetIn(strings.NewReader(`{"evidence":[{"requirement":"SR-1","constraint":"EC-1","kind":"attestation","model":"smoke","rationale":"Smoke","confidence":"high","confidence_reason":"Smoke"}]}`))
 		}
 		if name == "acceptance specs create" || name == "acceptance specs update" {
 			rootCmd.SetIn(strings.NewReader(`{"title":"Smoke spec"}`))

@@ -42,7 +42,9 @@ func constraintReviewRecord(scope map[string]any, counts map[string]any) map[str
 func linkStateRow(ref, kind, state string, links, proposals int, causes ...string) map[string]any {
 	linkRows := make([]any, 0, links)
 	for i := 0; i < links; i++ {
-		linkRows = append(linkRows, map[string]any{"constraint": "EC-7", "title": "Core, not Repo", "revision": 2, "evidence_kind": "test", "criteria": []any{}, "trace_status": "active"})
+		// Epic 557: a served link carries its derived evidence; a test-kind link approved with no criteria reads No evidence yet.
+		linkRows = append(linkRows, map[string]any{"constraint": "EC-7", "title": "Core, not Repo", "revision": 2, "evidence_kind": "test", "criteria": []any{}, "trace_status": "active",
+			"evidence": map[string]any{"mark": "no_evidence", "criteria": []any{}, "note": "no_criteria"}})
 	}
 	proposalRows := make([]any, 0, proposals)
 	for i := 0; i < proposals; i++ {
@@ -202,9 +204,9 @@ func TestConstraintsReviewShowPrintsEachRequirementsLinkState(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Epic 554 · constraint review recorded 2026-11-30T10:00:00Z by Ivan Stankevichus\n",
-		"UR-956  Outdated  text changed since approval, EC-29 accepted since approval  1 link\n",
-		"SR-5139  Review proposed  2 proposals\n",
-		"SR-5140  Approved on 2026-11-30 by Ivan Stankevichus  2 links\n",
+		"UR-956  Outdated  text changed since approval, EC-29 accepted since approval  1 link\n  EC-7 rev 2  test  No evidence yet: no criteria named\nSR-5139",
+		"SR-5139  Review proposed  2 proposals\nSR-5140",
+		"SR-5140  Approved on 2026-11-30 by Ivan Stankevichus  2 links\n  EC-7 rev 2  test  No evidence yet: no criteria named\n  EC-7 rev 2  test  No evidence yet: no criteria named\nSR-5141",
 		"SR-5141  Never reviewed\n",
 		"gaps:\n  EC-12 rev 1  no requirement carries it\n",
 		"6 requirements · 9 proposals · 2 gaps · 6 await approval · 3 active constraints\n",
@@ -364,5 +366,69 @@ func TestConstraintsReviewCommandsPrintTheServersRefusal(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "server 422") || !strings.Contains(err.Error(), "the server's words about "+tc.code) {
 			t.Errorf("%v: error = %v", tc.args, err)
 		}
+	}
+}
+
+// Epic 557 (SR-5193 criterion 475806fb; UR-978 scenario 6512b8a0): under each
+// approved or outdated requirement's line, `constraints review show` prints one
+// indented line per link with its kind and mark words, the person first when
+// both forms attested; --json prints the answer as served, evidence included.
+// TestCase 66d161d2-5ac9-46e1-a5b8-f0fa6f5d53ef
+func TestConstraintsReviewShowPrintsEachLinksMark_66d161d2_6512b8a0(t *testing.T) {
+	attested := evidenceLink("EC-7", 2, "attestation", map[string]any{"mark": "attested", "person": personEvidence(), "agent": agentEvidence()})
+	agentOnly := evidenceLink("EC-9", 1, "attestation", map[string]any{"mark": "attested", "person": nil, "agent": agentEvidence()})
+	met := evidenceLink("EC-28", 1, "test", map[string]any{"mark": "met_by_test", "criteria": []any{map[string]any{"id": "a", "state": "pass"}, map[string]any{"id": "b", "state": "pass"}}})
+	unmet := evidenceLink("EC-28", 1, "test", map[string]any{"mark": "no_evidence", "criteria": []any{map[string]any{"id": "a", "state": "pass"}, map[string]any{"id": "b", "state": "missing"}}})
+	measured := evidenceLink("EC-12", 1, "measurement", map[string]any{"mark": "measured", "measurement": map[string]any{"value": 120, "unit": "ms", "target": "at most 200 ms", "at": "2026-12-03T09:00:00Z", "by": map[string]any{"id": 4, "name": "Ivan Stankevichus"}, "agent": "claude-code", "commit": attestCommit, "files": []any{}}})
+	none := evidenceLink("EC-12", 1, "measurement", map[string]any{"mark": "no_evidence", "measurement": nil})
+	rows := []any{
+		attestRow("SR-5139", attested, met),
+		attestRow("SR-5140", agentOnly, unmet),
+		attestRow("SR-5141", measured, none),
+	}
+	outdated := linkStateRow("UR-978", "user_requirement", "outdated", 0, 0, "constraint_revised:EC-7")
+	outdated["link_state"].(map[string]any)["links"] = []any{attested}
+	rows = append(rows, outdated)
+	var calls []constraintCall
+	server := constraintServer(t, 200, dataJSON(map[string]any{"review": nil, "link_states": rows, "active_constraints": 4}), &calls)
+	defer server.Close()
+	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+
+	out, err := runConstraints(t, load, "", "review", "show", "557")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Epic 557 · no constraint review\n" +
+		"SR-5139  Approved on 2026-11-30 by Ivan Stankevichus  2 links\n" +
+		"  EC-7 rev 2  attestation  Attested by Ivan Stankevichus on 2026-12-03 · agent claude-code (high)\n" +
+		"  EC-28 rev 1  test  Met by test\n" +
+		"SR-5140  Approved on 2026-11-30 by Ivan Stankevichus  2 links\n" +
+		"  EC-9 rev 1  attestation  Attested by agent claude-code (high) on 2026-12-03\n" +
+		"  EC-28 rev 1  test  No evidence yet: 1 pass, 1 missing\n" +
+		"SR-5141  Approved on 2026-11-30 by Ivan Stankevichus  2 links\n" +
+		"  EC-12 rev 1  measurement  Measured 120 ms against at most 200 ms\n" +
+		"  EC-12 rev 1  measurement  No evidence yet\n" +
+		"UR-978  Outdated  EC-7 revised since approval  1 link\n" +
+		"  EC-7 rev 2  attestation  Attested by Ivan Stankevichus on 2026-12-03 · agent claude-code (high)\n"
+	if out != want {
+		t.Fatalf("show output = %q\nwant %q", out, want)
+	}
+
+	out, err = runConstraints(t, load, "", "review", "show", "557", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatalf("--json: %v\n%s", err, out)
+	}
+	states, _ := printed["link_states"].([]any)
+	first, _ := states[0].(map[string]any)
+	state, _ := first["link_state"].(map[string]any)
+	links, _ := state["links"].([]any)
+	link, _ := links[0].(map[string]any)
+	evidence, _ := link["evidence"].(map[string]any)
+	if evidence["mark"] != "attested" || evidence["person"] == nil || evidence["agent"] == nil {
+		t.Fatalf("--json must pass each link's evidence through as served: %s", out)
 	}
 }

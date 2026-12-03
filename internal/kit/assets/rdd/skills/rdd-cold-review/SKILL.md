@@ -81,7 +81,10 @@ Check that:
 - the bundle's `link_states` give each requirement's link state (Never
   reviewed, Review proposed, Approved on <date> by <person>, or Outdated with
   its cause) with its approved links; a state that is not approved is the
-  `constraint_review` gate's to hold, so name it as a note, not a finding;
+  `constraint_review` gate's to hold, so name it as a note, not a finding; in
+  an implementation review the bundle's `link_states` carry each link's
+  `evidence`; an attestation-kind link with no evidence or a weak one is a
+  finding of severity `note`, since its only ground is a constraint;
 - every reader and screen of changed data, behavior at the largest expected
   input, and the privileges and bypasses of any database or security
   mechanism the plan relies on are covered;

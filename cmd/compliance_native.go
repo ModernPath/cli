@@ -122,7 +122,8 @@ func newRequirementGetCommand(load func() (*cliEnv, error)) *cobra.Command {
 			return err
 		}
 		// In text, link_state reads as the face does: the state words, the
-		// causes and each link as "governed by EC-<n> rev <r> (<evidence kind>)".
+		// causes and each link as "governed by EC-<n> rev <r> (<evidence kind> · <mark>)",
+		// the mark being Met by test, Attested ..., Measured ... or No evidence yet (Epic 557).
 		if machine, _ := cmd.Flags().GetBool("json"); !machine {
 			if raw, selectedState := selected["link_state"]; selectedState && raw != nil {
 				selected["link_state"] = linkStateSummary(raw)

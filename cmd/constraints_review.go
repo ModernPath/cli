@@ -144,13 +144,16 @@ active_constraints.`,
 	return review
 }
 
-// newConstraintLinkCommand is `constraints link` with approve.
+// newConstraintLinkCommand is `constraints link` with approve and attest.
 func newConstraintLinkCommand(load func() (*cliEnv, error)) *cobra.Command {
-	link := &cobra.Command{Use: "link", Short: "Approve the link states of an Epic plan's requirements with the person's USER: reason",
+	link := &cobra.Command{Use: "link", Short: "Approve the link states of an Epic plan's requirements with the person's USER: reason, and record the evidence behind a link",
 		Long: `A requirement's links are the Engineering Constraints it is held to, each at the
 constraint's current revision with an evidence kind. Only a person approves them, with a
 USER: reason; the approval writes the governed_by traces from the requirement to the
-constraints' revisions and retires the links left out.`}
+constraints' revisions and retires the links left out. The evidence behind an approved link
+(Epic 557) is an attestation by a person or by an agent, or a measurement, recorded with
+'attest' as audit events on the link's trace; its mark, Met by test, Attested, Measured or
+No evidence yet, is derived on read and nothing gates on it.`}
 
 	approve := &cobra.Command{Use: "approve <epic-id>", Short: "Approve each requirement's link state from a JSON file", Args: cobra.ExactArgs(1),
 		Long: `Approve the link states of the requirements of Epic <epic-id> from a JSON object using
@@ -213,7 +216,7 @@ approved rows as served with --json.`,
 	approve.Flags().String("reason", "", `the person's decision, beginning "USER:" (required)`)
 	approve.Flags().String("requirement", "", constraintRequirementFlagHelp)
 	addConstraintWriteFlags(approve)
-	link.AddCommand(approve)
+	link.AddCommand(approve, newConstraintLinkAttestCommand(load))
 	return link
 }
 
@@ -457,6 +460,9 @@ func renderConstraintReview(w io.Writer, scope string, data map[string]any) {
 	for _, raw := range rows {
 		if row, ok := raw.(map[string]any); ok {
 			fmt.Fprintln(w, linkStateLine(row))
+			for _, line := range linkEvidenceLines(row) {
+				fmt.Fprintln(w, "  "+line)
+			}
 		}
 	}
 	reviewRecord, _ := data["review"].(map[string]any)
@@ -570,9 +576,32 @@ func linkStateCauseWords(raw any) string {
 	return strings.Join(words, ", ")
 }
 
+// linkEvidenceLines are the indented lines `constraints review show` prints
+// under an approved or outdated requirement, one per link:
+// "EC-7 rev 2  <kind>  <mark words>" (Epic 557; no mark on an older server).
+func linkEvidenceLines(row map[string]any) []string {
+	state, _ := row["link_state"].(map[string]any)
+	switch str(state, "state") {
+	case "approved", "outdated":
+	default:
+		return nil
+	}
+	links, _ := state["links"].([]any)
+	lines := make([]string, 0, len(links))
+	for _, raw := range links {
+		link, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		lines = append(lines, joinConstraintParts(constraintRevisionRef(link), orDash(str(link, "evidence_kind")), linkEvidenceWords(link)))
+	}
+	return lines
+}
+
 // linkStateSummary is the one-line form `requirements get` prints for
 // link_state: the state words, the causes, each link as
-// "governed by EC-7 rev 2 (test)" and the number of new proposals.
+// "governed by EC-7 rev 2 (test · <mark words>)" (Epic 557; "(test)" when the
+// server sent no evidence) and the number of new proposals.
 func linkStateSummary(raw any) string {
 	state, ok := raw.(map[string]any)
 	if !ok {
@@ -588,7 +617,11 @@ func linkStateSummary(raw any) string {
 		if !ok {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("governed by %s (%s)", constraintRevisionRef(link), orDash(str(link, "evidence_kind"))))
+		kind := orDash(str(link, "evidence_kind"))
+		if mark := linkEvidenceWords(link); mark != "" {
+			kind += " · " + mark
+		}
+		parts = append(parts, fmt.Sprintf("governed by %s (%s)", constraintRevisionRef(link), kind))
 	}
 	if proposals, _ := state["proposals"].([]any); len(proposals) > 0 {
 		parts = append(parts, pluralCount(len(proposals), "proposal", "proposals"))

@@ -37,10 +37,32 @@ func runRequirementGet(t *testing.T, server *httptest.Server, args ...string) (s
 }
 
 // TestCase 16a6687d-9068-45ad-b867-f16bc6b61580
-func TestRequirementGetPrintsTheLinkStateOnRequest(t *testing.T) {
-	approved := `{"state":"approved","approved_at":"2026-11-30T09:30:00Z","approved_by":{"id":4,"name":"Ivan Stankevichus"},"reason":"USER:2026-11-30: the links hold","causes":[],"notes":[],"links":[{"constraint":"EC-7","title":"Core, not Repo","revision":2,"evidence_kind":"test","criteria":[],"trace_status":"active"},{"constraint":"EC-9","title":"Traces","revision":1,"evidence_kind":"attestation","criteria":[],"trace_status":"active"}],"proposals":[]}`
+// TestCase 66d161d2-5ac9-46e1-a5b8-f0fa6f5d53ef (Epic 557: the marks)
+func TestRequirementGetPrintsTheLinkStateOnRequest_66d161d2_6512b8a0(t *testing.T) {
+	// Epic 557 (SR-5193 criterion 475806fb; UR-978 scenario 6512b8a0): each link carries its mark after the kind.
+	person := `{"by":{"id":4,"name":"Ivan Stankevichus"},"at":"2026-12-03T10:00:00Z","commit":"0123456789abcdef0123456789abcdef01234567","words":"USER:2026-12-03: I read the controllers"}`
+	agent := `{"slug":"claude-code","model":"claude-fable-5-1","confidence":"high","at":"2026-12-03T09:00:00Z","commit":"0123456789abcdef0123456789abcdef01234567","files":[],"rationale":"r","by":{"id":4,"name":"Ivan Stankevichus"}}`
+	approved := `{"state":"approved","approved_at":"2026-11-30T09:30:00Z","approved_by":{"id":4,"name":"Ivan Stankevichus"},"reason":"USER:2026-11-30: the links hold","causes":[],"notes":[],"links":[{"constraint":"EC-7","title":"Core, not Repo","revision":2,"evidence_kind":"test","criteria":["a"],"trace_status":"active","evidence":{"mark":"met_by_test","criteria":[{"id":"a","state":"pass"}]}},{"constraint":"EC-9","title":"Traces","revision":1,"evidence_kind":"attestation","criteria":[],"trace_status":"active","evidence":{"mark":"attested","person":` + person + `,"agent":` + agent + `}}],"proposals":[]}`
+	withLinks := func(links string) string {
+		return `{"state":"approved","approved_at":"2026-11-30T09:30:00Z","approved_by":{"id":4,"name":"Ivan Stankevichus"},"reason":"USER:x","causes":[],"notes":[],"links":[` + links + `],"proposals":[]}`
+	}
 	for _, tc := range []struct{ linkState, want string }{
-		{approved, "link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-7 rev 2 (test) · governed by EC-9 rev 1 (attestation)\n"},
+		{approved, "link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-7 rev 2 (test · Met by test) · governed by EC-9 rev 1 (attestation · Attested by Ivan Stankevichus on 2026-12-03 · agent claude-code (high))\n"},
+		{withLinks(`{"constraint":"EC-28","revision":1,"evidence_kind":"test","criteria":["a","b"],"trace_status":"active","evidence":{"mark":"no_evidence","criteria":[{"id":"a","state":"pass"},{"id":"b","state":"missing"}]}}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-28 rev 1 (test · No evidence yet: 1 pass, 1 missing)\n"},
+		{withLinks(`{"constraint":"EC-28","revision":1,"evidence_kind":"test","criteria":[],"trace_status":"active","evidence":{"mark":"no_evidence","criteria":[],"note":"no_criteria"}}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-28 rev 1 (test · No evidence yet: no criteria named)\n"},
+		{withLinks(`{"constraint":"EC-9","revision":1,"evidence_kind":"attestation","criteria":[],"trace_status":"active","evidence":{"mark":"attested","person":null,"agent":` + agent + `}}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-9 rev 1 (attestation · Attested by agent claude-code (high) on 2026-12-03)\n"},
+		{withLinks(`{"constraint":"EC-9","revision":1,"evidence_kind":"attestation","criteria":[],"trace_status":"active","evidence":{"mark":"no_evidence","person":null,"agent":null}}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-9 rev 1 (attestation · No evidence yet)\n"},
+		{withLinks(`{"constraint":"EC-12","revision":1,"evidence_kind":"measurement","criteria":[],"trace_status":"active","evidence":{"mark":"measured","measurement":{"value":120,"unit":"ms","target":"at most 200 ms","at":"2026-12-03T09:00:00Z","by":{"id":4,"name":"Ivan Stankevichus"},"agent":"claude-code","commit":null,"files":["bench.txt"]}}}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-12 rev 1 (measurement · Measured 120 ms against at most 200 ms)\n"},
+		{withLinks(`{"constraint":"EC-12","revision":1,"evidence_kind":"measurement","criteria":[],"trace_status":"active","evidence":{"mark":"no_evidence","measurement":null}}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-12 rev 1 (measurement · No evidence yet)\n"},
+		// A link served without evidence (an older server) keeps the Epic 554 form.
+		{withLinks(`{"constraint":"EC-7","revision":2,"evidence_kind":"test","criteria":[],"trace_status":"active"}`),
+			"link_state: Approved on 2026-11-30 by Ivan Stankevichus · governed by EC-7 rev 2 (test)\n"},
 		{`{"state":"outdated","approved_at":"2026-11-30T09:30:00Z","approved_by":{"id":4,"name":"Ivan Stankevichus"},"reason":"USER:x","causes":["text_changed","constraint_accepted:EC-29","constraint_revised:EC-7"],"notes":[],"links":[{"constraint":"EC-7","revision":2,"evidence_kind":"test","criteria":[],"trace_status":"active"}],"proposals":[]}`,
 			"link_state: Outdated · text changed since approval, EC-29 accepted since approval, EC-7 revised since approval · governed by EC-7 rev 2 (test)\n"},
 		{`{"state":"proposed","approved_at":null,"approved_by":null,"reason":null,"causes":[],"notes":[],"links":[],"proposals":[{"constraint":"EC-9","revision":1,"reason":"r","evidence_kind":"attestation"},{"constraint":"EC-7","revision":2,"reason":"r","evidence_kind":"test"}]}`,

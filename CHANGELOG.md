@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- `constraints link attest <epic-id> --file evidence.json [--requirement <ref>]
+  [--agent <slug>] [--reason "USER:<date>: ..."] [--git-sha <sha>] [--json]`
+  (Epic 557, SR-5193) records the evidence behind a requirement's approved
+  link to an Engineering Constraint through
+  `POST .../epics/:id/constraint-review/attest` and
+  `.../requirements/:kind/:id/constraint-review/attest`. The file is
+  `{"evidence":[{"requirement","constraint","kind":"attestation"|"measurement",...}]}`;
+  any other top-level key is refused locally, as are a requirement outside
+  `UR-<n>`/`SR-<n>`, a constraint outside `EC-<n>`, a kind outside the two and
+  a confidence outside high, medium and low. Without `--agent` the entry is the
+  person's attestation and needs `--reason "USER:..."`; with `--agent <slug>`
+  it is the agent's, and an attestation entry needs model, rationale,
+  confidence and confidence_reason, a measurement entry value and target
+  (refused locally as `attestation entry <i> needs "<key>"`). The commit is
+  the checkout's HEAD with its dirty flag, or `--git-sha`; neither is refused
+  as `no commit: run inside the repository or pass --git-sha`. The receipt is
+  one line per link the file named, `<ref>  governed by EC-<n> rev <r>  <mark>`.
+- Each link's mark, derived by the server from the recorded evidence, is
+  printed on three surfaces with the same words: Met by test, Attested by
+  <person> on <date> · agent <slug> (<confidence>) (the person first; only the
+  forms recorded), Measured <value> <unit> against <target>, No evidence yet
+  (for a test-kind link with the pointed criteria's states counted, `1 pass,
+  1 missing`, or `no criteria named`). `requirements get --fields link_state`
+  appends it after the kind, `governed by EC-7 rev 2 (test · Met by test)`;
+  `constraints review show` prints one indented line per link under each
+  approved or outdated requirement, `  EC-7 rev 2  <kind>  <mark>`; `--json`
+  passes the served `evidence` through. A link served without `evidence` keeps
+  the earlier form.
+- The reference's Verify, Review publish and complete and Constraints rows
+  name the command and the marks; the glossary gains `link_not_approved`,
+  `evidence_kind_mismatch`, `attestation_incomplete`, `invalid_confidence`,
+  `invalid_commit`, `evidence_too_large`, `constraint_not_found`, the local
+  attest refusals and the `--agent mp-cli` case (a CLI-constant slug records
+  the person's form). The kit: `rdd-verify` records the session's attestation
+  after the minimal tests, `rdd-completion-review` presents each link's mark
+  and says no review records evidence, `rdd-cold-review` and the cold
+  reviewer read each link's `evidence` in an implementation review and raise
+  a note for an attestation-kind link with no evidence or a weak one;
+  `PROCESS.md` defines Link evidence. `rdd-pr-review` is unchanged.
+
 - `rulebooks list [--workspace] [--json]`, `rulebooks create <name>`,
   `rulebooks rename <name> <new name>`, `rulebooks reorder <name>...` and
   `rulebooks delete <name>` manage the Rulebooks of the bound System and, with

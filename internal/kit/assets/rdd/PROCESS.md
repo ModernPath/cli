@@ -77,6 +77,7 @@ resolves; it does not prove that the source supports the claim.
 | `EC` | Engineering Constraint record, ref `EC-<number>`: a human-owned rule of the System or of every System of the Workspace (a Workspace constraint: `system_id` null, scope `workspace`), Proposed, Active or Deactivated, effective from a person's accept to a person's deactivate (a Workspace admin's for a Workspace constraint), authored through `rdd-constraint`; its own item, never a requirement kind |
 | `Constraint review` | One recorded judgement of an Epic plan's requirements, or of one requirement, against the System's Active Engineering Constraints: per requirement the constraints judged, the links it proposes (constraint, revision, reason, evidence kind) and the gaps, rules relevant to the plan that no requirement carries; recorded by the agent present through `constraints review record`, it writes no Trace and supersedes the Epic's earlier unapproved review |
 | `Link state` | A requirement's standing against the Active constraints: Never reviewed, Review proposed, Approved on <date> by <person>, or Outdated with its cause (text changed, EC-<n> accepted or EC-<n> revised since approval); a person's approval with a `USER:` reason (`constraints link approve`) writes the `governed_by` Traces from the requirement to the confirmed constraints' current revisions and retires the links left out |
+| `Link evidence` | An attestation by a person (their `USER:` words and the commit) or by an agent (model, commit or files, rationale, confidence high, medium or low), or a measurement (value, unit, target), recorded as audit events on the `governed_by` Trace through `constraints link attest` by the session at verify, or by the chat; the mark Met by test, Attested, Measured or No evidence yet is derived; no review writes it and nothing gates on it |
 
 Requirement and Epic identifiers come from the authoritative process store.
 Use those IDs in plans, code/test links, review notes and evidence.
@@ -177,7 +178,11 @@ after the agent recorded the constraint review (`rdd-plan`); a review finding
 citing one stays information only: a finding that cites a constraint
 names it as `EC-<number>` with the revision read and is information, not a
 verdict; a finding whose only ground is a constraint is recorded with severity
-`note` and blocks no gate.
+`note` and blocks no gate. Link evidence (an attestation by a person or an
+agent, or a measurement) is recorded on an approved link's `governed_by` Trace
+by the session at verify (`constraints link attest`) or by the chat, never by a
+review, and nothing gates on it; the review bundle and the completion
+presentation carry each link's `evidence` with its derived mark.
 
 A planning context locks when the business owner agrees it and at the first
 approval of an Epic that reads it. When the business owner agrees the Now plan
@@ -1108,6 +1113,20 @@ persistence and external integrations, schema conformance for cross-service
 contracts, and harness/smoke for operations. Run the Epic's minimal tests after cleanup; the full run covers the regression suites, including regression checks a plan names. A check a plan names that the full run does not run is one of the Epic's minimal tests. Keep test identities and
 requirement links stable; file line numbers are navigation aids,
 not identities.
+
+Link evidence is recorded at verify, after the Epic's minimal tests: for each
+attestation-kind link the session records its attestation (model, the commit
+the checks ran at, the files it read, its rationale and a confidence high,
+medium or low with its reason) with
+`constraints link attest <id> --file evidence.json --agent <slug>`, and for a
+measurement-kind link the value, its unit and the target when the plan says how
+it is measured; a test-kind link is proven by its criteria and takes no
+recorded evidence. A person's attestation is theirs, on their words
+(`--reason "USER:<date>: ..."`) with the commit. No review writes evidence: the
+implementation reviewer raises a finding for an attestation-kind link with no
+evidence or a weak one, as for a criterion with thin proof, and the completion
+presentation shows each link's mark (Met by test, Attested, Measured, No
+evidence yet) beside its link state; nothing gates on it.
 
 Before completion review, record the actual outcomes of the Epic's criteria and, unless the Epic changes no code or tests, wait for a passing full run of the sprint pull request. Review from a context independent of the author. Resolve material
 correctness, security, data-loss, contract, traceability and testability
