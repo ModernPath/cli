@@ -103,6 +103,7 @@
   test raised is open, deferred or routed, and that a sign-off with a fail,
   blocked or not_run on a requirement's spec leaves the initiative not
   accepted (Epic 540).
+- `constraints link attest` reads the commit and the dirty flag at the connected repository's root (the workspace the CLI is bound to), whatever the current directory, so a run from a nested checkout records the right HEAD (small change after Epic 557, SR-5193).
 - `constraints link attest <epic-id> --file evidence.json [--requirement <ref>]
   [--agent <slug>] [--reason "USER:<date>: ..."] [--git-sha <sha>] [--json]`
   (Epic 557, SR-5193) records the evidence behind a requirement's approved

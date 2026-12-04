@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"github.com/modernpath/cli/internal/config"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -43,7 +45,7 @@ kind the link was approved with. Any other top-level key is refused locally. Wit
 entry is the person's attestation: --reason "USER:<date>: ..." carries their words and the other
 keys are optional. With --agent <slug> it is the agent's: an attestation needs model, rationale,
 confidence (high, medium or low) and confidence_reason, a measurement needs value and target
-(unit optional); files, the paths read, are optional. The commit is the checkout's HEAD (with
+(unit optional); files, the paths read, are optional. The commit is the connected repository's HEAD, read at the workspace root the CLI is bound to (with
 its dirty flag) or --git-sha <sha>, put into every entry. Use ` + "`--file -`" + ` to read the object
 from standard input.`
 
@@ -127,7 +129,7 @@ rows as served.`,
 	_ = attest.MarkFlagRequired("file")
 	attest.Flags().String("reason", "", `the person's own words, beginning "USER:" (required without --agent)`)
 	attest.Flags().String("requirement", "", constraintRequirementFlagHelp)
-	attest.Flags().String("git-sha", "", "the commit the evidence is about, a full 40- or 64-character hexadecimal Git SHA; without it the checkout's HEAD")
+	attest.Flags().String("git-sha", "", "the commit the evidence is about, a full 40- or 64-character hexadecimal Git SHA; without it the connected repository's HEAD")
 	addConstraintWriteFlags(attest)
 	return attest
 }
@@ -206,7 +208,9 @@ func isBlankString(value any) bool {
 
 // constraintAttestCommit is the commit every entry carries: --git-sha when
 // given (checked, lowercased, no dirty flag), else the checkout's HEAD with
-// its dirty flag from `git status --porcelain`; neither is a local refusal.
+// its dirty flag from `git status --porcelain`, both read at the connected repository's
+// root (the workspace root the CLI is bound to), never the current directory; a missing
+// commit is a local refusal.
 func constraintAttestCommit(cmd *cobra.Command) (string, *bool, error) {
 	if cmd.Flags().Changed("git-sha") {
 		override, _ := cmd.Flags().GetString("git-sha")
@@ -215,11 +219,15 @@ func constraintAttestCommit(cmd *cobra.Command) (string, *bool, error) {
 		}
 		return strings.ToLower(override), nil, nil
 	}
-	head := strings.ToLower(gitOut(".", "rev-parse", "HEAD"))
+	root := constraintAttestRoot()
+	if root == "" {
+		return "", nil, fmt.Errorf("%s", constraintNoCommitRefusal)
+	}
+	head := strings.ToLower(gitOut(root, "rev-parse", "HEAD"))
 	if !fullGitSHA.MatchString(head) {
 		return "", nil, fmt.Errorf("%s", constraintNoCommitRefusal)
 	}
-	dirty := gitOut(".", "status", "--porcelain") != ""
+	dirty := gitOut(root, "status", "--porcelain") != ""
 	return head, &dirty, nil
 }
 
@@ -361,4 +369,15 @@ func criterionStateCounts(evidence map[string]any) string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// constraintAttestRoot is the connected repository's root: the parent of the
+// workspace's .modernpath (the main checkout's for a linked git worktree), found
+// without loading the workspace; "" when the command runs outside one.
+func constraintAttestRoot() string {
+	dir, err := config.BindingDir()
+	if err != nil || dir == "" {
+		return ""
+	}
+	return filepath.Dir(dir)
 }

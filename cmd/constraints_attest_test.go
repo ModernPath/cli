@@ -2,6 +2,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -123,54 +126,53 @@ func TestConstraintsLinkAttestPostsTheEvidenceAndPrintsTheMarks_419af260(t *test
 	var calls []constraintCall
 	server := constraintServer(t, 200, dataJSON(map[string]any{"requirements": rows}), &calls)
 	defer server.Close()
-	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+	env := nativeCLIEnv(t, server, 4)
+	load := func() (*cliEnv, error) { return env, nil }
 
 	// The agent's form: the checkout's HEAD is the commit, with its dirty flag. Outside a
 	// repository (the CI image builds the CLI from a bare tree) the command refuses locally
 	// instead, which is the other half of the same rule.
-	var out string
-	var err error
-	if gitOut(".", "rev-parse", "HEAD") == "" {
-		_, err = runConstraints(t, load, validAgentAttestFile, "link", "attest", "554", "--file", "-", "--agent", "claude-code")
-		if err == nil || err.Error() != constraintNoCommitRefusal {
-			t.Fatalf("outside a repository the command must refuse with %q, got %v", constraintNoCommitRefusal, err)
-		}
-		if len(calls) != 0 {
-			t.Fatalf("nothing may be sent without a commit: %#v", calls)
-		}
-	} else {
-		// The agent's form: the checkout's HEAD is the commit, with its dirty flag.
-		out, err = runConstraints(t, load, validAgentAttestFile, "link", "attest", "554", "--file", "-", "--agent", "claude-code")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if out != "SR-5139  governed by EC-7 rev 2  Attested by agent claude-code (high) on 2026-12-03\n" {
-			t.Fatalf("attest receipt = %q", out)
-		}
-		if len(calls) != 1 || calls[0].method != "POST" || calls[0].path != attestEpicPath {
-			t.Fatalf("calls = %#v", calls)
-		}
-		body := calls[0].body
-		evidence, _ := body["evidence"].([]any)
-		entry, _ := evidence[0].(map[string]any)
-		actor, _ := body["actor"].(map[string]any)
-		if len(evidence) != 1 || entry["requirement"] != "SR-5139" || entry["constraint"] != "EC-7" || entry["kind"] != "attestation" || entry["model"] != "claude-fable-5-1" || entry["confidence"] != "high" {
-			t.Fatalf("attest body = %#v", body)
-		}
-		commit, _ := entry["commit"].(string)
-		if !fullGitSHA.MatchString(commit) || commit != strings.ToLower(commit) {
-			t.Fatalf("the entry must carry the checkout HEAD lowercased, got %#v", entry["commit"])
-		}
-		if _, isBool := entry["dirty"].(bool); !isBool {
-			t.Fatalf("the entry must carry the checkout's dirty flag, got %#v", entry["dirty"])
-		}
-		if actor["kind"] != "agent" || actor["agent_slug"] != "claude-code" {
-			t.Fatalf("actor = %#v", body["actor"])
-		}
-		if _, has := body["reason"]; has {
-			t.Fatalf("the agent's form without --reason sent a reason: %#v", body)
-		}
+	// The commit is the connected repository's HEAD, read at the workspace root (the
+	// parent of .modernpath), never the current directory's: the command may run from a
+	// nested checkout. The workspace itself is a git repository with one commit; the
+	// current directory is a second repository nested in it with another commit.
+	wantHead := gitInitWithCommit(t, env.Root, "workspace")
+	nested := filepath.Join(env.Root, "nested")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
 	}
+	gitInitWithCommit(t, nested, "nested")
+	t.Chdir(nested)
+	out, err := runConstraints(t, load, validAgentAttestFile, "link", "attest", "554", "--file", "-", "--agent", "claude-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "SR-5139  governed by EC-7 rev 2  Attested by agent claude-code (high) on 2026-12-03\n" {
+		t.Fatalf("attest receipt = %q", out)
+	}
+	if len(calls) != 1 || calls[0].method != "POST" || calls[0].path != attestEpicPath {
+		t.Fatalf("calls = %#v", calls)
+	}
+	body := calls[0].body
+	evidence, _ := body["evidence"].([]any)
+	entry, _ := evidence[0].(map[string]any)
+	actor, _ := body["actor"].(map[string]any)
+	if len(evidence) != 1 || entry["requirement"] != "SR-5139" || entry["constraint"] != "EC-7" || entry["kind"] != "attestation" || entry["model"] != "claude-fable-5-1" || entry["confidence"] != "high" {
+		t.Fatalf("attest body = %#v", body)
+	}
+	if entry["commit"] != wantHead {
+		t.Fatalf("the entry must carry the connected repository's HEAD %s, got %#v", wantHead, entry["commit"])
+	}
+	if _, isBool := entry["dirty"].(bool); !isBool {
+		t.Fatalf("the entry must carry the workspace's dirty flag, got %#v", entry["dirty"])
+	}
+	if actor["kind"] != "agent" || actor["agent_slug"] != "claude-code" {
+		t.Fatalf("actor = %#v", body["actor"])
+	}
+	if _, has := body["reason"]; has {
+		t.Fatalf("the agent's form without --reason sent a reason: %#v", body)
+	}
+	t.Chdir(env.Root)
 
 	// --git-sha replaces HEAD, lowercased, with no dirty flag; --json prints the rows as served.
 	calls = nil
@@ -178,8 +180,8 @@ func TestConstraintsLinkAttestPostsTheEvidenceAndPrintsTheMarks_419af260(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	evidence, _ := calls[0].body["evidence"].([]any)
-	entry, _ := evidence[0].(map[string]any)
+	evidence, _ = calls[0].body["evidence"].([]any)
+	entry, _ = evidence[0].(map[string]any)
 	if entry["commit"] != attestCommit {
 		t.Fatalf("--git-sha commit = %#v", entry["commit"])
 	}
@@ -217,7 +219,7 @@ func TestConstraintsLinkAttestPostsTheEvidenceAndPrintsTheMarks_419af260(t *test
 	if _, err := runConstraints(t, load2, validAgentAttestFile, "link", "attest", "554", "--file", "-", "--agent", "mp-cli", "--reason", reason, "--git-sha", attestCommit); err != nil {
 		t.Fatal(err)
 	}
-	actor, _ := calls[0].body["actor"].(map[string]any)
+	actor, _ = calls[0].body["actor"].(map[string]any)
 	if calls[0].body["reason"] != reason || actor["agent_slug"] != "mp-cli" {
 		t.Fatalf("mp-cli body = %#v", calls[0].body)
 	}
@@ -284,4 +286,25 @@ func TestLinkEvidenceWordsRenderEveryMark_419af260(t *testing.T) {
 	if got := linkEvidenceWords(evidenceLink("EC-7", 2, "test", nil)); got != "" {
 		t.Errorf("a link without evidence must render no mark, got %q", got)
 	}
+}
+
+// gitInitWithCommit makes dir a git repository with one commit and returns its HEAD.
+func gitInitWithCommit(t *testing.T, dir, name string) string {
+	t.Helper()
+	run := func(args ...string) string {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run("init", "-q")
+	if err := os.WriteFile(filepath.Join(dir, name+".txt"), []byte(name), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", name+".txt")
+	run("-c", "commit.gpgsign=false", "commit", "-q", "-m", name)
+	return run("rev-parse", "HEAD")
 }
