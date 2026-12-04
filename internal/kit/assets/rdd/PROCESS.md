@@ -804,6 +804,9 @@ finds each id of `trace_ids` in the traces of the bundle's `review.baseline`.
 An id that is not there is looked up by `id` in the supplied trace lists; an id
 in neither is a removed trace. When no plan save explains a cause, read in full
 the part of the plan the cause names.
+For `other_epic_build` it reads the supplied changes that reached the branch in
+the files the plan's traces and its `Reconnaissance` section name; when none
+were supplied, it says so under limitations and names the Epics of `epic_ids`.
 
 A review passes when it has no material finding. The full review before
 approval is one more full review of a revised plan. It is due when the latest
@@ -970,18 +973,20 @@ times after acquiring it. A no-op save or JSON formatting change is not a semant
 change. Add no fingerprints, ETags, tokens, counters or reviewed-state fields.
 
 For a plan review the rule is narrower. A plan review goes out of date when the
-plan's content changes, when something the plan relies on changes, such as which
-test proves a criterion, when the plan's list of traces to remove
-(`remove_traces`) changes, when the plan's modernizes traces change, or when a
+plan's content changes, when something the plan relies on changes, such as
+which test proves a criterion, when the plan's list of traces to remove
+(`remove_traces`) changes, when the plan's modernizes traces change, when a
 stored trace changes that belongs to the plan's requirements or criteria, to a
-requirement it retires, or that links a test of the plan and code. The gate
-names what changed in `causes`: `plan_content`, `requirement_edit`,
-`verification`, `decision`, `planning_context`, `release`, `initiative`,
-`stored_trace`, `trace_removal` or `modernizes_trace`, and lists the changed
-stored traces in `trace_ids`. These leave a plan review current: a trace added,
-changed or left out of the plan's `traces` that is neither a test's verifies
-link nor a modernizes trace, a renamed test, a requirement's grouping, the same
-answer recorded again and a selection change.
+requirement it retires, or that links a test of the plan and code, or when
+another Epic records a build on a file the plan names. The gate names what
+changed in `causes`: `plan_content`, `requirement_edit`, `verification`,
+`decision`, `planning_context`, `release`, `initiative`, `stored_trace`,
+`trace_removal`, `modernizes_trace` or `other_epic_build`, and lists the
+changed stored traces in `trace_ids` and the other Epics in `epic_ids`. These
+leave a plan review current: a trace added, changed or left out of the plan's
+`traces` that is neither a test's verifies link nor a modernizes trace, a
+renamed test, a requirement's grouping, the same answer recorded again and a
+selection change.
 
 A `governed_by` trace, written only by a person's link-state approval, is not a
 stored trace of the plan and never outdates a plan review; the approval of a

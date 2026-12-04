@@ -2154,7 +2154,8 @@ checks exit nonzero, and audit failure returns an error. Reading a preview or
 review bundle records no check. A passing check grants no human approval.
 
 A plan review goes out of date only for a change to the plan's content, to
-something the plan relies on, or to a stored trace. It stays current for changes
+something the plan relies on, or to a stored trace, or when another Epic records
+a build on a file the plan names. It stays current for changes
 around the plan other than a change to a stored trace: a trace added to, changed
 in or left out of the plan's `traces` that is neither a test's verifies link nor
 a modernizes trace, a renamed test, a requirement's grouping, the same answer
@@ -2179,10 +2180,20 @@ the line after the blocker:
 | `stored_trace` | A change to a stored trace of the plan's requirements or criteria, of a requirement it retires, or between a test of the plan and code. |
 | `trace_removal` | A plan save that changes the plan's `remove_traces` list. |
 | `modernizes_trace` | A plan save that changes the plan's modernizes traces. |
+| `other_epic_build` | Another Epic recorded a build, at or after the review, on a source file the plan's review bundle lists. |
 
 When `stored_trace` is a cause, the blocker also has `trace_ids`, the ids of the
 changed stored traces. `trace_ids` appears only in the `--json` output; the text
-output prints the causes line. A blocker without `causes` prints as before.
+output prints the causes line. When `other_epic_build` is a cause, the blocker
+also has `epic_ids`, and the text output prints them on the next line:
+
+```text
+- plan_review_required: <message>
+  causes: other_epic_build
+  epics: 412
+```
+
+A blocker without `causes` prints as before.
 
 `modernpath epics plan history <epic-id> --json` shows `changed` on each
 `plan_saved` item: the parts of the plan the save changed (`parts`) and the ids

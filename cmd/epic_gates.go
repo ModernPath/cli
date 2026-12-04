@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -51,6 +52,10 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 						// What put a plan review out of date. trace_ids stays in --json.
 						if causes := blockerCauses(b["causes"]); len(causes) > 0 {
 							fmt.Fprintf(cmd.OutOrStdout(), "  causes: %s\n", strings.Join(causes, ", "))
+						}
+						// The other Epics whose build named a file of the plan.
+						if epics := blockerEpicIDs(b["epic_ids"]); len(epics) > 0 {
+							fmt.Fprintf(cmd.OutOrStdout(), "  epics: %s\n", strings.Join(epics, ", "))
 						}
 					}
 				}
@@ -122,6 +127,26 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 		group.AddCommand(c)
 	}
 	return group
+}
+
+// blockerEpicIDs reads a blocker's `epic_ids`, a list of whole numbers, as
+// the text to print. A JSON number decodes as float64 or json.Number.
+func blockerEpicIDs(raw any) []string {
+	list, _ := raw.([]any)
+	ids := make([]string, 0, len(list))
+	for _, item := range list {
+		switch id := item.(type) {
+		case float64:
+			if id == float64(int64(id)) {
+				ids = append(ids, strconv.FormatInt(int64(id), 10))
+			}
+		case json.Number:
+			if whole, err := id.Int64(); err == nil {
+				ids = append(ids, strconv.FormatInt(whole, 10))
+			}
+		}
+	}
+	return ids
 }
 
 // blockerCauses reads a blocker's `causes`, a list of names.
@@ -226,7 +251,8 @@ const epicGatesHelp = `Check Epic readiness and record independent reviews and h
 check <id> --phase plan-ready|implementation|completion-review|completion records
 current readiness in the Audit Trail. A passing check does not authorize an
 implementation or completion transition; each is a separate human decision.
-When a plan review is out of date, the line after its blocker names the causes;
+When a plan review is out of date, the line after its blocker names the causes,
+and the next line the other Epics (epics:) when the cause is other_epic_build;
 --json also lists the changed stored traces in trace_ids.
 
 Record actual outcomes with evidence record. Each criterion is ready when its

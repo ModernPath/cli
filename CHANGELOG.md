@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- A plan review of a PROPOSED Epic now also goes out of date when another Epic
+  records a build on a file the plan names. The gate names the cause
+  `other_epic_build` and lists the other Epics in `epic_ids`; `epics gates
+  check` prints them on an `epics:` line after the `causes:` line, and
+  `--json` passes `epic_ids` through. The server reads the `build_recorded`
+  events, which now list the source files a build implemented
+  (`source_file_ids`), so a build recorded before this change is not seen and
+  a build record that writes nothing gives no cause. The installed
+  `PROCESS.md` names the cause and what the reviewer reads for it. Needs a
+  Core that returns `epic_ids`. Run `modernpath install` to refresh the
+  process and the CLI reference.
 - `roadmap show --readiness` says whether each open Modernization Release can
   close and what stops it (Epic 563). Under each planned or active
   Modernization Release whose legacy system exists, after its Readiness
