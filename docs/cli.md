@@ -1290,6 +1290,58 @@ server-assigned field (`tenant_id`, `system_id`, `process_status`, `plan`,
 `unsupported Epic fields`, a body whose `epic` is not a JSON object with 422
 `Epic must be a JSON object`, and nothing is written.
 
+Change single findings of an Epic's impact assessment with the impact
+commands, instead of writing the whole object with `epics update`:
+
+```sh
+modernpath epics impact list <epic-id>
+modernpath epics impact add <epic-id> --file finding.json
+modernpath epics impact update <epic-id> <finding-id> --file changes.json
+modernpath epics impact remove <epic-id> <finding-id>
+```
+
+The impact assessment says what the planned change does to what already
+exists: one finding for each published requirement, test case or code file
+that the change alters, replaces or removes. A missing impact assessment
+blocks nothing. A finding is written with five fields: `target_type`, one of
+`user_requirement`, `system_requirement`, `test_case` and `code`; `target_id`,
+the id of the record, when it has one; `display_ref`, how a person names it,
+such as `SR-40`, a test title or a file path; `description`, what the change
+does to it; and `proposed_action`, what the plan proposes to do with it. One
+or both of `target_id` and `display_ref` are required. The server assigns the
+`id` of each new finding. An example file for `epics impact add`:
+
+```json
+{
+  "target_type": "system_requirement",
+  "target_id": "8f3e4432-3623-4f4f-aebc-55626db66faa",
+  "display_ref": "SR-5070",
+  "description": "The export gains a header row, so criterion 2 no longer holds.",
+  "proposed_action": "Replace criterion 2 in this Epic's plan."
+}
+```
+
+`epics impact add` also takes `{"items": [...]}` with one or more findings. It
+keeps the stored findings as they are, with their ids and in their order, puts
+the new findings after them and prints `{"items": [...]}` with the new
+findings as the server stored them. A finding in the file that has an `id`,
+or a key other than the five, is refused before anything is sent.
+`epics impact update` takes a JSON object with the description, the proposed
+action or both, and no other key; to change the target of a finding, remove
+the finding and add a new one. `epics impact remove` takes the finding out,
+and clears the assessment when it was the only finding. Both print the
+resulting assessment in the form `epics impact list` prints,
+`{"version": 1, "items": [...]}`, where `items` is empty when the Epic has no
+finding, and both refuse a finding id that the stored assessment does not
+hold without writing. `--file -` reads standard input. The output is always
+JSON; `--json` is accepted and changes nothing.
+
+The Epic must be PROPOSED. The server refuses the write for an Epic in another
+state (409) and for a value it does not accept (422); the command prints the
+server's status and reason and exits non-zero. The impact commands read and
+then write the whole assessment, so of two writers at the same moment one
+change can be lost; read the result with `epics impact list`.
+
 `epics create` takes `line_id`, the id of an Initiative on the Roadmap
 (`roadmap show --json` lists them), beside `release_id`: the server links the
 Epic to that Initiative and places it in the Initiative's Release unless
@@ -2199,6 +2251,36 @@ A blocker without `causes` prints as before.
 `plan_saved` item: the parts of the plan the save changed (`parts`) and the ids
 of the changed requirements and criteria (`requirement_ids`, `criterion_ids`).
 `changed` is null for a save recorded before the server wrote it.
+
+Before planning an Epic, read the Epic briefing:
+
+```sh
+modernpath epics briefing <epic-id>
+modernpath epics briefing <epic-id> --path lib/orders.ex --path test/orders_test.exs
+```
+
+It prints one JSON object with what the store already knows about the Epic
+and its files. The stored records are `epic`, `files` (source file records
+with `origin` `epic`, `requested` or both), `unknown_paths` (the `--path`
+values that match no record), `traces` (the active traces with a listed file
+at one end), `epics` (other open Epics on the same files, with `via` and
+`file_ids`), `impact_assessment`, `planning_contexts` and
+`engineering_constraints`. `leads` is a separate key: code files and analysis
+documents similar to the Epic, found from stored embeddings without an AI
+call. A lead is a place to read. It is not scope, not a trace and not a fact.
+An Epic with no stored embedding gets
+`{"available": false, "reason": "no_embedding"}`; open a document lead with
+`modernpath read-doc --id <id>`.
+
+`--path` matches a source file record whose path equals the value exactly.
+Give it at most 50 times in one read. The command refuses more than 50 paths,
+and a request longer than 8,000 bytes once encoded, before it sends anything;
+pass fewer paths and read the rest in another call. One answer holds at most
+500 files and 2,000 traces; `files_truncated` and `traces_truncated` are true
+when more exist. The output is always JSON; `--json` is accepted and changes
+nothing. A refusal prints `Epic briefing (server <status>): <reason>` and the
+command exits non-zero. A server without this read answers 404, and the
+command says that the server needs a newer Core.
 
 Read current server facts for a separate review with
 `modernpath epics gates review-bundle <epic-id> --phase <phase> --json`.

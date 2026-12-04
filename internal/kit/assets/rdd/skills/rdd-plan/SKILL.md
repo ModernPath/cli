@@ -113,10 +113,16 @@ the review that follows them. Before the new review of a requested revision:
    tests that call each changed endpoint, command or read, or send each changed
    request: it compares the whole result, for example by an equality on the
    whole body, a snapshot or a golden file.
+   Read the Epic briefing first (`modernpath epics briefing <id>`);
+   `PROCESS.md` §Planning and readiness says how to use its records and its
+   leads.
    Read each reconnaissance area of `PROCESS.md` §Planning and readiness that
    the change touches, in the files the project's instructions name for it,
    before you write the design, and write the plan's `Reconnaissance` section
    from what you read.
+   Record the impact assessment before the plan save
+   (`modernpath epics impact add`); `PROCESS.md` §Planning and readiness says
+   what a finding is.
 3. Before you put a product question to the human, look for its answer in a
    recorded human decision, then in a published requirement, then in the
    legacy system. When a source answers it, name the source in the plan: a recorded

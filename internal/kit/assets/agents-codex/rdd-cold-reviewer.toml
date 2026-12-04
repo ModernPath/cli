@@ -74,6 +74,9 @@ this order.
 Then check the largest input, retry and dry run, locks and audit.
 Sample the entries of the plan's `Reconnaissance` section as you sample its
 citations. A missing entry for an area the change touches is a note.
+Read the `impact_assessment` of the review bundle: a finding of the assessment
+that the plan contradicts, and a published requirement, test case or file the
+plan changes that no finding of the assessment names, is a note.
 
 A plan finding is material when the plan would ship or publish wrong behavior
 or wrong requirement content, break data integrity, a contract or

@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- `modernpath epics impact list|add|update|remove <epic-id>` list and change
+  single findings of an Epic's impact assessment: what the planned change
+  does to the published requirements, test cases and code files that already
+  exist. `add --file` takes one finding (`target_type`, `target_id`,
+  `display_ref`, `description`, `proposed_action`) or `{"items": [...]}`,
+  keeps the stored findings with their ids and order, and prints the new
+  findings with the ids the server assigned. `update <finding-id> --file`
+  changes `description`, `proposed_action` or both; `remove <finding-id>`
+  takes one finding out. A finding with an `id` or an unknown key, and a
+  finding id the assessment does not hold, are refused before any write. The
+  Epic must be PROPOSED. The commands read and then write the whole
+  assessment, so of two writers at the same moment one change can be lost.
+  The installed `PROCESS.md`, `rdd-plan` and the CLI reference ask the planner
+  to record the impact assessment before the plan save; `rdd-cold-review` and
+  the reviewer agent read the `impact_assessment` that the review bundle now
+  carries (needs a Core with that change). A missing impact assessment blocks
+  nothing. Run `modernpath install` to refresh the process, the reviewer agent
+  and the CLI reference.
+
+- Server: an Epic created in Chat, by promotion from an idea or a finding, or
+  by the pull request linker now gets its embedding at creation, and a daily
+  job fills the Epics that have none, so the Epic briefing can give leads for
+  them.
+
+- `modernpath epics briefing <id>` reads the Epic briefing: what the store
+  already knows about an Epic and its files before planning starts. It prints
+  one JSON object with the stored records (`files`, `traces`, `epics`,
+  `impact_assessment`, `planning_contexts`, `engineering_constraints`) and, as
+  a separate key, `leads`: code files and analysis documents similar to the
+  Epic, found from stored embeddings without an AI call. `--path <p>`
+  (repeatable, at most 50) adds the records of the source files with exactly
+  that path. More than 50 paths, and a request over 8,000 bytes once encoded,
+  are refused before any request. `--json` is accepted and changes nothing.
+  The installed `PROCESS.md`, `rdd-start`, `rdd-plan` and the CLI reference
+  tell the planner to read the briefing first and that a lead is not scope,
+  not a trace and not a fact. Needs a Core that serves
+  `GET /api/work/epics/:id/briefing`; an older server answers 404 and the
+  command says so. Run `modernpath install` to refresh the process and the
+  CLI reference.
+
 - A plan review of a PROPOSED Epic now also goes out of date when another Epic
   records a build on a file the plan names. The gate names the cause
   `other_epic_build` and lists the other Epics in `epic_ids`; `epics gates

@@ -103,6 +103,10 @@ Check that:
 - material security, data-integrity, operational, migration and testability
   concerns are addressed.
 
+Read the `impact_assessment` of the review bundle: a finding of the assessment
+that the plan contradicts, and a published requirement, test case or file the
+plan changes that no finding of the assessment names, is a note.
+
 A source link resolving is not proof that it supports the claim. Open the
 source and assess the connection. Report findings with severity, the precise
 claim or plan section, inspected evidence and a concrete correction; for

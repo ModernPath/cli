@@ -160,7 +160,7 @@ func TestCLIReferenceCarriesTheLoopAndTheFileContracts(t *testing.T) {
 	for _, path := range []string{
 		"epics plan save", "epics plan show", "epics plan approve-implementation",
 		"epics plan submit-review", "epics plan approve-completion", "epics plan history",
-		"epics build record",
+		"epics build record", "epics briefing", "epics impact add",
 		"requirements create", "requirements update", "requirements get", "requirements obsolete", "requirements set-context",
 		"reverse-engineer record", "reverse-engineer check", "reverse-engineer review", "reverse-engineer accept",
 		"evidence record", "evidence latest", "traces list",

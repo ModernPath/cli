@@ -29,6 +29,9 @@ repository.
    `initiative get <uuid> --json` before `epics create` with its `line_id`. Use
    it as the business and UX specification. Read the Epic, its latest saved plan, implementation approval,
    lifecycle, linked requirements, recent evidence and completion state.
+   Read the Epic briefing first (`modernpath epics briefing <id>`);
+   `PROCESS.md` §Planning and readiness says how to use its records and its
+   leads.
    Read the planning contexts of the Epic's Release and Initiative with
    `epics get <id> --fields planning_contexts --json`; the Epic is planned and
    built within them. The handoff includes the live Initiative description.

@@ -687,6 +687,30 @@ shared state, inspect the actual writers, readers, existing data shapes,
 partial-failure behavior and recovery; document the risks and mitigation in
 the saved plan. Do not replace reconnaissance with a list of source links.
 
+Before reconnaissance, read the Epic briefing (`modernpath epics briefing <id>`),
+and read it again with `--path` for each file once you know which files the
+change touches. Its records (`files`, `traces`, `epics`, `impact_assessment`,
+`planning_contexts`, `engineering_constraints`) are process records: for the
+files it lists they give the active traces that the process-records area asks
+for, and the `Reconnaissance` section cites the briefing for them. Its `leads`
+are places to read, found by similarity: a lead is not scope, not a trace and
+not a fact, and nothing goes into the plan from a lead before you have read the
+code it points at. When `traces_truncated` is true, read again with fewer
+paths. The Epic's own files are part of every read, so when it stays true, read
+the traces of the file of the last listed trace and of each file after it in
+`files` with
+`modernpath traces list --entity-type source_file --entity-id <file id>`,
+following `--cursor`. When `files_truncated` is true, `files` holds only the
+first 500 records and the briefing does not cover the rest. A server without
+the read is a tooling gap, and the reads of the areas stay as they are.
+
+Record the Epic's impact assessment while the Epic is PROPOSED: one finding
+for each published requirement, test case or code file that the change alters,
+replaces or removes, with what the plan proposes to do with it
+(`modernpath epics impact add <id> --file`). The Epic briefing and the review
+bundle show the assessment as stored. A missing impact assessment blocks
+nothing.
+
 Before the first draft, read the code in each reconnaissance area the change
 touches:
 
