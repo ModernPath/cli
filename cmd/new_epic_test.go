@@ -60,7 +60,7 @@ func TestCreateEpicPostsTheFieldTheCoreRequires(t *testing.T) {
 	}
 
 	payload := *captured
-	// CODE:apps/storage/lib/storage/schema/epic.ex:changeset —
+	// CODE:lib/storage/schema/epic.ex:changeset —
 	// validate_required([:title, :process_status]); `name` is not even cast.
 	if got, _ := payload["title"].(string); got != epicTitle("Ledger") {
 		t.Fatalf("Epic must be posted with a `title`, got %#v", payload["title"])

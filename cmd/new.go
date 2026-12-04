@@ -633,7 +633,7 @@ func epicTitle(systemName string) string {
 
 func createEpic(baseURL string, arch *SystemResult) (int, error) {
 	// Epic creation requires title; the server supplies its process_status default.
-	// CODE:apps/storage/lib/storage/schema/epic.ex:changeset
+	// CODE:lib/storage/schema/epic.ex:changeset
 	// Epic 327 (A4): POST /api/work/epics accepts only system_id, line_id and
 	// the fields `epics update` may write, and refuses any other field with 422
 	// unsupported Epic fields, so the initial Epic carries only these three.

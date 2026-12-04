@@ -391,12 +391,12 @@ func TestBuildRecordReadsResultOutcomes(t *testing.T) {
 	})
 }
 
-// The fixture is the real JUnit file `mix test` wrote for the core app with
-// MP_JUNIT_DIR set (Epic 427, C13): its file attribute is relative to the app,
-// so the result entry's root is the app's directory.
+// The fixture is the real JUnit file `mix test` wrote for the core tests with
+// MP_JUNIT_DIR set (Epic 427, C13): its file attribute is relative to the Mix
+// project, so the result entry's root is modernpath-core.
 // TestCase e99da73e-b887-4912-b6dd-9e2267743246
 func TestBuildRecordReadsTheCoreAppJUnitReport(t *testing.T) {
-	const root = "modernpath-core/apps/core"
+	const root = "modernpath-core"
 	parsed, err := parseTestResults("junit", fixturePath(t, "exunit_core.xml"), root)
 	if err != nil {
 		t.Fatal(err)
@@ -442,34 +442,40 @@ func TestBuildRecordReadsTheCoreAppJUnitReport(t *testing.T) {
 }
 
 // MP_JUNIT_REPORTS names a folder that `mix test` filled with MP_JUNIT_DIR set;
-// scripts/check-junit-reports.sh runs both apps' report tests into it and then
-// this test, and fails unless it passes. Without the folder the test skips.
+// scripts/check-junit-reports.sh runs the core and core_http_api report tests
+// into it and then this test, and fails unless it passes. Without the folder
+// the test skips.
 // TestCase e99da73e-b887-4912-b6dd-9e2267743246
-func TestBuildRecordReadsBothAppsJUnitReports(t *testing.T) {
+func TestBuildRecordReadsTheMixTestJUnitReport(t *testing.T) {
 	dir := os.Getenv("MP_JUNIT_REPORTS")
 	if dir == "" {
 		t.Skip("MP_JUNIT_REPORTS is unset; run scripts/check-junit-reports.sh")
 	}
-	for _, app := range []string{"core", "core_http_api"} {
-		path := filepath.Join(dir, app+".xml")
-		info, err := os.Stat(path)
-		if err != nil || info.Size() == 0 {
-			t.Fatalf("%s: no JUnit report written (%v)", path, err)
+	path := filepath.Join(dir, "aiengine.xml")
+	info, err := os.Stat(path)
+	if err != nil || info.Size() == 0 {
+		t.Fatalf("%s: no JUnit report written (%v)", path, err)
+	}
+	parsed, err := parseTestResults("junit", path, "modernpath-core")
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	if len(parsed.Results) == 0 {
+		t.Fatalf("%s: the report has no test results", path)
+	}
+	dirs := map[string]bool{}
+	for _, r := range parsed.Results {
+		if r.Outcome != "pass" {
+			t.Errorf("%s: %q outcome = %q, want pass", path, r.Name, r.Outcome)
 		}
-		parsed, err := parseTestResults("junit", path, "modernpath-core/apps/"+app)
-		if err != nil {
-			t.Fatalf("%s: %v", path, err)
+		if !strings.HasPrefix(r.UnitFile, "test/") {
+			t.Errorf("%s: %q file attribute = %q, want a path relative to modernpath-core", path, r.Name, r.UnitFile)
 		}
-		if len(parsed.Results) == 0 {
-			t.Fatalf("%s: the report has no test results", path)
-		}
-		for _, r := range parsed.Results {
-			if r.Outcome != "pass" {
-				t.Errorf("%s: %q outcome = %q, want pass", path, r.Name, r.Outcome)
-			}
-			if !strings.HasPrefix(r.UnitFile, "test/") {
-				t.Errorf("%s: %q file attribute = %q, want a path relative to the app", path, r.Name, r.UnitFile)
-			}
+		dirs[filepath.Dir(r.UnitFile)] = true
+	}
+	for _, want := range []string{"test/core", "test/core_http_api"} {
+		if !dirs[want] {
+			t.Errorf("%s: no result from %s; files seen: %v", path, want, dirs)
 		}
 	}
 }

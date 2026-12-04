@@ -52,8 +52,8 @@ func TestMissingRequiredFieldFailsNamingField(t *testing.T) {
 func TestVendoredSchemaMatchesCanonicalAndServer(t *testing.T) {
 	_, thisFile, _, _ := runtime.Caller(0)
 	sources := map[string]string{
-		"contracts/sync/v1.schema.json (canonical)":        filepath.Join(thisFile, "../../../../../..", "contracts/sync/v1.schema.json"),
-		"apps/core_http_api/priv/sync-schema/v1.json copy": filepath.Join(thisFile, "../../../../..", "apps/core_http_api/priv/sync-schema/v1.json"),
+		"contracts/sync/v1.schema.json (canonical)": filepath.Join(thisFile, "../../../../../..", "contracts/sync/v1.schema.json"),
+		"priv/sync-schema/v1.json copy":             filepath.Join(thisFile, "../../../../..", "priv/sync-schema/v1.json"),
 	}
 	checked := 0
 	for name, path := range sources {
