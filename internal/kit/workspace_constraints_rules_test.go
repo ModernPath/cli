@@ -46,21 +46,18 @@ func TestPrReviewAssetsNameBothConstraintScopes(t *testing.T) {
 			}
 		}
 	}
-	// The repository skill lives outside the CLI module; the Docker build that
-	// runs `go test ./...` carries only the CLI tree, so this part checks it in
+	// The repository skill .agents/skills/pr-review-engineering-constraints is
+	// retired (SR-5167 revision 2): rdd-pr-review and its reviewer read the
+	// Active constraints. It lives outside the CLI module, so this part runs in
 	// the kit-owning workspace alone, as TestInstalledFilesMatchTheirSource does.
 	root := repoRoot(t)
 	if root == "" {
-		t.Skip("not the kit-owning workspace: the repository skill is checked there")
+		t.Skip("not the kit-owning workspace: the retired repository skill is checked there")
 	}
-	repoSkill, err := os.ReadFile(filepath.Join(root, ".agents", "skills", "pr-review-engineering-constraints", "SKILL.md"))
-	if err != nil {
-		t.Fatalf("the repository skill is missing: %v", err)
-	}
-	text := strings.ToLower(foldBuildRecordText(string(repoSkill)))
-	for _, phrase := range []string{both, departs} {
-		if !strings.Contains(text, strings.ToLower(phrase)) {
-			t.Errorf(".agents/skills/pr-review-engineering-constraints/SKILL.md is missing %q", phrase)
+	for _, dir := range []string{".agents", ".claude"} {
+		path := filepath.Join(root, dir, "skills", "pr-review-engineering-constraints")
+		if _, err := os.Lstat(path); err == nil {
+			t.Errorf("%s is retired and must not exist", path)
 		}
 	}
 }
