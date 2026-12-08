@@ -46,21 +46,21 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 		phrases    []string
 	}{
 		{"rendered CLI reference (initiative help)", renderCLIReference(rootCmd), helpAndGuide},
+		{"CLI operation lookup (round review)", referenceLoop, []string{
+			"`initiative review-bundle <initiative-id> --epics <id,id> --phase plan-ready --json`, `initiative review <initiative-id> --file <json>` with `phase: plan` and one `members` entry per epic in the bundle, then `initiative check <initiative-id> --epics <id,id> --phase plan-ready --json`",
+		}},
 		{"kit asset cli-guide/cli.md", asset(t, "assets/cli-guide/cli.md"), helpAndGuide},
-		{"kit asset rdd/PROCESS.md", asset(t, "assets/rdd/PROCESS.md"), []string{
-			"a round is the explicit list of the initiative's epics that one command names",
-			"a round command writes the same records as the single-epic commands for every epic in the round, in one transaction: every epic passes or nothing is written",
-			"the member who submits a round must hold every affected active requirement",
-			"any one person may approve a round's completion",
+		{"kit asset rdd-epic-plan/references/initiative-rounds.md", asset(t, "assets/rdd/skills/rdd-epic-plan/references/initiative-rounds.md"), []string{
+			"an explicit list of epics named by a cli command",
+			"round operations apply each epic's ordinary records atomically: every epic passes or none changes",
+			"must hold the write lock on every affected active requirement",
+			"any one authorized person may approve a round's completion",
+			"record one review for all named epics and run the `plan-ready` check on the same round once",
+			"present every named epic in the round",
 		}},
-		{"kit asset rdd-cold-review", asset(t, "assets/rdd/skills/rdd-cold-review/SKILL.md"), []string{
-			"for an initiative round, one review covers the round: read the round review bundle of the explicit list of epics and record one review for all of them",
-		}},
-		{"kit asset rdd-entry-review", asset(t, "assets/rdd/skills/rdd-entry-review/SKILL.md"), []string{
-			"an initiative round is the explicit list of the initiative's epics given to the command; one round approval writes each epic's own approval records, all or nothing",
-		}},
-		{"kit asset rdd-completion-review", asset(t, "assets/rdd/skills/rdd-completion-review/SKILL.md"), []string{
-			"the member who submits a round must hold every affected active requirement. any one person may approve a round's completion",
+		{"kit asset rdd-epic-complete", asset(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md"), []string{
+			"for an initiative round, follow [initiative rounds](../rdd-epic-plan/references/initiative-rounds.md)",
+			"`initiative submit-review`, `initiative presentation`, `initiative approve-completion`",
 		}},
 	}
 	// docs/cli.md is identical to the kit copy (reference_test.go); it is read
@@ -156,10 +156,10 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 		name, text      string
 		present, absent []string
 	}{
-		{"kit asset rdd/PROCESS.md", asset(t, "assets/rdd/PROCESS.md"),
-			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
-		{"kit asset rdd-completion-review", asset(t, "assets/rdd/skills/rdd-completion-review/SKILL.md"),
-			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
+		{"kit asset rdd-epic-plan/references/initiative-rounds.md", asset(t, "assets/rdd/skills/rdd-epic-plan/references/initiative-rounds.md"),
+			[]string{"must hold the write lock on every affected active requirement"}, roundGone},
+		{"kit asset rdd-epic-complete", asset(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md"),
+			[]string{"read `.modernpath/rdd/agents.md`", "for an initiative round, follow [initiative rounds](../rdd-epic-plan/references/initiative-rounds.md)"}, roundGone},
 		{"kit asset cli-guide/cli.md", asset(t, "assets/cli-guide/cli.md"),
 			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"initiative round rules help", help(t, "initiative"),
@@ -174,6 +174,7 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 			[]string{
 				"a member must hold every affected active requirement to record proof",
 				"when the caller holds every affected in_progress requirement",
+				"[rdd-epic-build](rdd/skills/rdd-epic-build/skill.md)",
 			},
 			[]string{
 				"the implementation approver's signed-in account must declare candidates",

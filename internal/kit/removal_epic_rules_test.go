@@ -5,12 +5,16 @@ import (
 	"testing"
 )
 
-// Epic 380, SR-4653-0 criterion d3c8893a: the rdd-plan skill says how a
+// Epic 380, SR-4653-0 criterion d3c8893a: PROCESS.md says how a
 // removal Epic ends published behaviour. Pasi approved the process text.
 func TestRDDPlanStatesTheRemovalEpicRule(t *testing.T) {
-	text := speedRuleText(t, "assets/rdd/skills/rdd-plan/SKILL.md")
-	const rule = "A removal Epic retires published requirements through `retire` and removes their traces through `remove_traces`."
-	if !strings.Contains(text, rule) {
-		t.Errorf("assets/rdd/skills/rdd-plan/SKILL.md is missing %q", rule)
+	plan := speedRuleText(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md")
+	retireRef := speedRuleText(t, "assets/rdd/skills/rdd-epic-plan/references/retirement.md")
+	if !strings.Contains(plan, "`retire` and `remove_traces`") {
+		t.Error("rdd-epic-plan must specify both retirement fields")
+	}
+	const rule = "List every active implementation Trace from each retirement target or its criteria to code in the plan's `remove_traces` array."
+	if !strings.Contains(retireRef, rule) {
+		t.Errorf("assets/rdd/skills/rdd-epic-plan/references/retirement.md is missing %q", rule)
 	}
 }

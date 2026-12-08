@@ -15,23 +15,34 @@ import (
 //
 // The threshold is a navigability heuristic, not a size limit: a long section is
 // fine, a long section a reader cannot scan is not.
+// SR-5188 (3c14d26c): enforce the 150-line prose limit across both assets/skills
+// and assets/rdd/skills (SKILL.md and references/*.md).
 func TestSkillSectionsAreNavigable(t *testing.T) {
 	const maxUnstructured = 150
 
-	entries, err := assets.ReadDir("assets/skills")
+	assetPaths, err := ListAssets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries {
-		path := "assets/skills/" + e.Name() + "/SKILL.md"
-		body, err := assets.ReadFile(path)
-		if err != nil {
-			continue // a skill without a SKILL.md is another test's problem
+	checked := 0
+	for _, p := range assetPaths {
+		isSkillDoc := (strings.HasPrefix(p, "assets/skills/") && strings.HasSuffix(p, "/SKILL.md")) ||
+			(strings.HasPrefix(p, "assets/rdd/skills/") && strings.HasSuffix(p, ".md"))
+		if !isSkillDoc {
+			continue
 		}
+		body, err := assets.ReadFile(p)
+		if err != nil {
+			t.Fatalf("read %s: %v", p, err)
+		}
+		checked++
 		for _, s := range oversizedSections(string(body), maxUnstructured) {
 			t.Errorf("%s: section %q is %d lines with no sub-headings — group its rules under ### headings",
-				path, s.title, s.lines)
+				p, s.title, s.lines)
 		}
+	}
+	if checked == 0 {
+		t.Fatal("no skill documents read — the check would pass vacuously")
 	}
 }
 

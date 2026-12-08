@@ -526,8 +526,8 @@ func TestEpicImpactAddHelpAndTheCLIGuideDocumentAFinding(t *testing.T) {
 func TestCLIReferencePlanRowNamesEpicsImpactAdd(t *testing.T) {
 	ref := renderCLIReference(rootCmd)
 	loop := ref[:strings.Index(ref, "## Global flags")]
-	if row := phaseRow(t, loop, "| Plan |"); !strings.Contains(row, "`epics impact add <id> --file") {
-		t.Errorf("the Plan row does not name `epics impact add <id> --file`")
+	if row := phaseRow(t, loop, "| Epic plan, review and approval |"); !strings.Contains(row, "`epics impact add <id> --file") {
+		t.Errorf("the Epic plan, review and approval row does not name `epics impact add <id> --file`")
 	}
 	command, _, err := rootCmd.Find([]string{"epics", "impact", "add"})
 	if err != nil || command.Name() != "add" {

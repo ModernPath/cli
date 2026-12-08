@@ -22,7 +22,7 @@ func TestReturnToPlanningHelpCLIReferenceReferenceLoopAndPROCESSMdStateTheCarryR
 		}
 		return string(body)
 	}
-	asset, err := fs.ReadFile(kit.Assets(), "assets/rdd/PROCESS.md")
+	asset, err := fs.ReadFile(kit.Assets(), "assets/rdd/skills/rdd-epic-plan/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,9 +34,13 @@ func TestReturnToPlanningHelpCLIReferenceReferenceLoopAndPROCESSMdStateTheCarryR
 	documents := []struct{ name, text string }{
 		{"return-to-planning help", epicPlanOperationHelp["return-to-planning"]},
 		{"rendered CLI reference", renderCLIReference(rootCmd)},
-		{"cmd/reference-loop.md", referenceLoop},
-		{"kit asset internal/kit/assets/rdd/PROCESS.md", string(asset)},
+		{"kit asset internal/kit/assets/rdd/skills/rdd-epic-plan/SKILL.md", string(asset)},
 		{"kit asset internal/kit/assets/cli-guide/cli.md", string(guide)},
+	}
+	for _, link := range []string{"[AGENTS.md](rdd/AGENTS.md)", "[rdd-epic-plan](rdd/skills/rdd-epic-plan/SKILL.md)", "--carry-decision <decision-id>"} {
+		if !strings.Contains(referenceLoop, link) {
+			t.Errorf("reference loop missing owner link or command %q", link)
+		}
 	}
 	for _, document := range documents {
 		text := strings.ToLower(strings.Join(strings.Fields(document.text), " "))
@@ -49,9 +53,9 @@ func TestReturnToPlanningHelpCLIReferenceReferenceLoopAndPROCESSMdStateTheCarryR
 	// The installed copies exist only in the monorepo checkout; a module built
 	// alone (the core image's go test stage) has the documents above.
 	installed := filepath.Join("..", "..", "..", "..", ".modernpath")
-	if _, err := os.Stat(installed); err == nil {
+	if _, err := os.Stat(filepath.Join(installed, "rdd", "skills", "rdd-epic-plan", "SKILL.md")); err == nil {
 		documents = append(documents,
-			struct{ name, text string }{"installed .modernpath/rdd/PROCESS.md", read(t, filepath.Join(installed, "rdd", "PROCESS.md"))},
+			struct{ name, text string }{"installed .modernpath/rdd/skills/rdd-epic-plan/SKILL.md", read(t, filepath.Join(installed, "rdd", "skills", "rdd-epic-plan", "SKILL.md"))},
 			struct{ name, text string }{"installed .modernpath/cli-reference.md", read(t, filepath.Join(installed, "cli-reference.md"))},
 		)
 	}

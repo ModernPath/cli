@@ -28,42 +28,30 @@ func roadmapText(t *testing.T, path string) string {
 }
 
 func TestProcessNamesTheReleaseTheInitiativeAndTheRoadmap(t *testing.T) {
-	process := roadmapText(t, "assets/rdd/PROCESS.md")
+	plan := roadmapText(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md")
 	for _, phrase := range []string{
-		// What each is.
-		"a release is",
-		"an initiative is",
-		"the roadmap is",
-		// The chain. Epic 458 (H1a): where an Initiative is shown is
-		// TC-H1-K1's (continuation_rule_test.go).
-		"initiative -> epic -> requirement -> trace",
-		"one bounded context",
-		"each epic is in a release",
-		// How an agent reads the Roadmap and applies a plan.
-		"modernpath roadmap show",
-		"modernpath roadmap apply",
-		"on a person's word",
+		"read the roadmap (modernpath roadmap show)",
+		"each initiative with the epics it covers",
+		"preview with roadmap apply --dry-run, show what it changes, obtain the human's decision, apply with --agent, and read back",
 	} {
-		if !strings.Contains(process, phrase) {
-			t.Errorf("PROCESS.md is missing %q", phrase)
+		if !strings.Contains(plan, phrase) {
+			t.Errorf("rdd-epic-plan is missing %q", phrase)
 		}
 	}
 }
 
 func TestStartAndPlanReadTheRoadmapBeforePlanning(t *testing.T) {
-	for _, path := range []string{
-		"assets/rdd/skills/rdd-start/SKILL.md",
-		"assets/rdd/skills/rdd-plan/SKILL.md",
+	for _, tc := range []struct {
+		path    string
+		phrases []string
+	}{
+		{"assets/rdd/skills/rdd-start/SKILL.md", []string{"before planning", "roadmap (modernpath roadmap show)", "initiative's bounded context"}},
+		{"assets/rdd/skills/rdd-epic-plan/SKILL.md", []string{"read the roadmap", "the epics it covers", "the context of its linked initiative"}},
 	} {
-		text := roadmapText(t, path)
-		for _, phrase := range []string{
-			"modernpath roadmap show",
-			"the epics it covers",
-			"the context of the initiative",
-			"before planning",
-		} {
+		text := roadmapText(t, tc.path)
+		for _, phrase := range tc.phrases {
 			if !strings.Contains(text, phrase) {
-				t.Errorf("%s is missing %q", path, phrase)
+				t.Errorf("%s is missing %q", tc.path, phrase)
 			}
 		}
 	}

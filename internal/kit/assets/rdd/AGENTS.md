@@ -1,109 +1,85 @@
-# Requirement-driven delivery — agent instructions
+# Requirement-driven delivery: agent entry
 
-This repository defines a reusable product-delivery process and its focused
-agent procedures. The project's CLI is the command-line tool named in its
-instructions for reading and updating delivery records. In modernpath-v1, it
-is `modernpath`. The server holds the authoritative Epics, requirements,
-saved plans, exact proposed content and human approvals. This repository
-defines no local delivery ledger.
+Read the consuming project's root `AGENTS.md` and this file before planning, changing, reviewing, or delivering product work, or answering what to work on next. Look up exact CLI commands, flags, payloads, and refusals in `.modernpath/cli-reference.md` as needed rather than reading it whole. In a connected repository the CLI is `modernpath`.
 
 ## Instruction ownership
 
-- [`PROCESS.md`](PROCESS.md) defines product authority, item identity,
-  traces, Epic scope, implementation approval, engineering, evidence, human
-  completion and existing-behavior acceptance.
-- [`skills/`](skills/) contains focused procedures that apply that process.
-  They use the consuming project's CLI and do not prescribe or invent its
-  commands.
-- Project instructions own project-specific architecture, repository layout,
-  commands, environments and test gates. They name the CLI and the channel
-  for reporting a tooling gap.
-  For verification they name the quick checks, the full-run command and where
-  it runs, how many long runs one machine may run at a time, the sprint branch
-  and the release branch, the mutation tool if the project uses one, and the
-  known flakes.
-- `skills/rdd-reverse-engineer-verify/SKILL.md` verifies PROPOSED requirements
-  against existing behavior and actual test evidence; it does not change their
-  lifecycle.
-- `skills/rdd-reverse-engineer-accept/SKILL.md` obtains explicit human
-  acceptance and uses the supported atomic PROPOSED-to-DONE operation for
-  verified existing behavior.
+- **This file** owns universal delivery rules, authority boundaries, human-approval briefing, item glossary, workflow routing, and package maintenance.
+- **`.modernpath/rdd/references/shared-gates.md`** owns cross-lane verification, evidence, constraint compliance, independent review, and post-publication closure rules utilized across all four delivery lanes (**delivery**, **modernization**, **autopilot**, and **small change**).
+- **Workflow skills** under `.modernpath/rdd/skills/` (with byte-identical discovery copies under `.claude/skills/`) own either a dedicated delivery lane (`rdd-modernize`, `rdd-autopilot`, `rdd-small-change`), a shared generic Epic lifecycle stage (`rdd-epic-plan`, `rdd-epic-build`, `rdd-epic-complete`), session routing (`rdd-start`), or a supporting workflow (`rdd-reverse-engineer*`, `rdd-constraint`, `rdd-pr-review`). (Unlike Core focus lanes in `modernpath focus` and `backlog --focus`, which track personal work visibility, these files are executable agent procedures.)
+- **`.modernpath/cli-reference.md`** owns exact commands, flags, payloads, and refusal formats.
+- **Project root `AGENTS.md`** owns architecture, stack, runtime, Git policy, and local verification: quick checks, full-run command and where it runs, max concurrent long runs per machine, sprint branch, release branch, and known flakes.
 
-If the CLI lacks a required read or write, report that gap. Do
-not create a local ledger, direct transport, or another authority as a
-workaround.
+On delivery-contract conflicts, the shared kit wins; report genuine conflicts rather than editing installed copies.
 
-## Required reading
+## Authority and CLI
 
-Before planning, changing, reviewing or delivering product work — and before
-answering what to work on next — read the project's root `AGENTS.md`, this
-file and `PROCESS.md`. Enter with `skills/rdd-start/SKILL.md`; use
-`skills/rdd-deliver/SKILL.md` for end-to-end work or the focused skill when the
-request ends at one pass. Use `skills/rdd-autopilot/SKILL.md` only under an
-explicit human grant. Use `skills/rdd-reverse-engineer/SKILL.md` for
-recording requirements and their traces to source files.
-Use `skills/rdd-reverse-engineer-verify/SKILL.md` and
-`skills/rdd-reverse-engineer-accept/SKILL.md` to verify and explicitly accept
-existing behavior without an implementation Epic when no behavior or test
-change is requested. Route code or test changes through `PROCESS.md`
-§Work scope, including its small-change exception.
-Use `skills/rdd-constraint/SKILL.md` to turn a rule in a person's words into
-a Proposed Engineering Constraint; accepting it is the person's act.
-Use `skills/rdd-pr-review/SKILL.md` to review a pull request against the Epics
-it delivers and the System's Active Engineering Constraints; the review stays
-in chat and records nothing.
-`skills/rdd-audit/SKILL.md` is a shared utility invoked by other passes, not a phase.
-Use `skills/rdd-modernize/SKILL.md` when an Initiative replaces part of a
-legacy system.
+### Server authority, read-back, and refusals
 
-Read relevant product documents and inspect their cited code and tests. A
-valid Trace establishes a relationship; inspect its endpoints and source
-material to establish support for a claim. Keep source text, code/test links and
-process identity distinct.
+- **Server authority:** The server holds the authoritative delivery records and their identities.
+  - The `modernpath` CLI is the only process-store interface. Never invent local ledgers, snapshots, fingerprints, or generic gates, and never bypass the CLI with private credentials, raw API calls, or database edits.
+  - Report missing reads or writes through the project's tooling-gap channel and leave the step incomplete.
+- **Read-back after writes:** After each write to the store, and before the next step, read the written record back, compare it with what was sent and confirm that the expected Epic, saved/approved content, approval, requirement links or completion state is present. On an uncertain outcome, read before retrying.
+- **Ground claims in evidence:** Ground product claims in product documents, code, tests, or observed runs; when a document supplies a claim, read the relevant passage and quote or faithfully summarize it with the file and section. A valid Trace proves a relationship, not the truth of a claim; code proves existing behavior, not intended behavior. Competing authoritative sources require a human decision.
+- **Independent read-only reviews:** An independent plan, implementation, or PR review runs from a context separate from the author or builder, reads only the supplied inputs and local sources without editing files or writing to the store, and returns its findings and verdict for the session or human to act on. Do not infer implementation, completion, or merge approval from a review verdict.
+- **Refusals:** On any permission, authentication, or process-tool refusal, stop and report it verbatim; never reformulate, split, or retry it.
 
-## Product work and meta-work
+### CLI isolation and work classification
 
-The loop covers changes to what a customer can do or observe. Repository
-layout, build and review tooling, CI, deployment identity and agent
-instructions are meta-work unless their purpose changes customer-visible
-behavior. Do that work as a regular repository change and explain why the
-product loop does not apply. Do not create process records for meta-work.
+- **CLI `.modernpath` isolation:** The CLI keeps its credential and server address in the nearest `.modernpath` folder at or above the working folder, and a sign-in replaces both in that folder. In a linked git worktree of a bound checkout whose nearest `.modernpath` folder, if any, holds no binding, the CLI uses the main checkout's folder instead.
+- **Product work vs meta-work:** Product work changes what a customer can do or observe and uses the delivery loop. Repository layout, build/review tooling, CI, deployment identity, and agent instructions are meta-work unless they change customer-visible behavior; meta-work is a regular repository change explaining why the product loop does not apply and creates no delivery records.
 
-## Authority and tooling gaps
+## Human approvals
 
-Small changes follow `PROCESS.md` §Small changes without an Epic, with
-requirements, observable criteria, source/test Traces and recorded
-RED/GREEN results. Explicit human requirement completion remains separate;
-missing CLI support leaves completion blocked. For other changed behavior or
-tests, the human selects an Epic and approves its exact saved plan and proposed content for implementation,
-atomically locking its
-requirements to that Epic, and separately approves completion.
-For an explicit existing-behavior acceptance pass, the human accepts the exact
-PROPOSED requirements and complete passing evidence through the supported
-atomic operation; active Epic-owned requirements stay on the Epic path. Agents
-establish facts, plan, review, implement approved work and report results. A human retains
-merge, deployment and release authority. Never infer approval from silence,
-code, test results, commits, a passing review or a repository status.
+- **Human authority:** Humans decide intent, scope, architecture, acceptance, priority, and workflow. Silence, tests, commits, reviews, autopilot grants, or repository state are never approval. Only the person's explicit completion decision publishes accepted content. Merge, deployment, and release remain separate human acts; inspect external state before claiming them.
+- **Brief before asking:** Before you ask the human a question or for an approval, write a brief in the conversation, in plain words: what was built or found, what is being decided, what each option changes and which option you recommend. The question prompt only collects the answer; its question must make sense without the brief. Name each record by what it is; an id is at most a trailing reference.
+- **Keep limits (except regressions):** When the question is about a limit the process sets, such as the cap on plan reviews, the two read-only checks before a plan save, the plan size above which a split is asked or a required review, the option you recommend keeps the limit and says what keeping it costs. A regression is the exception: when a finding shows that the change breaks behavior another Epic delivered, the option you recommend fixes it in this Epic while it is not DONE, whatever cap or size the fix goes past; the fix still gets each required review, since filing it would ship the break. A DONE Epic's regression uses `rdd-small-change`. When the fix is outside the approved scope, say so and ask.
+- **Only offer executable options:** Before you offer an option, check that the process can carry it out as worded. Requirement content that a plan would publish changes only through a revision of the plan, before approval or after a return to planning, or after completion through a small change (`rdd-small-change`) or a later Epic. A builder cannot change it, so do not offer to approve a plan and leave a correction of that content to the build.
+- **Command-permission disclosure:** Your tool may ask the human to allow a command before it runs, such as approving a plan or an Epic's completion, returning an Epic to planning, retiring requirements or running `modernpath install`. Before you run one, say in the conversation what the human is about to be asked to allow, for which Epic, named by what it does, on whose word, and what happens if they decline. Such a command is never your first action after the human's message.
 
-Use only the project's CLI for process reads and
-writes. If it lacks a needed read or transition, report the gap through the
-project's named channel. Never read credentials or private configuration,
-call its transport directly, or write process state by hand. Ordinary product
-documents remain in their project repository and use its documented
-documentation workflow.
+## Items and lifecycle
 
-## Communication and code style
+| Item | Meaning |
+|---|---|
+| `EPIC` | Human-readable outcome, scope, saved plan, proposed content, decisions, and approvals (`PROPOSED` -> `IN_PROGRESS` -> `IN_REVIEW` -> `DONE`). |
+| `UR` / `SR` | User Requirement (actor, outcome, acceptance scenarios) and System Requirement (implementable system behavior, boundary, criteria, code and test links). Both keep their server UUIDs, with stored Traces authoritative for code and test links. |
+| `TEST_CASE` / `TEST_RESULT` | `CriterionTestResult` holds one current actual outcome (`PASS`, `FAIL`, `ERROR`, `SKIP`, `INCONCLUSIVE`) per criterion/TestCase pair; only executed assertion failures are `FAIL` (setup/build errors are `ERROR`). `ModernizationTestRun` is separate history and never replaces current proof. |
+| `EC` | Engineering Constraint record, ref `EC-<number>`: a human-owned rule of the System or of every System of the Workspace (System or Workspace scope, Proposed/Active/Deactivated; Workspace constraint: `system_id` null, scope `workspace`), effective from a person's accept to a person's deactivate (a Workspace admin's for a Workspace constraint), authored through `rdd-constraint`; its own item, never a requirement kind. |
+| `Constraint review` | One recorded judgement of an Epic plan's requirements against System and Workspace Active Engineering Constraints (`constraints review record`): proposed links (constraint, revision, reason, evidence kind) and gaps; writes no Trace and supersedes an earlier unapproved review. |
+| `Link state` | A requirement's standing against Active constraints: Never reviewed, Review proposed, Approved on `<date>` by `<person>`, or Outdated with its cause; a person's approval with a `USER:` reason (`constraints link approve`) writes the `governed_by` Traces (which never outdate a plan review or implementation review) and retires links left out. |
+| `Link evidence` | An attestation by a person (their `USER:` words and the commit) or by an agent (model, commit or files, rationale, confidence high, medium or low), or a measurement (value, unit, target), recorded as audit events on the `governed_by` Trace through `constraints link attest` by the session at verify, or by the chat; the mark Met by test, Attested, Measured or No evidence yet is derived; no review writes it and nothing gates on it. |
+| `Declared decision` | A human answer that an approved plan depends on, stored via `epics gates declare-decision` + `epics gates decision` (`USER:` source) and listed in `plan.verification.decisions`. |
+| `Planning interpretation` (`shared_context`) | Planner reading of a human answer or source-backed planning default stored on the Epic via `shared_context` (`epics update`); editable while `PROPOSED`, never locks, not in the review bundle, and distinct from `Assumed default` backlog records. |
+| `Assumed default` | A reversible default chosen under an active autopilot grant during a build and recorded as a `backlog` record of `kind: assumption` (`assumed_defaults` in completion presentation); stays routed until a person accepts or rejects it in their own words. |
+| `Planning cycle` | One planning pass of an Epic while `PROPOSED`, capped at three plan reviews; returning an active Epic to planning starts a new planning cycle. |
+| `Plan / Implementation review` | Independent review recorded at `phase: plan` (**full review** on the whole plan, or **review of the change** after plan/requirement/decision/trace/other-Epic changes) or `phase: implementation` (at completion). |
+| `Review note` | Non-blocking review finding marked `requirement text` (false published content, changed promised behavior, or shared/generated files; put to the human) or `build` (test detail, plan wording, or disclosure; may be left to the build). |
 
-Be terse and factual. Ground technical claims in sources, code, tests or
-observed runs. Prefer simple, robust changes. Preserve red-first test evidence,
-run the focused checks, then an Epic's minimal tests or a small change's
-proportional regression checks, and report commands and results. Read back accepted requirement versions after completion approval or
-existing-behavior acceptance;
-verify Git, PR and deployment state separately before making those claims.
+- **Locks and states:** No `READY`/`TODO` step or requirement stage. Moving a requirement to `IN_PROGRESS` write-locks it to that workspace member; takeover needs separate confirmation against the displayed holder and lock revision, and leaving `IN_PROGRESS` releases it. `BLOCKED`, `DEFERRED`, and `OBSOLETE` keep history and never erase accepted versions.
 
-## Repository checks
+## Workflows and skills
 
-Process edits require review of internal links and competing instruction
-statements, and `git diff --check`. Inspect Traces and their supporting
-records through the consuming project's CLI; this repository
-has no process store or local evidence checker.
+Enter with [rdd-start](skills/rdd-start/SKILL.md) to confirm scope and state before entering one of the four clean delivery lanes (**delivery**, **modernization**, **autopilot**, **small change**) or a supporting workflow. All lanes utilize shared rules in [AGENTS.md](AGENTS.md) and [shared gates](references/shared-gates.md); **delivery**, **modernization**, and **autopilot** also share the generic Epic lifecycle skills below:
+
+| Role / lane | Skill or reference | Purpose |
+|---|---|---|
+| Session entry & routing | [rdd-start](skills/rdd-start/SKILL.md) | Inspect scope, authority, and state, then route to the matching lane or workflow |
+| Shared cross-lane gates | [shared-gates](references/shared-gates.md) | Red-first verification, test strength, user-flow checks, Trace/evidence rules, constraint compliance, review boundaries, and closure shared by all four lanes |
+| Delivery lane | Shared Epic lifecycle | Standard planned Epic flow (`rdd-epic-plan` -> `rdd-epic-build` -> `rdd-epic-complete`) |
+| Modernization lane | [rdd-modernize](skills/rdd-modernize/SKILL.md) | Legacy modernization stages, captures, replays, differences, proof, and Release close over `rdd-reverse-engineer` and the shared Epic lifecycle |
+| Autopilot lane | [rdd-autopilot](skills/rdd-autopilot/SKILL.md) | Bounded implementation sprint across Epics under an explicit human grant over the shared Epic lifecycle and narrow release-tip fixes |
+| Small change lane | [rdd-small-change](skills/rdd-small-change/SKILL.md) | Deliver a narrow, standalone change without an Epic using shared gates |
+| Shared Epic lifecycle — plan | [rdd-epic-plan](skills/rdd-epic-plan/SKILL.md) | Generic Epic discovery, technical planning, constraint review, independent plan review, human entry approval, retirement, and return to planning |
+| Shared Epic lifecycle — build | [rdd-epic-build](skills/rdd-epic-build/SKILL.md) | Generic approved-Epic red-first implementation, minimal checks, link evidence attestation, and build triage |
+| Shared Epic lifecycle — complete | [rdd-epic-complete](skills/rdd-epic-complete/SKILL.md) | Generic Trace audit, independent implementation review, `IN_REVIEW` submission, human completion approval, and record closure |
+| Existing-behavior workflow — record | [rdd-reverse-engineer](skills/rdd-reverse-engineer/SKILL.md) | Record `PROPOSED` requirements and source-file Traces from existing code |
+| Existing-behavior workflow — verify | [rdd-reverse-engineer-verify](skills/rdd-reverse-engineer-verify/SKILL.md) | Verify existing behavior with criterion-level test evidence |
+| Existing-behavior workflow — accept | [rdd-reverse-engineer-accept](skills/rdd-reverse-engineer-accept/SKILL.md) | Present verified existing behavior for explicit human acceptance |
+| Engineering constraint task | [rdd-constraint](skills/rdd-constraint/SKILL.md) | Turn a person's rule into a Proposed System or Workspace Engineering Constraint |
+| Pull request review task | [rdd-pr-review](skills/rdd-pr-review/SKILL.md) | Review a PR against delivered Epics and Active Engineering Constraints (chat-only, no writes) |
+
+## Working conventions and maintaining this package
+
+Be terse and factual. Use the project's established domain vocabulary and simple, robust changes. Report observed commands, outcomes, limits, and the next required action.
+
+If you find an error in the shared delivery instructions, report it to ModernPath with the instruction, what you were trying to do, and how it affected your work (when an agent finds an error, give the customer those details to report). Keep project-specific rules in root `AGENTS.md` outside managed blocks. Maintainers edit packaged sources, refresh via `modernpath install`, check internal links and handoffs, and run `modernpath install --check`, `git diff --check`, and the owning tests.

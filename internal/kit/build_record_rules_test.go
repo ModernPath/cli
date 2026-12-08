@@ -51,31 +51,28 @@ func processSection(t *testing.T, process, heading string) string {
 }
 
 // TestCase 8e4ece7f-19af-4035-afb2-86847bf24909
-func TestKitTellsADelegatedBuildToWriteAHandoffRecordedByTheSession(t *testing.T) {
-	requireBuildRecordPhrases(t, "rdd-build", buildRecordText(t, "assets/rdd/skills/rdd-build/SKILL.md"), []string{
-		"A delegated build agent puts each TestCase's full UUID in its test's name or in a comment just above the test (for a Go test function, in a comment above it), or lists the test names per TestCase in the build handoff's tests.",
-		"It ends by writing the build handoff",
-		"It never writes to the store.",
-		"After a delegated build, run modernpath epics build record <id> --file <handoff> with --dry-run first, then without it.",
-		"Then read back CriterionTestResults and Traces.",
-	})
-	requireBuildRecordPhrases(t, "rdd-autopilot", buildRecordText(t, "assets/rdd/skills/rdd-autopilot/SKILL.md"), []string{
-		"During a delegated build, the assumed defaults go into the build handoff and are recorded with the build.",
-	})
-
-	body, err := assets.ReadFile("assets/rdd/PROCESS.md")
-	if err != nil {
-		t.Fatalf("the kit must embed PROCESS.md: %v", err)
+func TestKitDropsDelegatedBuildAndKeepsBuildRecordInCLIReference(t *testing.T) {
+	if _, err := assets.ReadFile("assets/rdd/skills/rdd-epic-build/references/delegated-build.md"); err == nil {
+		t.Fatal("assets/rdd/skills/rdd-epic-build/references/delegated-build.md must be removed")
 	}
-	process := string(body)
-	requireBuildRecordPhrases(t, "PROCESS.md §Delegated passes", processSection(t, process, "### Delegated passes"), []string{
-		"A build pass may also run in an independent context.",
-		"It never writes to the store: it ends by writing the build handoff, an input file for one command and not a record,",
-		"who records the build with modernpath epics build record.",
+	buildText := buildRecordText(t, "assets/rdd/skills/rdd-epic-build/SKILL.md")
+	requireBuildRecordPhrases(t, "rdd-epic-build", buildText, []string{
+		"epics build record <id> --file <handoff> with --dry-run first when bulk-recording from test result files",
+		"read back CriterionTestResults and Traces",
 	})
-	requireBuildRecordPhrases(t, "PROCESS.md §Evidence and completion", processSection(t, process, "## Evidence and completion"), []string{
-		"use modernpath evidence record, or modernpath epics build record after a delegated build, for current direct proof.",
-	})
+	for _, skill := range []string{
+		"assets/rdd/skills/rdd-epic-build/SKILL.md",
+		"assets/rdd/skills/rdd-small-change/SKILL.md",
+		"assets/rdd/skills/rdd-autopilot/SKILL.md",
+		"assets/rdd/AGENTS.md",
+	} {
+		text := strings.ToLower(buildRecordText(t, skill))
+		for _, forbidden := range []string{"delegated build", "delegated agent"} {
+			if strings.Contains(text, forbidden) {
+				t.Errorf("%s must not mention %q", skill, forbidden)
+			}
+		}
+	}
 
 	// The pass-to-command table lives in cmd/reference-loop.md.
 	loop, err := os.ReadFile(filepath.Join("..", "..", "cmd", "reference-loop.md"))
@@ -84,36 +81,38 @@ func TestKitTellsADelegatedBuildToWriteAHandoffRecordedByTheSession(t *testing.T
 	}
 	implement := ""
 	for _, line := range strings.Split(string(loop), "\n") {
-		if strings.HasPrefix(line, "| Implement |") {
+		if strings.HasPrefix(line, "| Epic build and verify |") {
 			implement = line
 		}
 	}
 	if implement == "" {
-		t.Fatal("cmd/reference-loop.md has no Implement row")
+		t.Fatal("cmd/reference-loop.md has no Epic build and verify row")
 	}
-	if !strings.Contains(implement, "epics build record") {
-		t.Errorf("the Implement row of the pass-to-command table does not name epics build record: %s", implement)
+	if !strings.Contains(implement, "for bulk recording from test reports, use `epics build record") {
+		t.Errorf("the Epic build and verify row must scope epics build record to bulk recording: %s", implement)
 	}
 }
 
 // TestCase 1a062fc6-9dfd-42bb-ad08-ffbf17999249
 func TestCompletionReviewWaitsForAPassingFullRunAndVerifyDoesNotRebase(t *testing.T) {
-	verify := buildRecordText(t, "assets/rdd/skills/rdd-verify/SKILL.md")
-	requireSprintPhrases(t, "rdd-verify", verify, []string{
-		"Keep commands and output in PR notes, and name in the PR notes the commit your checks ran at and the tests they ran.",
-		"Hand current results and limits to rdd-completion-review, which reuses them;",
+	build := buildRecordText(t, "assets/rdd/skills/rdd-epic-build/SKILL.md")
+	requireSprintPhrases(t, "rdd-epic-build", build, []string{
+		"note tested commit, commands, outputs, and limits in the build summary",
+		"proceed to rdd-epic-complete",
 	})
-	forbidSprintPhrases(t, "rdd-verify", verify, []string{
+	forbidSprintPhrases(t, "rdd-epic-build", build, []string{
 		"Make the single rebase onto main",
 	})
-	review := buildRecordText(t, "assets/rdd/skills/rdd-completion-review/SKILL.md")
-	requireSprintPhrases(t, "rdd-completion-review", review, []string{
-		"1. Inspect each approved requirement and its actual evidence. Wait for a passing full run of the sprint pull request that contains the Epic, unless the Epic changes no code or tests. Keep a current passing result, without recording it again, when that full run ran its owning tests and they passed. Record an owning test's failure in a full run as the criterion's current outcome, and its pass after the fix or the rerun. Run the owning checks for every other criterion, and record those outcomes and limits before obtaining the implementation review. Request the implementation review after the full run has passed, where there is one.",
+	complete := buildRecordText(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md")
+	requireSprintPhrases(t, "rdd-epic-complete", complete, []string{
+		"Unless the Epic changes no code or tests, wait for a passing full run containing the Epic before requesting independent implementation review",
+		"Keep a current passing result without re-recording it when the full run executed its owning tests and they passed.",
+		"Record any owning test failure in a full run as the criterion's current outcome, and its pass after the fix or rerun.",
+		"Run and record owning checks for any remaining criteria first.",
 	})
-	forbidSprintPhrases(t, "rdd-completion-review", review, []string{
+	forbidSprintPhrases(t, "rdd-epic-complete", complete, []string{
 		"the branch has not been rebased since",
 		"nothing in the owning package or app",
 		"git diff --name-only",
-		"Run the owning checks and record current criterion outcomes and limits before obtaining the implementation review.",
 	})
 }

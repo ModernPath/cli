@@ -56,7 +56,7 @@ func unnamedSkills(t *testing.T, skillsDir string, docs map[string]string) (unna
 
 func TestEveryInstalledSkillIsNamedInTheProcessDocuments(t *testing.T) {
 	docs := map[string]string{}
-	for _, name := range []string{"AGENTS.md", "PROCESS.md"} {
+	for _, name := range []string{"AGENTS.md", "README.md"} {
 		b, err := os.ReadFile(filepath.Join("assets", "rdd", name))
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
@@ -66,7 +66,7 @@ func TestEveryInstalledSkillIsNamedInTheProcessDocuments(t *testing.T) {
 
 	unnamed, checked := unnamedSkills(t, filepath.Join("assets", "rdd", "skills"), docs)
 	for _, name := range unnamed {
-		t.Errorf("%s is installed but named in neither AGENTS.md nor PROCESS.md — "+
+		t.Errorf("%s is installed but named in neither AGENTS.md nor README.md — "+
 			"a reader following the entry documents never learns it exists", name)
 	}
 
@@ -78,7 +78,7 @@ func TestEveryInstalledSkillIsNamedInTheProcessDocuments(t *testing.T) {
 	if checked < 10 {
 		t.Fatalf("only %d skills read; the package ships more, so the sweep is missing them", checked)
 	}
-	t.Logf("checked %d installed skills against AGENTS.md + PROCESS.md", checked)
+	t.Logf("checked %d installed skills against AGENTS.md + README.md", checked)
 }
 
 // The detector, proved against a planted fixture rather than the real assets.

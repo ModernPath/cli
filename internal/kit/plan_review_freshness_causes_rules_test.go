@@ -3,7 +3,6 @@ package kit
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -16,27 +15,25 @@ func TestProcessAndLoopReferenceSayWhichChangesPutAPlanReviewOutOfDate(t *testin
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	body := strings.ReplaceAll(string(installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md")), "\r\n", "\n")
-
-	// Paragraphs are separated by blank lines; a paragraph may wrap.
-	var paragraphs []string
-	for _, paragraph := range regexp.MustCompile(`\n[ \t]*\n`).Split(body, -1) {
-		if folded := strings.Join(strings.Fields(paragraph), " "); folded != "" {
-			paragraphs = append(paragraphs, folded)
+	reviewRef := kitWhitespaceNormalised(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "references", "review-of-the-change.md"))
+	for _, want := range []string{
+		"A plan review goes out of date when:",
+		"`plan_content`", "`requirement_edit`", "`verification`", "`decision`",
+		"`planning_context`", "`release`", "`initiative`", "`stored_trace`", "`trace_removal`",
+		"`trace_ids`",
+		"lane-specific trace cause",
+		"These leave a plan review current:",
+		"governed_by",
+	} {
+		if !strings.Contains(reviewRef, want) {
+			t.Errorf("installed review-of-the-change.md is missing %q", want)
 		}
 	}
-	const before = "Add no fingerprints, ETags, tokens, counters or reviewed-state fields."
-	next := ""
-	for i, paragraph := range paragraphs {
-		if strings.HasSuffix(paragraph, before) && i+1 < len(paragraphs) {
-			next = paragraphs[i+1]
-		}
-	}
-	if next != planReviewFreshnessParagraph {
-		t.Errorf("the installed PROCESS.md does not have the plan review paragraph directly after the paragraph that ends %q; the next paragraph is %q", before, next)
+	modernize := kitWhitespaceNormalised(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-modernize", "SKILL.md"))
+	if !strings.Contains(modernize, "`modernizes_trace`") {
+		t.Errorf("installed rdd-modernize/SKILL.md is missing `modernizes_trace`")
 	}
 
-	process := strings.Join(paragraphs, " ")
 	loopBody, err := os.ReadFile(filepath.Join("..", "..", "cmd", "reference-loop.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -46,15 +43,6 @@ func TestProcessAndLoopReferenceSayWhichChangesPutAPlanReviewOutOfDate(t *testin
 		name, body string
 		says, gone []string
 	}{
-		{"installed PROCESS.md", process,
-			[]string{
-				"If the gate reports a review out of date, disclose the stale review, with the causes the gate names for a plan review, and obtain a human decision before renewing it.",
-				"A later answer that differs from the recorded one changes the reviewed content",
-			},
-			[]string{
-				"If reviewed inputs changed, including decision answers, membership or test definitions, disclose the stale review",
-				"A later answer changes the reviewed content",
-			}},
 		{"cmd/reference-loop.md", loop,
 			[]string{"A new or changed answer puts the plan review out of date; the same answer recorded again does not."},
 			[]string{"A new answer invalidates the previous independent review."}},

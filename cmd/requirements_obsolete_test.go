@@ -258,7 +258,7 @@ func TestRequirementObsoletePositionalAndFileExclusion(t *testing.T) {
 // Epic 380, SR-4653-0 criterion d3c8893a: requirements obsolete's help, as
 // modernpath install renders it into the reference, says a published
 // requirement is retired through an Epic plan's retire and confirmed by its
-// domain owner. The command's behaviour is unchanged.
+// authorized workspace member. The command's behaviour is unchanged.
 func TestRequirementObsoleteHelpPointsPublishedRequirementsToAnEpicsRetire(t *testing.T) {
 	ref := renderCLIReference(rootCmd)
 	for name, text := range map[string]string{
@@ -268,7 +268,7 @@ func TestRequirementObsoleteHelpPointsPublishedRequirementsToAnEpicsRetire(t *te
 		normalized := strings.Join(strings.Fields(text), " ")
 		for _, want := range []string{
 			"A published requirement is retired through an Epic plan's `retire`",
-			"confirmed by its domain owner",
+			"confirmed by an authorized workspace member",
 		} {
 			if !strings.Contains(normalized, want) {
 				t.Errorf("%s does not say %q", name, want)

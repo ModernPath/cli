@@ -365,19 +365,19 @@ func TestFirstInstallNamesTheCommit(t *testing.T) {
 	})
 	t.Run("an install that fails", func(t *testing.T) {
 		root := checkout(t, "dir")
-		// .codex is a link to a folder that does not exist. Install must create
-		// .codex/agents, and mkdir refuses a path that is a link whatever the
+		// .claude is a link to a folder that does not exist. Install must create
+		// .claude/skills, and mkdir refuses a path that is a link whatever the
 		// user's permissions, root included (a read-only folder does not stop
 		// root). Every kit file still reads as missing, so this is a first
 		// install that fails, not a later one.
-		if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, ".codex")); err != nil {
+		if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, ".claude")); err != nil {
 			t.Fatal(err)
 		}
 		if installed, err := kit.Installed(root); err != nil || installed {
 			t.Fatalf("the kit must read as not installed before this install: %v, %v", installed, err)
 		}
 		out, err := runCombined(t, "install")
-		if err == nil || !strings.Contains(err.Error(), ".codex") || strings.Contains(out, "Next: commit") {
+		if err == nil || !strings.Contains(err.Error(), ".claude") || strings.Contains(out, "Next: commit") {
 			t.Fatalf("an install that cannot write the kit names no commit: %v\n%s", err, out)
 		}
 	})

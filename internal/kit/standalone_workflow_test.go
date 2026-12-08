@@ -13,7 +13,7 @@ func TestStandaloneSmallChangeGuidance(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"assets/rdd/PROCESS.md", "assets/rdd/skills/rdd-start/SKILL.md", "assets/rdd/skills/rdd-build/SKILL.md", "assets/rdd/skills/rdd-verify/SKILL.md", "assets/cli-guide/cli.md"} {
+	for _, path := range []string{"assets/rdd/skills/rdd-start/SKILL.md", "assets/rdd/skills/rdd-small-change/SKILL.md", "assets/cli-guide/cli.md"} {
 		body, err := assets.ReadFile(path)
 		if strings.HasPrefix(path, "assets/rdd/") {
 			body, err = os.ReadFile(filepath.Join(root, ".modernpath", strings.TrimPrefix(path, "assets/")))
@@ -21,9 +21,9 @@ func TestStandaloneSmallChangeGuidance(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		phrases := []string{"no_user_requirement_reason", "proposal_generation", "requirements get", "same-System", "never waives", "read-only", "human completion"}
-		if path == "assets/rdd/PROCESS.md" {
-			phrases = append(phrases, "check what the small change affects", "Create a requirement only for", "without a separate saved assessment")
+		phrases := []string{"no_user_requirement_reason", "proposal_generation", "requirements get", "same-System", "never waives", "read-only"}
+		if path == "assets/rdd/skills/rdd-small-change/SKILL.md" {
+			phrases = append(phrases, "Create a requirement only for", "human completion")
 		}
 		for _, phrase := range phrases {
 			if !strings.Contains(string(body), phrase) {

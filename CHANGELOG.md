@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Process kit: retired `.modernpath/rdd/PROCESS.md`, ten fragmented phase
+  skills (`rdd-discover`, `rdd-plan`, `rdd-cold-review`, `rdd-entry-review`,
+  `rdd-build`, `rdd-verify`, `rdd-completion-review`, `rdd-deliver`,
+  `rdd-triage`, `rdd-audit`), standalone reviewer agent definitions, and
+  `delegated-build.md` in favor of a concise `.modernpath/rdd/AGENTS.md`,
+  `.modernpath/rdd/references/shared-gates.md`, and twelve self-contained
+  workflow skills (`rdd-start`, `rdd-small-change`, `rdd-epic-plan`,
+  `rdd-epic-build`, `rdd-epic-complete`, `rdd-autopilot`,
+  `rdd-reverse-engineer`, `rdd-reverse-engineer-verify`,
+  `rdd-reverse-engineer-accept`, `rdd-modernize`, `rdd-constraint`,
+  `rdd-pr-review`) organized around four clean delivery lanes sharing generic
+  Epic lifecycle skills (`rdd-epic-plan`, `rdd-epic-build`,
+  `rdd-epic-complete`) and shared gate rules. `modernpath install` removes the
+  retired files on upgrade while preserving client files. Authorized workspace
+  members can confirm requirement retirement, `rdd-epic-plan` documents
+  `roadmap open-for-change`, and `rdd-epic-plan`, `rdd-epic-complete`, and
+  `rdd-pr-review` carry their read-only review checklists (including the
+  note-classification rubric) inline (Epic 568, UR-977, SR-5188, SR-5189,
+  SR-5190, SR-4653).
+
 - `modernpath epics impact list|add|update|remove <epic-id>` list and change
   single findings of an Epic's impact assessment: what the planned change
   does to the published requirements, test cases and code files that already
@@ -14,12 +34,12 @@
   finding id the assessment does not hold, are refused before any write. The
   Epic must be PROPOSED. The commands read and then write the whole
   assessment, so of two writers at the same moment one change can be lost.
-  The installed `PROCESS.md`, `rdd-plan` and the CLI reference ask the planner
-  to record the impact assessment before the plan save; `rdd-cold-review` and
-  the reviewer agent read the `impact_assessment` that the review bundle now
-  carries (needs a Core with that change). A missing impact assessment blocks
-  nothing. Run `modernpath install` to refresh the process, the reviewer agent
-  and the CLI reference.
+  The installed `.modernpath/rdd/AGENTS.md`, `rdd-epic-plan`, and the CLI
+  reference ask the planner to record the impact assessment before the plan
+  save, and the plan review checklist in `rdd-epic-plan` reads the
+  `impact_assessment` that the review bundle now carries (needs a Core with that
+  change). A missing impact assessment blocks nothing. Run `modernpath install`
+  to refresh the process and the CLI reference.
 
 - Server: an Epic created in Chat, by promotion from an idea or a finding, or
   by the pull request linker now gets its embedding at creation, and a daily
@@ -35,13 +55,12 @@
   (repeatable, at most 50) adds the records of the source files with exactly
   that path. More than 50 paths, and a request over 8,000 bytes once encoded,
   are refused before any request. `--json` is accepted and changes nothing.
-  The installed `PROCESS.md`, `rdd-start`, `rdd-plan` and the CLI reference
-  tell the planner to read the briefing first and that a lead is not scope,
-  not a trace and not a fact. Needs a Core that serves
+  The installed `.modernpath/rdd/AGENTS.md`, `rdd-start`, `rdd-epic-plan`, and the
+  CLI reference tell the planner to read the briefing first and that a lead is
+  not scope, not a trace and not a fact. Needs a Core that serves
   `GET /api/work/epics/:id/briefing`; an older server answers 404 and the
   command says so. Run `modernpath install` to refresh the process and the
   CLI reference.
-
 - A plan review of a PROPOSED Epic now also goes out of date when another Epic
   records a build on a file the plan names. The gate names the cause
   `other_epic_build` and lists the other Epics in `epic_ids`; `epics gates
@@ -49,10 +68,10 @@
   `--json` passes `epic_ids` through. The server reads the `build_recorded`
   events, which now list the source files a build implemented
   (`source_file_ids`), so a build recorded before this change is not seen and
-  a build record that writes nothing gives no cause. The installed
-  `PROCESS.md` names the cause and what the reviewer reads for it. Needs a
-  Core that returns `epic_ids`. Run `modernpath install` to refresh the
-  process and the CLI reference.
+  a build record that writes nothing gives no cause. `rdd-epic-plan`
+  (`references/review-of-the-change.md`) names the cause and what the reviewer
+  reads for it. Needs a Core that returns `epic_ids`. Run `modernpath install`
+  to refresh the process and the CLI reference.
 - `roadmap show --readiness` says whether each open Modernization Release can
   close and what stops it (Epic 563). Under each planned or active
   Modernization Release whose legacy system exists, after its Readiness
@@ -172,18 +191,17 @@
   approved or outdated requirement, `  EC-7 rev 2  <kind>  <mark>`; `--json`
   passes the served `evidence` through. A link served without `evidence` keeps
   the earlier form.
-- The reference's Verify, Review publish and complete and Constraints rows
+- The reference's Epic build and verify, Epic complete, and Constraints rows
   name the command and the marks; the glossary gains `link_not_approved`,
   `evidence_kind_mismatch`, `attestation_incomplete`, `invalid_confidence`,
   `invalid_commit`, `evidence_too_large`, `constraint_not_found`, the local
   attest refusals and the `--agent mp-cli` case (a CLI-constant slug records
-  the person's form). The kit: `rdd-verify` records the session's attestation
-  after the minimal tests, `rdd-completion-review` presents each link's mark
-  and says no review records evidence, `rdd-cold-review` and the cold
-  reviewer read each link's `evidence` in an implementation review and raise
-  a note for an attestation-kind link with no evidence or a weak one;
-  `PROCESS.md` defines Link evidence. `rdd-pr-review` is unchanged.
-
+  the person's form). The kit: `rdd-epic-build` records the session's
+  attestation after the minimal tests, and `rdd-epic-complete` presents each
+  link's mark, says no review records evidence, and reads each link's
+  `evidence` in an implementation review to raise a note for an
+  attestation-kind link with no evidence or a weak one; `.modernpath/rdd/AGENTS.md`
+  defines Link evidence. `rdd-pr-review` is unchanged.
 - `rulebooks list [--workspace] [--json]`, `rulebooks create <name>`,
   `rulebooks rename <name> <new name>`, `rulebooks reorder <name>...` and
   `rulebooks delete <name>` manage the Rulebooks of the bound System and, with

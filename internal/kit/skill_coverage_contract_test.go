@@ -15,11 +15,16 @@ func TestReverseEngineerSkillCarriesCurrentCoverageAndAuthorityRules(t *testing.
 	}
 	skill := installedReverseEngineeringInstructions(t, root)
 	for _, marker := range []string{
-		"Record requirements, source file references and typed Traces atomically.",
-		"New requirements start as PROPOSED.",
-		"Local working-set files may hold projections and development inputs.",
-		"Do not hash files, inventories, documents or reports.",
-		"Missing tests do not block recording.",
+		"Record requirements, source-file references",
+		"New requirements start PROPOSED",
+		"Do not hash files, capture source snapshots",
+		"source changes do not invalidate recorded requirements or Traces",
+		"Missing tests do not block recording",
+		"Local working-set files may hold store projections and development inputs",
+		"Read the System's list of contexts before recording",
+		"add a new context only when none fits",
+		"Regroup an existing requirement through its supported update",
+		"PROPOSED for new requirements",
 	} {
 		if !strings.Contains(skill, marker) {
 			t.Errorf("installed reverse-engineering guidance is missing actionable rule %q", marker)
@@ -61,10 +66,8 @@ func TestG1FlowSkillRecordsInTheListOfContexts(t *testing.T) {
 	}
 	skill := installedReverseEngineeringInstructions(t, root)
 	for _, phrase := range []string{
-		"Give every requirement a context from the System's one list of contexts.",
-		"Read the list before recording.",
-		"leave the name out for a listed context",
-		"Add a new context only when no listed one fits",
+		"Read the System's list of contexts before recording",
+		"add a new context only when none fits",
 	} {
 		if !strings.Contains(skill, phrase) {
 			t.Errorf("installed reverse-engineering procedure is missing %q", phrase)
@@ -81,7 +84,7 @@ func TestG1RegroupSkillRegroupsWithARequirementUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	skill := installedReverseEngineeringInstructions(t, root)
-	if phrase := "regroup it with a requirement update"; !strings.Contains(skill, phrase) {
+	if phrase := "Regroup an existing requirement through its supported update"; !strings.Contains(skill, phrase) {
 		t.Errorf("installed reverse-engineering procedure is missing %q", phrase)
 	}
 }
@@ -98,13 +101,13 @@ func TestG3_150d7fb9_InstalledSkillRecordsWhatEachRequirementHas(t *testing.T) {
 	}
 	skill := g3Plain(installedReverseEngineeringInstructions(t, root))
 	for _, phrase := range []string{
-		"Record with each requirement what it has, decided from the code you read and not from file names alone",
-		"an interface when its behaviour is seen in requests and responses, messages or jobs at the system's boundary",
-		"stored data when it creates, changes or deletes data the system keeps",
+		"Decide from the code you read (not file names alone)",
+		"an interface when behavior is seen in requests/responses, messages, or jobs at the system boundary",
+		"stored data when it creates, changes, or deletes data the system keeps",
 		"a screen when a person sees or uses it on a screen",
 		"none of these, an empty list",
-		"a requirement recorded earlier gets what it has from a reference entry: its kind, its id and what it has",
-		"Leave what_it_has out only when the code you read does not say",
+		"reference entry (kind, id, what_it_has)",
+		"Leave what_it_has out only when the read code does not say",
 	} {
 		if !strings.Contains(skill, g3Plain(phrase)) {
 			t.Errorf("installed reverse-engineering procedure is missing %q", phrase)

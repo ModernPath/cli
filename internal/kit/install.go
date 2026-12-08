@@ -30,20 +30,9 @@ var installTargets = map[string]string{
 	// rdd-verify set; those live under assets/rdd/skills and reach
 	// .claude/skills via ClaudeSkillTargetForAsset. rdd-reverse-engineer and
 	// rdd-audit were promoted into the package, so the
-	// package claims their .claude/skills paths too. The two ModernPath
-	// tooling skills below are not process and remain current.
+	// package claims their .claude/skills paths too. The ModernPath
+	// tooling skill below is not process and remains current.
 	"assets/skills/mp-knowledge-search/SKILL.md": ".claude/skills/mp-knowledge-search/SKILL.md",
-	// REQ-CROSS-409 (EPIC-CLI-020): the delegated cold review's agent
-	// definition — read-only inspection and the review rules. Installed in
-	// an edited or missing copy is drift like a skill's.
-	"assets/agents/rdd-cold-reviewer.md": ".claude/agents/rdd-cold-reviewer.md",
-	// The Codex rendering of the same reviewer (codexAgentTOML; Cursor reads
-	// both .claude/agents and .codex/agents).
-	"assets/agents-codex/rdd-cold-reviewer.toml": ".codex/agents/rdd-cold-reviewer.toml",
-	// Epic 350 (SR-5038): the delegated PR review's agent definition, read-only
-	// like the cold reviewer, and its Codex rendering.
-	"assets/agents/rdd-pr-reviewer.md":         ".claude/agents/rdd-pr-reviewer.md",
-	"assets/agents-codex/rdd-pr-reviewer.toml": ".codex/agents/rdd-pr-reviewer.toml",
 }
 
 // retiredInstallTargets are tool-owned files from released package layouts
@@ -55,6 +44,14 @@ var retiredInstallTargets = []string{
 	".claude/rdd/.source",
 	".claude/agents/rdd-context-deriver.md",
 	".codex/agents/rdd-context-deriver.toml",
+	".claude/agents/rdd-cold-reviewer.md",
+	".codex/agents/rdd-cold-reviewer.toml",
+	".claude/agents/rdd-pr-reviewer.md",
+	".codex/agents/rdd-pr-reviewer.toml",
+	".modernpath/rdd/skills/rdd-epic-build/references/delegated-build.md",
+	".claude/skills/rdd-epic-build/references/delegated-build.md",
+	".modernpath/rdd/skills/rdd-reverse-engineer/references/recovered-documents.md",
+	".claude/skills/rdd-reverse-engineer/references/recovered-documents.md",
 	".modernpath/rdd/file-state/BACKLOG.md",
 	".modernpath/rdd/file-state/EPICS.md",
 	".modernpath/rdd/file-state/GATES.md",
@@ -111,14 +108,46 @@ var retiredInstallTargets = []string{
 	".modernpath/rdd/templates/work/TECHNICAL-RECONNAISSANCE.md",
 	".modernpath/rdd/templates/work/WORKLIST.md",
 	// The workspace-authored skills the consolidated package supersedes. Their
-	// SKILL.md files are retired; rdd-verify's, rdd-audit's, and
-	// rdd-reverse-engineer's paths are re-claimed by the package skills of the
-	// same names — the live-target subtraction below keeps those. Retired
-	// checker paths remain here only so upgrades remove old installations.
+	// SKILL.md files are retired; rdd-reverse-engineer's path is re-claimed by
+	// the package skill of the same name — the live-target subtraction below
+	// keeps it. Retired checker paths remain here only so upgrades remove old
+	// installations.
 	".claude/skills/rdd-build-loop/SKILL.md",
 	".claude/skills/rdd-planning/SKILL.md",
 	".claude/skills/rdd-discovery/SKILL.md",
+	".claude/skills/rdd-reverse-engineer/SKILL.md",
+	// UR-977 / SR-5188 (3c14d26c): retired phase skills replaced by the
+	// lane-based kit across canonical, Claude discovery, and legacy paths.
+	".modernpath/rdd/skills/rdd-audit/SKILL.md",
+	".modernpath/rdd/skills/rdd-build/SKILL.md",
+	".modernpath/rdd/skills/rdd-cold-review/SKILL.md",
+	".modernpath/rdd/skills/rdd-completion-review/SKILL.md",
+	".modernpath/rdd/skills/rdd-deliver/SKILL.md",
+	".modernpath/rdd/skills/rdd-discover/SKILL.md",
+	".modernpath/rdd/skills/rdd-entry-review/SKILL.md",
+	".modernpath/rdd/skills/rdd-plan/SKILL.md",
+	".modernpath/rdd/skills/rdd-triage/SKILL.md",
+	".modernpath/rdd/skills/rdd-verify/SKILL.md",
+	".claude/skills/rdd-audit/SKILL.md",
+	".claude/skills/rdd-build/SKILL.md",
+	".claude/skills/rdd-cold-review/SKILL.md",
+	".claude/skills/rdd-completion-review/SKILL.md",
+	".claude/skills/rdd-deliver/SKILL.md",
+	".claude/skills/rdd-discover/SKILL.md",
+	".claude/skills/rdd-entry-review/SKILL.md",
+	".claude/skills/rdd-plan/SKILL.md",
+	".claude/skills/rdd-triage/SKILL.md",
 	".claude/skills/rdd-verify/SKILL.md",
+	".claude/rdd/skills/rdd-audit/SKILL.md",
+	".claude/rdd/skills/rdd-build/SKILL.md",
+	".claude/rdd/skills/rdd-cold-review/SKILL.md",
+	".claude/rdd/skills/rdd-completion-review/SKILL.md",
+	".claude/rdd/skills/rdd-deliver/SKILL.md",
+	".claude/rdd/skills/rdd-discover/SKILL.md",
+	".claude/rdd/skills/rdd-entry-review/SKILL.md",
+	".claude/rdd/skills/rdd-plan/SKILL.md",
+	".claude/rdd/skills/rdd-triage/SKILL.md",
+	".claude/rdd/skills/rdd-verify/SKILL.md",
 	".claude/skills/rdd-reverse-engineer/audit-citations.mjs",
 	".modernpath/rdd/skills/rdd-audit/audit-citations.mjs",
 	".modernpath/rdd/skills/rdd-audit/audit-citations.test.mjs",

@@ -23,9 +23,9 @@ import (
 // backlog record of kind assumption with its question, routed once to the Epic
 // being built; that the server refuses any later change of its disposition
 // without a USER: source; and that the agent writes that source only from the
-// person's own words, never from a template. rdd-triage routes an assumed
-// default with the plan-save reference only for its first routing, and moving
-// one that is already routed needs the person's own words. rdd-completion-review
+// person's own words, never from a template. rdd-triage creates and directly
+// routes an assumed default under autopilot without changing the approved plan;
+// moving one that is already routed needs the person's own words. rdd-completion-review
 // and rdd-deliver close only backlog, gap and tooling records by the Epic,
 // never an assumed default, and present the changes since approval and the
 // assumed defaults not yet confirmed, which block nothing.
@@ -81,46 +81,52 @@ var a6AssumedDefaultPhrases = []string{
 
 func TestA6BD44C890ProcessSaysHowAPlanningContextLocksAndOpens(t *testing.T) {
 	root := installA6Kit(t)
-	requireA6Phrases(t, "PROCESS.md", installedA6Process(t, root), []string{
-		// How it locks.
-		"a planning context locks when the business owner agrees it and at the first approval of an epic that reads it",
-		// How it is opened for change, and what locks it again.
-		"changes only through open for change, by a team member with a reason",
-		"the next agreement locks it again",
-		// What an approved Epic that reads it does with the change.
-		"each approved epic that reads a changed planning context lists the change",
-		"apply the same requirement lock checks when the change requires a return to planning",
+	requireA6Phrases(t, "rdd-epic-plan", installedA6Skill(t, root, "rdd-epic-plan"), []string{
+		"locks when the business owner agrees the now plan on the roadmap and on first approval of an epic reading it",
+		"reopens it with a reason on the release/initiative page or with modernpath roadmap open-for-change",
+		"until the next agreement",
+		"holds every affected active requirement's write lock",
 	})
 }
 
 func TestA6BD44C890BuildReadsTheChangesSinceApproval(t *testing.T) {
 	root := installA6Kit(t)
-	requireA6Phrases(t, "rdd-build", installedA6Skill(t, root, "rdd-build"), []string{
-		"before building, read the changes since approval with epics gates presentation",
-		"tell the approver about a change the plan did not know",
+	requireA6Phrases(t, "rdd-epic-build", installedA6Skill(t, root, "rdd-epic-build"), []string{
+		"read the release and initiative planning contexts",
+		"changes_since_approval",
+		"tell the approver about any planning-context changes the plan did not account for",
+		"take open release/initiative questions to the human",
 	})
 }
 
 func TestA6BD44C890ProcessAndAutopilotRecordAnAssumedDefault(t *testing.T) {
 	root := installA6Kit(t)
-	requireA6Phrases(t, "PROCESS.md", installedA6Process(t, root), a6AssumedDefaultPhrases)
-	requireA6Phrases(t, "rdd-autopilot", installedA6Skill(t, root, "rdd-autopilot"), a6AssumedDefaultPhrases)
+	requireA6Phrases(t, "rdd-autopilot", installedA6Skill(t, root, "rdd-autopilot"), []string{
+		"create a backlog record of kind assumption through the cli",
+		"route it directly to the epic being built, then read back the record and its routing",
+		"never change an already-routed assumption's disposition without the person's own words as its user: source",
+		"never a template",
+	})
 }
 
 func TestA6BD44C890TriageRoutesAnAssumedDefaultOnlyOnce(t *testing.T) {
 	root := installA6Kit(t)
-	requireA6Phrases(t, "rdd-triage", installedA6Skill(t, root, "rdd-triage"), []string{
-		"an assumed default is routed that way only for its first routing",
-		"moving an assumed default that is already routed needs the person's own words",
+	requireA6Phrases(t, "rdd-autopilot", installedA6Skill(t, root, "rdd-autopilot"), []string{
+		"this first routing requires no plan save or return to planning; keep the approved plan read-only",
+		"reuse an existing assumption record and routing on resume",
+		"never change an already-routed assumption's disposition without the person's own words",
 	})
 }
 
 func TestA6BD44C890CompletionClosesNoAssumedDefault(t *testing.T) {
 	root := installA6Kit(t)
-	for _, skill := range []string{"rdd-completion-review", "rdd-deliver"} {
-		requireA6Phrases(t, skill, installedA6Skill(t, root, skill), []string{
-			"an assumed default is never closed by the epic",
-			"present the changes since approval and the assumed defaults not yet confirmed, which block nothing",
-		})
-	}
+	requireA6Phrases(t, "rdd-autopilot", installedA6Skill(t, root, "rdd-autopilot"), []string{
+		"epic completion leaves unconfirmed assumptions routed to the epic until a person decides each one",
+		"assumed_defaults (unconfirmed autopilot defaults)",
+		"never close an assumed default (assumption) automatically — leave assumed defaults routed until a person accepts",
+	})
+	requireA6Phrases(t, "rdd-epic-complete", installedA6Skill(t, root, "rdd-epic-complete"), []string{
+		"unconfirmed assumption records disclosed in presentation — informational, never blocking",
+		"leave any unconfirmed assumption record routed until a person decides it in their own user: words",
+	})
 }

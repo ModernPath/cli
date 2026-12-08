@@ -14,31 +14,20 @@ import (
 // TestCase 792da203-2408-49d1-997b-aa7281b6fb03
 func TestColdReviewerStatesThePlanReviewOrderAndSeverityRule(t *testing.T) {
 	phrases := []string{
-		"For a plan, a citation that checks out proves nothing about the design: sample the plan's citations rather than confirming each one, and spend the effort in this order.",
-		"1. The plan itself. Is every rule in every criterion fully specified and deterministic for each format, language, state and case it claims, so that two builders would build the same thing?",
-		"Does every person or agent who must act get the instruction the mechanism depends on?",
-		"Does the plan do what each human decision and the originating need say, and does anything it leaves to the build or to an assumption change approved content?",
-		"Do the plan body, criteria, requirement fields and TestCase titles agree?",
-		"2. Consequences the plan did not consider.",
-		"state that already exists before the request, such as earlier outcomes, records, traces, files and bindings, and what the rule does with it;",
-		"every later reader of what is written, including the process's own gates, readiness, completion and closing steps and what a person is shown there;",
-		"the product function that already decides it: search for it, open it and compare branch by branch, including its argument forms;",
-		"for every check the plan relaxes, each command that now passes it and what that command does next;",
-		"for every matching, naming or keying rule, a second thing that would also match or share the key;",
-		"an old client or server against a new one, and empty sections.",
-		"3. Proof. Each expected RED fails at the first commit for the stated reason, each refusal has a named code and message, and the project check runs the test files that cover the changed code.",
-		"Then check the largest input, retry and dry run, locks and audit.",
-		"It is also material when the published rule would be false or would differ from the product's existing rule, even without a concrete harm case, when the plan promises a rule but gives no mechanism for it, and when a deferral names a home that does not hold it.",
+		"Sample citations rather than confirming every one mechanically, and focus in order on:",
+		"1. **Specification completeness:** Are rules in criteria deterministic and unambiguous so two builders implement the same behavior?",
+		"2. **System consequences:** Existing persisted state, downstream gate/lifecycle readers, existing helper/rule functions in code, naming/matching collisions, largest inputs, retry/dry-run/locks/audit, and backward/forward compatibility across versions or empty inputs.",
+		"3. **Verification readiness:** Each expected RED fails on its assertion at first commit, refusals name clear outcomes/errors, and planned tests exercise changed behavior using existing test infrastructure.",
+		"state the wrong outcome in each material finding (otherwise record it as a note).",
 	}
 
-	requireBuildRecordPhrases(t, "assets/agents/rdd-cold-reviewer.md", buildRecordText(t, "assets/agents/rdd-cold-reviewer.md"), phrases)
-	requireBuildRecordPhrases(t, "assets/agents-codex/rdd-cold-reviewer.toml", buildRecordText(t, "assets/agents-codex/rdd-cold-reviewer.toml"), phrases)
+	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md", buildRecordText(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md"), phrases)
 
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{".claude/agents/rdd-cold-reviewer.md", ".codex/agents/rdd-cold-reviewer.toml"} {
+	for _, path := range []string{".modernpath/rdd/skills/rdd-epic-plan/SKILL.md", ".claude/skills/rdd-epic-plan/SKILL.md"} {
 		body, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			t.Errorf("install must write %s: %v", path, err)

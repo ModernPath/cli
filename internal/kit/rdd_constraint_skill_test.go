@@ -107,22 +107,9 @@ func TestRddConstraintSkillIsNamedInTheProcessDocuments(t *testing.T) {
 	if !strings.Contains(block, "`rdd-constraint`") {
 		t.Error("assets/agents-block.md skill list does not name `rdd-constraint`")
 	}
-	process := read("assets", "rdd", "PROCESS.md")
-	if !strings.Contains(process, "`rdd-constraint`") {
-		t.Error("assets/rdd/PROCESS.md does not name `rdd-constraint` where it lists skills")
-	}
-	var row string
-	for _, line := range strings.Split(process, "\n") {
-		if strings.HasPrefix(line, "| `EC") {
-			row = line
-		}
-	}
-	if row == "" {
-		t.Fatal("assets/rdd/PROCESS.md item table has no `EC` row for the Engineering Constraint record")
-	}
-	for _, phrase := range []string{"Engineering Constraint", "EC-<number>", "Proposed", "Active", "Deactivated", "never a requirement kind"} {
-		if !strings.Contains(row, phrase) {
-			t.Errorf("the PROCESS.md EC row lacks %q: %s", phrase, row)
+	for _, phrase := range []string{"Engineering Constraint", "EC-<number>", "Proposed/Active/Deactivated", "never a requirement kind"} {
+		if !strings.Contains(agents, phrase) {
+			t.Errorf("assets/rdd/AGENTS.md EC entry lacks %q", phrase)
 		}
 	}
 }
@@ -217,11 +204,11 @@ func TestRddConstraintSkillStepsShapesRefusalsAndWrites(t *testing.T) {
 
 	for _, phrase := range []string{
 		"`modernpath constraints create --file <file>` is the skill's only store write",
-		"never accepts, never deactivates, never edits an Active rule's effective text, and never writes from a delegated agent",
+		"The skill never accepts, never deactivates, and never edits an Active rule's effective text.",
 		"Accept and deactivate are the person's acts",
 		"`modernpath constraints accept <ref> --reason \"USER:<date>: ...\"`",
 		"`modernpath constraints deactivate <ref> --reason \"USER:<date>: ...\"`",
-		"forbidden for the skill, as are editing an Active rule's effective text and any store write from a delegated agent",
+		"and are forbidden for the skill, as is editing an Active rule's effective text.",
 		`{"title": "...", "statement": "...", "rationale": "...", "verification_method": "...", "rulebook": "..."}`,
 	} {
 		if !strings.Contains(text, phrase) {
@@ -259,12 +246,9 @@ func TestRddConstraintSkillNamesTheRulebookKeyAndTheReviewersReadNone(t *testing
 	}
 	for _, asset := range []string{
 		"assets/rdd/skills/rdd-pr-review/SKILL.md",
-		"assets/rdd/skills/rdd-cold-review/SKILL.md",
-		"assets/agents/rdd-cold-reviewer.md",
-		"assets/agents/rdd-pr-reviewer.md",
-		"assets/agents-codex/rdd-cold-reviewer.toml",
-		"assets/agents-codex/rdd-pr-reviewer.toml",
-		"assets/rdd/PROCESS.md",
+		"assets/rdd/skills/rdd-epic-plan/SKILL.md",
+		"assets/rdd/skills/rdd-epic-complete/SKILL.md",
+		"assets/rdd/AGENTS.md",
 	} {
 		body, err := assets.ReadFile(asset)
 		if err != nil {

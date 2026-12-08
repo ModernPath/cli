@@ -1,0 +1,27 @@
+# Shared lifecycle and gate rules
+
+These rules apply across all four delivery lanes (**delivery**, **modernization**, **autopilot**, and **small change**) alongside [AGENTS.md](../AGENTS.md). Look up exact commands, flags, JSON schemas, and refusals in `.modernpath/cli-reference.md`.
+
+## Delivery lanes and shared lifecycle
+
+1. **Delivery lane:** Standard planned Epic work running the shared generic Epic lifecycle (`rdd-epic-plan` -> `rdd-epic-build` -> `rdd-epic-complete`).
+2. **Modernization lane (`rdd-modernize`):** Legacy modernization stages (captures, replays, differences, `completion_reads`, post-merge `Prove`, `Accept`, and Release close) layered around pre-intake recording (`rdd-reverse-engineer`) and the shared Epic lifecycle (`rdd-epic-plan` -> `rdd-epic-build` -> `rdd-epic-complete`).
+3. **Autopilot lane (`rdd-autopilot`):** Bounded multi-Epic execution under an explicit human grant (sprint branch, single PR, deferred full verification, reversible defaults as assumptions) layered around `rdd-epic-plan`, `rdd-epic-build`, `rdd-epic-complete`, and authorized narrow release-tip fixes (`rdd-small-change`).
+4. **Small change lane (`rdd-small-change`):** Narrow standalone behavior or test change without an Epic.
+
+Use `rdd-start` to inspect state and classify the lane before editing or verifying. Existing-behavior recording without code or test edits uses `rdd-reverse-engineer` -> `rdd-reverse-engineer-verify` -> `rdd-reverse-engineer-accept`.
+
+## Shared verification and evidence rules
+
+- **Test infrastructure and red-first execution:** Rely on existing test infrastructure and conform with existing testing patterns. For each changed criterion or behavior clause, write or select a focused assertion and run it before implementation to confirm the expected assertion failure (compile, setup, or unrelated failures are not RED). Keep a record of the assertion, command, and observed failure. Never manufacture RED for unchanged behavior or weaken/disable tests to bypass a check.
+- **Minimal change and safety:** Implement the smallest passing change while preserving security, authorization, tenant isolation, and atomic data integrity from the first slice.
+- **Test strength:** After a changed criterion's test passes, verify strength by making a brief hand-made behavioral break to implemented code, confirming the test fails, removing the break before committing, and rerunning without recording the broken run.
+- **User-flow failure diagnosis:** If the upper or user flow fails while lower-level or component tests pass, keep the user requirement open, diagnose the failing flow, and record its actual outcome while retaining applicable lower-level results.
+- **Deterministic gates and model-dependent measurements:** Gate only on deterministic checks (`CriterionTestResult`: `PASS`, `FAIL`, `ERROR`, `SKIP`, `INCONCLUSIVE`; only executed assertion failures are `FAIL`, setup/build errors are `ERROR`). Treat model-dependent runs as reported measurements run near the end, never RED/GREEN obligations; prompt and model tuning is research outside delivery gates.
+- **Traces, proof reuse, and recording:** Verify actual assertions and same-System scoped Traces before recording (counts, metadata, file links, or code inspection alone do not prove execution; skipped tests never count as passing). Reuse applicable current passing proof only when content, tested commit, dependencies, lockfiles, and config remain unchanged (never copy old proof into changed criteria). Record actual current outcomes (`evidence record`, or `epics build record` with `--dry-run` first when bulk-recording) and read back `CriterionTestResults` and Traces.
+
+## Shared gates, constraints, and record closure
+
+- **Independent read-only reviews:** Run each independent review from a context separate from the author and builder, reading only supplied inputs and local sources without modifying files, running builds/tests, making Git writes, or writing to the store. Disclose any omitted bundle part once under limitations without raising a finding for its absence. Do not infer implementation, completion, or merge approval from a review verdict.
+- **Engineering Constraints (`EC-<number>`):** Read System (`scope: system`) and Workspace (`scope: workspace`) Active constraints (`current_revision`); no System rule overrides a Workspace rule unless its own text says so. Cite constraint findings as `EC-<number>` with the revision read; a finding whose only ground is a constraint has severity `note` (informational, blocking no gate). Approved `governed_by` links carry optional `attestation` or `measurement` evidence (`test`-kind links are proved by criteria); nothing gates on link evidence, and `governed_by` traces or evidence never outdate reviews.
+- **Human completion and post-publication closure:** Explicit human completion approval is required to publish accepted requirements atomically as `DONE` with incremented revisions, immutable versions, and released ownership locks. After publication and merge read-back, close only explicitly delivered backlog, gap, or tooling records (`CLOSED by ...`) and read back each disposition. Keep open any record the human asked to keep open with their reason, and leave any unconfirmed `assumption` backlog record routed until a person accepts or rejects it in their own `USER:` words. Merge, deployment, and release remain separate human acts.

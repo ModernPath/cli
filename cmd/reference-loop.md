@@ -1,190 +1,105 @@
 ## Operating the delivery loop
 
-`.modernpath/rdd/PROCESS.md` defines the four Epic gates and required exits. The skills
-under `.modernpath/rdd/skills/` say *what* a pass reads and records. This
-section says *how* the installed `modernpath` binary does it. Nothing here
-changes the process. The server is the only authority: every write is
-attributed to the signed-in person, checked by the server, and read back
-before it is relied on. Each command's section below gives its flags and the
-exact JSON it accepts.
+[AGENTS.md](rdd/AGENTS.md) owns universal delivery rules and lane routing, and [shared gates](rdd/references/shared-gates.md) owns shared verification, evidence, constraint, review, and closure rules across all four lanes. Each linked workflow skill owns its lane or generic lifecycle procedure; look up exact commands, flags, input shapes, and refusals here by table row or section heading on demand rather than reading this whole file upfront. See [Tooling gaps](#tooling-gaps) for unsupported operations. Run commands from the workspace root, one store command per shell call.
 
-### Rules that apply to every command
+Epic IDs are integers; requirements and TestCases use UUIDs. Requirement display
+references include a revision, for example `UR-6-0`. Use UUIDs with `--kind
+user|system` and in JSON files. Input files are JSON objects; `--file -` reads
+standard input where offered. `--json` selects machine output. A refusal exits
+nonzero; server refusals read `<what> (server <status>): <reason>`.
 
-- Run every command from the workspace root. A nested directory that carries its
-  own `.modernpath/config.json` binds to another System or reports
-  `no system_id`.
-- One store command per shell call. Never chain writes and never pipe one
-  write into another.
-- Store writes run only from the agent handling the task. A delegated reviewer
-  or verifier returns findings; the session records them.
-- A read or write the CLI does not offer is a tooling gap. Read the bound
-  System name with `modernpath status`. Only when that name contains
-  `modernpath` (case-insensitive), such as TEST-ModernPath-v1 (105), record
-  the missing capability with `backlog create --file <report.json> --focus` and
-  kind `tooling`. Automatically reported issues in ModernPath Systems must enter
-  the authenticated reporter's focus. Creation and focus are atomic and append
-  a declared lane without clearing other focus; a focus failure creates no report.
-  For other Systems, create no missing-capability report or backlog item.
-  If the CLI command cannot record the item, do not invent another
-  write channel. Never call the API by hand, edit a store file or keep a
-  local ledger. A refused permission is a decision: return it verbatim.
-  Report task incompleteness honestly; this routing rule never makes an
-  unavailable operation successful.
-- Identity: Epics are integers (`epics list`); requirements and test cases
-  are UUIDs. Requirements also have display references such as `UR-6-0` or
-  `SR-12-1`, whose last number is the revision. TestCases use UUID/title. Pass the UUID wherever a command
-  takes `--kind user|system` with an id and in every JSON file; a display
-  reference is for a human-facing read. Never invent, derive or reuse an
-  identity the store has not issued.
-- Input files are JSON objects; `--file -` reads standard input where offered.
-  Follow each command's documented file shape. Unknown-field handling varies
-  by command: `evidence record` rejects removed fields. Read back identities,
-  outcomes and links to confirm the input was retained.
-  Pass `--json` for machine output. A refusal exits non-zero with one error
-  line; a server refusal reads `<what> (server <status>): <reason>`.
-- After each write, read the result back (`epics plan show`, `requirements
-  get`, `traces list`, `evidence latest`) and confirm the expected state
-  before reporting it.
+The handling agent writes through the CLI, uses server-issued identities, and reads
+back each write before retrying. Return a permission refusal as received. See
+[AGENTS.md](rdd/AGENTS.md) for ownership, locks and approval rules.
 
-### Pass to command
+### Operation lookup
 
-| Pass (`PROCESS.md`) | Skill | Commands |
+| Operation | Procedure | Commands |
 |---|---|---|
-| Session entry and scope | `rdd-start` | `status`, `auth status`; `epics get <id> --full --json`; the Epic briefing: `epics briefing <id>` (stored records on the Epic's files, and leads as a separate key); `epics plan show <id> --full --json`; `epics plan history <id>` (what changed since the last session, from the record); `requirements get <uuid> --kind user\|system --full --json`; `evidence latest --target-type requirement --target-id <uuid>`; `traces list --entity-type <kind> --entity-id <uuid>`; the Roadmap: `roadmap show` (each Initiative with its context and the Epics it covers); the planning contexts of the Epic's Release and Initiative: `epics get <id> --fields planning_contexts`; at the same moment the System's Active Engineering Constraints the Epic is held to: `constraints list --state active`, and each one the change may touch with `constraints get <ref>` (the Active text is the current revision, not the row text when a change is pending) |
-| Discover and classify | `rdd-discover` | `requirements search`, `requirements list`, `epics search`, `search`, `read-doc`, `ask`; a product discovery outside the Epic: `backlog create --file`; missing capabilities follow the System-name rule above |
-| Plan | `rdd-plan` | before planning, the Epic briefing first: `epics briefing <id>`, and again with `--path <p>` for each file the change touches (its records are process records; a lead is a place to read, not scope), `roadmap show` for the context of the Initiative the Epic is linked to, and `epics get <id> --fields planning_contexts` for the planning contexts of its Release and Initiative, and at the same moment `constraints list --state active` for the Active Engineering Constraints the plan is held to, with `constraints get <ref>` for the text of each one the change may touch (the current revision), named in the reconnaissance by its EC ref; on a person's word, `roadmap apply --file plan.json` (`--dry-run` first); new behavior: `requirements create --kind user\|system --file`; correct an unowned, never-published draft: `requirements update <uuid\|display-ref> --file` (content fields plus optional replacement criteria and traces arrays; omission preserves them, [] clears them); the Epic: `epics create --file`, `epics update <id> --file` (title, description, scope, non_goals in any state but IN_PROGRESS and IN_REVIEW; outcome_source, impact_assessment and shared_context while PROPOSED only; every edit audited); the Epic's impact assessment, one finding for each published requirement, test case or code file the change alters, replaces or removes: `epics impact add <id> --file` (`epics impact list <id>` reads it; `update` and `remove` change one finding; a missing impact assessment blocks nothing); test definitions before review: `test-cases create --file` (or reuse existing IDs); the plan including `verification`: `epics plan save <id> --file plan.json --reason "<why>"`, then `epics plan show <id> --full --json`; a removal Epic lists each published requirement it retires in the plan's `retire` (`{kind, id, reason}`) and each of its implements traces in `remove_traces`; its domain owner confirms each entry with Confirm removal on Your move, or `epics gates confirm-removal <id> --file` with `{requirement_kind, requirement_id, source, reason?}`; each backlog, gap or tooling record the plan delivers, at plan save and again when a later save adds one: `backlog update <uuid> --file` with `{"disposition":"ROUTED to <epic id>","disposition_ref":"USER:<date>:plan-save"}`, read back with `backlog get <uuid> --json`; when the System has Active Engineering Constraints, after the plan save and before the independent review: `constraints review record <id> --file run.json` (the links the agent proposes and the gaps, for each requirement of the plan; `--requirement <ref>` for one requirement; `--agent <slug>`), `constraints review show <id>` to present the proposals, the gaps and each requirement's link state, and on the person's word `constraints link approve <id> --file approve.json --reason "USER:<date>: ..."` for each requirement's link state, the only writer of `governed_by` traces; before independent review, inspect `epics gates review-bundle <id> --phase implementation --json` and correct structural blockers (a missing review is expected) |
-| Cold review | `rdd-cold-review` | the agent handling the task fetches and retains `epics gates review-bundle <id> --phase plan-ready --json` (its `engineering_constraints` are the System's Active Engineering Constraints with ref, revision and text, read by the reviewer beside `planning_contexts`; a finding about one cites it as `EC-<number>` with the revision read and has severity `note` when the constraint is its only ground; its `link_states` are each plan requirement's link state with its approved links, read beside `engineering_constraints`, and a state that is not approved is the gate's to hold, a note at most) plus source material from `epics plan show --full --json`, `requirements get`, `traces list`, `evidence latest`, and supplies these inputs to the read-only reviewer; the reviewer does not invoke shell commands. The agent handling the task records the exact independent review using `epics gates review <id> --file`, then runs `epics gates check <id> --phase plan-ready --json` once and presents the exact plan, review and blockers to the human, even when blocked; do not revise or repeat review before that decision, except the full review before approval; human-directed finding resolutions, including notes the human leaves to the build, use `epics gates resolve <id> --file`; a human-requested plan revision uses `epics plan save`, one new review, the full review before approval when it is due, and another human decision; a product finding outside the Epic becomes a `backlog create` record; missing capabilities follow the System-name rule above |
-| Implementation approval | `rdd-entry-review` | run `epics gates check <id> --phase implementation --json` once; present the current plan, decisions, review findings and blockers, and each requirement's link state from `constraints review show <id>` (a `constraint_review` blocker names the requirements whose link state is missing or outdated with its cause; only the person's `constraints link approve` clears it); wait for the human to approve eligible content, request revision or further review, or reject; after eligible approval, `epics plan approve-implementation <id> --reason "USER:<date>: <answer>"`; read back IN_PROGRESS and requirement ownership. Upload no plan or presentation. |
-| Implement | `rdd-build` | before the first change, `epics get <id> --fields planning_contexts` and `constraints list --state active`, with `constraints get <ref>` for each Active Engineering Constraint the change may touch (the current revision); before building, `epics gates presentation <id> --json` for `changes_since_approval` and `assumed_defaults`; run the focused assertion before implementation, confirm the expected failure, then implement and run focused checks. Record current criterion/TestCase outcomes with `evidence record --file`. After a delegated build, `epics build record <id> --file <build handoff>` (first with `--dry-run`) records the build's code and test-file traces, its outcomes read from the test result files, and its assumed defaults in one write. |
-| Verify | `rdd-verify` | Run the Epic's minimal tests; record actual criterion outcomes and read back `evidence latest`. The full run is the sprint pull request's CI or the project's full-run command. Builds and regressions are development checks. Then read the Epic's link states (`constraints review show <id> --json`) and record the session's attestation of each attestation-kind link with `constraints link attest <id> --file evidence.json --agent <slug>` (the slug the session uses for its other `--agent` writes: the model, the HEAD the checks ran at, the files read, the rationale and a confidence high, medium or low with its line), after reading the constraint's current text (`constraints get <ref>`; its verification method, when written, says what evidence it expects) and the code the requirement's traces name; a measurement-kind link's value against its target when the plan says how it is measured, else report that it is not measured; never a test-kind link, which its criteria prove. A person's attestation is theirs, on their words: `constraints link attest <id> --file evidence.json --reason "USER:<date>: ..."`. The mark, Met by test, Attested, Measured or No evidence yet, is read back with `constraints review show <id>`; nothing gates on it. |
-| Review, publish and complete | `rdd-completion-review` | wait for a passing full run of the sprint pull request, then finish evidence before independent code review; `epics gates review-bundle <id> --json` supplies current facts; record the actual verdict with `epics gates review <id> --file` (phase implementation, scope_implemented true). Resolve findings with `epics gates resolve`; `epics gates check <id> --phase completion-review --json`; `epics plan submit-review <id> --reason`; `epics gates check <id> --phase completion --json`; `epics gates presentation <id> --json` presents current facts. Present each requirement's link state with `constraints review show <id>` beside the evidence (an Epic in review keeps its approved states; a newer constraint revision is a note) and each link's mark beside its link state (Met by test, Attested by <person> on <date> · agent <slug> (<confidence>), Measured <value> <unit> against <target>, No evidence yet; `constraints review show <id>` prints one indented line per link), which the completion presentation carries as `review.link_states[].link_state.links[].evidence`; no review writes evidence: the implementation reviewer raises a finding for an attestation-kind link with no evidence or a weak one, as for a criterion with thin proof, and a person who agrees attests on their own words with `constraints link attest <id> --file evidence.json --reason "USER:<date>: ..."`. The human separately decides: `epics plan approve-completion <id> --reason "USER:..."`, or, for "not yet", `epics plan return-to-implementation <id> --reason "USER:..."`. Both send only a decision, recheck current state and preserve ownership rules. A return can succeed when readiness fails. Read back DONE, versions and released ownership, or IN_PROGRESS with the same approval. Then, for each backlog, gap or tooling record routed to the Epic, use `backlog update <uuid> --file` to record {"disposition":"CLOSED by <epic id>","disposition_ref":"USER:<date>:completion"} and read it back. An assumed default is never closed by the Epic: it stays routed until a person accepts or rejects it with their own words as the `USER:` source (`ACCEPTED with USER:<their words>`, `REJECTED with USER:<their words>`). Changed scope requires an explicit `epics plan return-to-planning <id> --reason "USER:..."`, renewed planning/review/approval. Every plan write supports optional --agent attribution. |
-| PR review | `rdd-pr-review` | read the pull request with `gh` (base and head, commits, changed files, checks; without `gh`, the branch against its base with `git`); for each Epic the pull request delivers, `epics get <id> --full --json`, `epics plan show <id> --full --json` and `epics gates review-bundle <id> --phase implementation --json` (its `engineering_constraints` are the Active constraints' current revisions), retained as files for the read-only reviewer `rdd-pr-reviewer`; with no Epic, `constraints list --state active --json` (the Active list carries the System's rules and the Workspace's, each tagged by scope) and `constraints get <ref> --json`, assessing the current revision, not the row text when a change is pending; the review is returned in chat with findings by severity, intent verdict, constraint assessment (each cited `EC-<number>` with its revision), checks and limits; no store command writes, no review is recorded, posting to GitHub only on the person's request |
-| Discoveries and blockers | `rdd-triage` | `backlog create --file` (`kind`: `backlog` or `gap` for product discoveries; `tooling` for missing capabilities only under the System-name rule above; `assumption` for an assumed default, the default as `title` and its question as `observation`); a record a plan delivers is routed in the store, not by naming it in a plan body: `backlog update <uuid> --file` with `{"disposition":"ROUTED to <epic id>","disposition_ref":"USER:<date>:plan-save"}`, read back with `backlog get <uuid> --json`; use this template only for a backlog, gap or tooling record and for an assumed default's first routing, to the Epic being built; moving an assumed default that is already routed needs the person's own words as the `USER:` source in `disposition_ref`; `requirements obsolete <uuid> --kind … --reason`, or `requirements obsolete --file` for an all-or-nothing batch of up to 200; `requirements set-context`; changed active scope: explicit human `epics plan return-to-planning <id> --reason "USER:..."`, then revise, review and re-approve; DONE needs a follow-up Epic |
-| Constraints | `rdd-constraint` | an Engineering Constraint is a rule of the System in a person's words, ref `EC-<number>`, states proposed, active and deactivated; a Workspace constraint is written once at the Workspace and binds every System in it: `--workspace` on `constraints create`, `update`, `discard`, `delete`, `accept` and `deactivate` addresses the Workspace route and sends no System, and a Workspace admin accepts and deactivates it; the skill restates the rule with the person, drafts the file (`{"title","statement","rationale","verification_method"}`, plus the optional key `rulebook`, the name of the Rulebook the rule is filed in, or null; the CLI resolves the name through the rulebooks list, the System's own first then the Workspace's, and sends `rulebook_id`) and, on the person's word, runs `constraints create --file` (its only store write), then reads the ref and the proposed state back with `constraints get <ref>`; a correction before acceptance: `constraints update <ref> --file` (on an active constraint this is a pending change; `constraints discard <ref>` drops it); the person's own decisions, never an agent's: `constraints accept <ref> --reason "USER:<date>: ..."` (writes the revision every Epic is held to) and `constraints deactivate <ref> --reason "USER:<date>: ..."`; `constraints delete <ref>` removes a proposed or deactivated constraint; reads: `constraints list [--state proposed\|active\|deactivated] [--workspace]` (`--state active` is what every Epic is held to; without `--workspace` the System's constraints and the Workspace's together, each row with its scope after the state and its Rulebook after the revision, `-` when Not in a Rulebook) and `constraints get <ref>` (scope, rulebook, row text, current revision, revisions and audit events; the ref resolves across both scopes); every write takes `--agent <slug>`; Rulebooks, customer-named ordered lists of constraints for reading that the review, the link state and the gate never read: `rulebooks list [--workspace]` (`name  scope  rules`), `rulebooks create <name>`, `rulebooks rename <name> <new name>`, `rulebooks reorder <name>...`, `rulebooks delete <name>` (unfiles the rules in it, printing the count), each resolving a name case-insensitively through the list read of its route and taking `--workspace`, `--agent` and `--json`; `constraints list --rulebook <name>` keeps the rules filed in one; the constraint review of an Epic plan: `constraints review record <epic-id> --file run.json [--requirement <ref>] [--agent <slug>]` (the proposed links and the gaps; no trace), `constraints review show <epic-id> [--requirement <ref>]` (one line per requirement with its link state: Never reviewed, Review proposed, Approved on <date> by <person>, Outdated with its cause), and the person's `constraints link approve <epic-id> --file approve.json --reason "USER:<date>: ..." [--requirement <ref>]`, the only writer of `governed_by` traces; the evidence behind an approved link (Epic 557): `constraints link attest <epic-id> --file evidence.json [--requirement <ref>] [--agent <slug>] [--reason "USER:<date>: ..."] [--git-sha <sha>]` records an attestation or a measurement as audit events on the link's `governed_by` trace, the file `{"evidence":[{"requirement":"SR-5139","constraint":"EC-7","kind":"attestation","model":"...","rationale":"...","confidence":"high","confidence_reason":"...","files":["..."]}]}` or a measurement entry `{"requirement":"SR-5139","constraint":"EC-7","kind":"measurement","value":120,"unit":"ms","target":"at most 200 ms"}`; without `--agent` the person's form on `--reason "USER:..."`, with `--agent <slug>` the agent's form (model, rationale, confidence and its reason, or value and target), the commit from the connected repository's HEAD (the workspace root the CLI is bound to, whatever the current directory) or `--git-sha`; the approved kind decides what a link takes and a test-kind link takes none (its criteria prove it); the mark is derived on read, Met by test, Attested by <person> on <date> · agent <slug> (<confidence>) (the person first; only the forms recorded), Measured <value> <unit> against <target> or No evidence yet, printed by `constraints review show` under the requirement's line as `  EC-<n> rev <r>  <kind>  <mark>` and by `requirements get <ref> --fields link_state` after the kind; nothing gates on it; a requirement's state: `requirements get <ref> --fields link_state`; its traces: `traces list --relation governed_by` |
-| Record existing behavior | `rdd-reverse-engineer` | `requirements contexts` (the System's list of contexts; every recorded requirement takes a listed code and leaves the name out, or a new code and name no listed context has), `reverse-engineer schema`, then `reverse-engineer check --dir groups` (offline), then `reverse-engineer record --file group.json` or `reverse-engineer record --dir groups` for a folder; read back `requirements get --full`, `traces list`; regroup a recorded requirement with `requirements set-context` or `requirements update` |
-| Verify existing behavior | `rdd-reverse-engineer-verify` | Read `reverse-engineer review`; reuse complete current proof or run required tests and record each criterion/TestCase outcome. |
-| Accept existing behavior | `rdd-reverse-engineer-accept` | `reverse-engineer review --file selection.json --json`; present current facts; the human decides; `reverse-engineer accept --file acceptance.json` sends requirements (kind/id), source and reason only. The server checks current eligible facts under locks. |
-| Modernize a legacy system | `rdd-modernize` | the Release's legacy system and reference revision: `roadmap show`; the kept and changed legacy requirements: `roadmap selection --initiative <id> --json`; from a folder bound to the legacy system: the capture test case with `test-cases create --file`, its `relates` traces to its capture script, the legacy files it exercises and the requirement with `reverse-engineer record --file`; from a folder bound to the new system (in place, the legacy system itself): the capture run with `modernization record --release-id <id> --file capture.json`, its entry with `criterion_ids` an empty list; run in the git checkout that holds the run's commit, the capture carries its commit chain and names the commit by its full id, elsewhere it carries none; read back with `modernization history --system-id <legacy system id> --commit <sha>` and `traces list`; the replay and its break test with `test-cases create --file`, their traces to their files with `reverse-engineer record --file`, then `roadmap recording --file recordings.json` (`--dry-run` first; `--release <id>` when several open Modernization Releases replace the legacy system; `--agent <slug>`), read back with `traces list --entity-type test_case --entity-id <replay uuid>`; the proof: `roadmap proof --initiative <id>`; on the person's explicit word only, with the person's own words as the USER: source and as the words, `roadmap accept-lower-level --file accept.json --agent <slug>` for a row proved below the agreed level |
+| Session entry | [rdd-start](rdd/skills/rdd-start/SKILL.md) | `status`, `auth status`, `epics get <id> --full --json`, `epics briefing <id>` (stored records on the Epic's files, and leads as a separate key), `epics plan show <id> --full --json`, `epics plan history <id>`, `requirements get <uuid> --kind user\|system --full --json`, `evidence latest --target-type requirement --target-id <uuid>`, `traces list --entity-type <kind> --entity-id <uuid>`, `roadmap show`, `epics get <id> --fields planning_contexts`, `constraints list --state active`, `constraints get <ref>`. |
+| Small change | [rdd-small-change](rdd/skills/rdd-small-change/SKILL.md) | `requirements search`, `requirements get <uuid> --kind user\|system --full --json`, `requirements create --kind user\|system --file`, `requirements update <uuid\|display-ref> --file`, `requirements proposal save`, `requirements proposal get <uuid> --kind user\|system`, `test-cases create --file`, `traces list`, `traces remove`, `evidence record --file`, `evidence latest`, `backlog update <uuid> --file`. |
+| Epic plan, review and approval | [rdd-epic-plan](rdd/skills/rdd-epic-plan/SKILL.md) | Discovery and planning: read the Epic briefing first (`epics briefing <id>`, and again with `--path <p>` for each file the change touches; its records are process records and a lead is a place to read, not scope), `requirements search`, `requirements list`, `epics search`, `search`, `read-doc`, `ask`, `backlog create --file`, `roadmap show`, `epics get <id> --fields planning_contexts`, `roadmap open-for-change --initiative <id>\|--release <id> --reason "<why>"`, `constraints list --state active`, `constraints get <ref>` (cite the EC ref), `roadmap apply --file plan.json [--dry-run]`, `requirements create --kind user\|system --file`, `requirements update <uuid\|display-ref> --file`, `epics create --file`, `epics update <id> --file`, the Epic's impact assessment (one finding per altered, replaced or removed published requirement, test case or code file; missing assessment blocks nothing): `epics impact add <id> --file` (`epics impact list <id>`, `update`, `remove`), `test-cases create --file`, `epics plan save <id> --file plan.json --reason "<why>"`, `epics plan show <id> --full --json`, `epics plan history <id>`. A removal plan lists `{kind, id, reason}` in `retire` and trace IDs in `remove_traces`; an authorized workspace member confirms each entry with `epics gates confirm-removal <id> --file` (`{requirement_kind, requirement_id, source, reason?}`). Route delivered backlog records with `backlog update <uuid> --file` using `{"disposition":"ROUTED to <epic id>","disposition_ref":"USER:<date>:plan-save"}`. When active constraints apply, record proposed constraint links and gaps after saving the plan and before the independent review with `constraints review record <id> --file run.json`, read link states with `constraints review show <id>`, and on the person's decision run `constraints link approve <id> --file approve.json --reason "USER:<date>: ..."`. Independent plan review: `epics gates review-bundle <id> --phase plan-ready --json`, `epics gates review <id> --file`, `epics gates resolve <id> --file`, `epics gates check <id> --phase plan-ready --json` (read `engineering_constraints` beside `planning_contexts`; cite `EC-<number>` and revision, with severity `note` when the constraint is the only ground; read each requirement's approved links and `link_states`; present findings and do not revise or repeat review before the human decides, except the full review before approval when due). Initiative round review: `initiative review-bundle <initiative-id> --epics <id,id> --phase plan-ready --json`, `initiative review <initiative-id> --file <json>` with `phase: plan` and one `members` entry per Epic in the bundle, then `initiative check <initiative-id> --epics <id,id> --phase plan-ready --json`. Implementation approval: `epics gates check <id> --phase implementation --json`; present each requirement's link state from `constraints review show <id>` (only the person's `constraints link approve` clears the `constraint_review` blocker); on human approval, `epics plan approve-implementation <id> --reason "USER:<date>: <answer>"`. Return to planning: `epics plan return-to-planning <id> --reason "USER:..."`. |
+| Epic build and verify | [rdd-epic-build](rdd/skills/rdd-epic-build/SKILL.md) | `epics get <id> --fields planning_contexts`, `constraints list --state active`, `constraints get <ref>`, `epics gates presentation <id> --json`, `traces list`, `evidence record --file`, `evidence latest`; for bulk recording from test reports, use `epics build record <id> --file <build handoff>` with `--dry-run` first, then without it. Run the Epic's minimal tests; record actual criterion outcomes and read back `evidence latest`. The full run is the pull request's CI or the project's full-run command. Builds and regressions are development checks. Then read the Epic's link states (`constraints review show <id> --json`) and record the session's attestation of each attestation-kind link with `constraints link attest <id> --file evidence.json --agent <slug>` (the slug the session uses for its other `--agent` writes: the model, the HEAD the checks ran at, the files read, the rationale and a confidence high, medium or low with its line), after reading the constraint's current text (`constraints get <ref>`; its verification method, when written, says what evidence it expects) and the code the requirement's traces name; a measurement-kind link's value against its target when the plan says how it is measured, else report that it is not measured; never a test-kind link, which its criteria prove. A person's attestation is theirs, on their words: `constraints link attest <id> --file evidence.json --reason "USER:<date>: ..."`. The mark, Met by test, Attested, Measured or No evidence yet, is read back with `constraints review show <id>`; nothing gates on it. Triage discoveries and backlog records with `backlog create --file`, `backlog update <uuid> --file`, `backlog get <uuid> --json`, `requirements obsolete <uuid> --kind … --reason`, `requirements obsolete --file`, `requirements set-context`. |
+| Epic completion | [rdd-epic-complete](rdd/skills/rdd-epic-complete/SKILL.md) | Wait for a passing full run for the change when code or tests change, then finish evidence before independent code review; `traces list`, `epics gates review-bundle <id> --phase implementation --json`, `epics gates review <id> --file`, `epics gates resolve <id> --file`, `epics gates check <id> --phase completion-review --json`, `epics plan submit-review <id> --reason`, `epics gates check <id> --phase completion --json`, `epics gates presentation <id> --json`. Record the human decision with `epics plan approve-completion <id> --reason "USER:..."` or `epics plan return-to-implementation <id> --reason "USER:..."`. Close delivered backlog, gap or tooling records (never an assumption) with `backlog update <uuid> --file` using `{"disposition":"CLOSED by <epic id>","disposition_ref":"USER:<date>:completion"}`. Present each requirement's link state from `constraints review show <id>` beside its evidence (an Epic in review keeps its approved states; a newer constraint revision is a note) and each link's mark beside its link state (Met by test, Attested by <person> on <date> · agent <slug> (<confidence>), Measured <value> <unit> against <target>, No evidence yet; `constraints review show <id>` prints one indented line per link), which the completion presentation carries as `review.link_states[].link_state.links[].evidence`; no review writes evidence: the implementation reviewer raises a finding for an attestation-kind link with no evidence or a weak one, as for a criterion with thin proof, and a person who agrees attests on their own words with `constraints link attest <id> --file evidence.json --reason "USER:<date>: ..."`. |
+| Autopilot sprint | [rdd-autopilot](rdd/skills/rdd-autopilot/SKILL.md) | `autopilot create --file grant.json --json`, `backlog create --file` (`kind: assumption`), `backlog update <uuid> --file` (`{"disposition":"ROUTED to <epic id>"}`), `epics build record <id> --file <handoff>`, `evidence record --file`, `evidence latest`. |
+| Constraints | [rdd-constraint](rdd/skills/rdd-constraint/SKILL.md) | An Engineering Constraint is a rule of the System in a person's words, ref `EC-<number>`, states proposed, active and deactivated; a Workspace constraint is written once at the Workspace and binds every System in it: `--workspace` on `constraints create`, `update`, `discard`, `delete`, `accept` and `deactivate` addresses the Workspace route and sends no System, and a Workspace admin accepts and deactivates it; the skill restates the rule with the person, drafts the file (`{"title","statement","rationale","verification_method"}`, plus the optional key `rulebook`, the name of the Rulebook the rule is filed in, or null; the CLI resolves the name through the rulebooks list, the System's own first then the Workspace's, and sends `rulebook_id`) and, on the person's word, runs `constraints create --file` (its only store write), then reads the ref and the proposed state back with `constraints get <ref>`; a correction before acceptance: `constraints update <ref> --file` (on an active constraint this is a pending change; `constraints discard <ref>` drops it); the person's own decisions, never an agent's: `constraints accept <ref> --reason "USER:<date>: ..."` (writes the revision every Epic is held to) and `constraints deactivate <ref> --reason "USER:<date>: ..."`; `constraints delete <ref>` removes a proposed or deactivated constraint; reads: `constraints list [--state proposed\|active\|deactivated] [--workspace]` (`--state active` is what every Epic is held to; without `--workspace` the System's constraints and the Workspace's together, each row with its scope after the state and its Rulebook after the revision, `-` when Not in a Rulebook) and `constraints get <ref>` (scope, rulebook, row text, current revision, revisions and audit events; the ref resolves across both scopes); every write takes `--agent <slug>`; Rulebooks, customer-named ordered lists of constraints for reading that the review, the link state and the gate never read: `rulebooks list [--workspace]` (`name  scope  rules`), `rulebooks create <name>`, `rulebooks rename <name> <new name>`, `rulebooks reorder <name>...`, `rulebooks delete <name>` (unfiles the rules in it, printing the count), each resolving a name case-insensitively through the list read of its route and taking `--workspace`, `--agent` and `--json`; `constraints list --rulebook <name>` keeps the rules filed in one; the constraint review of an Epic plan: `constraints review record <epic-id> --file run.json [--requirement <ref>] [--agent <slug>]` (the proposed links and the gaps; no trace), `constraints review show <epic-id> [--requirement <ref>]` (one line per requirement with its link state: Never reviewed, Review proposed, Approved on <date> by <person>, Outdated with its cause), and the person's `constraints link approve <epic-id> --file approve.json --reason "USER:<date>: ..." [--requirement <ref>]`, the only writer of `governed_by` traces; the evidence behind an approved link (Epic 557): `constraints link attest <epic-id> --file evidence.json [--requirement <ref>] [--agent <slug>] [--reason "USER:<date>: ..."] [--git-sha <sha>]` records an attestation or a measurement as audit events on the link's `governed_by` trace, the file `{"evidence":[{"requirement":"SR-5139","constraint":"EC-7","kind":"attestation","model":"...","rationale":"...","confidence":"high","confidence_reason":"...","files":["..."]}]}` or a measurement entry `{"requirement":"SR-5139","constraint":"EC-7","kind":"measurement","value":120,"unit":"ms","target":"at most 200 ms"}`; without `--agent` the person's form on `--reason "USER:..."`, with `--agent <slug>` the agent's form (model, rationale, confidence and its reason, or value and target), the commit from the connected repository's HEAD (the workspace root the CLI is bound to, whatever the current directory) or `--git-sha`; the approved kind decides what a link takes and a test-kind link takes none (its criteria prove it); the mark is derived on read, Met by test, Attested by <person> on <date> · agent <slug> (<confidence>) (the person first; only the forms recorded), Measured <value> <unit> against <target> or No evidence yet, printed by `constraints review show` under the requirement's line as `  EC-<n> rev <r>  <kind>  <mark>` and by `requirements get <ref> --fields link_state` after the kind; nothing gates on it; a requirement's state: `requirements get <ref> --fields link_state`; its traces: `traces list --relation governed_by`. |
+| Record existing behavior | [rdd-reverse-engineer](rdd/skills/rdd-reverse-engineer/SKILL.md) | `requirements contexts`, `reverse-engineer schema`, `reverse-engineer check --dir groups` (offline), `reverse-engineer record --file group.json` or `reverse-engineer record --dir groups`, `requirements get --full`, `traces list`, `requirements set-context`. |
+| Verify existing behavior | [rdd-reverse-engineer-verify](rdd/skills/rdd-reverse-engineer-verify/SKILL.md) | `reverse-engineer review`, `evidence record --file`, `evidence latest`, `traces list`. |
+| Accept existing behavior | [rdd-reverse-engineer-accept](rdd/skills/rdd-reverse-engineer-accept/SKILL.md) | `reverse-engineer review --file selection.json --json`; on human acceptance, `reverse-engineer accept --file acceptance.json` sends requirement kind/id, source and reason. The server checks eligibility under locks. |
+| PR review | [rdd-pr-review](rdd/skills/rdd-pr-review/SKILL.md) | Read the pull request with `gh` (base and head, commits, changed files, checks; without `gh`, the branch against its base with `git`); for each Epic the pull request delivers, `epics get <id> --full --json`, `epics plan show <id> --full --json` and `epics gates review-bundle <id> --phase implementation --json` (its `engineering_constraints` are the Active constraints' current revisions), retained as files for a read-only review via [rdd-pr-review](rdd/skills/rdd-pr-review/SKILL.md) in a context independent of the author; with no Epic, `constraints list --state active --json` and `constraints get <ref> --json`, assessing the current revision, not the row text when a change is pending; the review is returned in chat with findings by severity, intent verdict, constraint assessment (each cited `EC-<number>` with its revision), checks and limits; no store command writes, no review is recorded, posting to GitHub only on the person's request. The Active list includes the System's and Workspace's constraints, tagged by scope. |
+| Modernize a legacy system | [rdd-modernize](rdd/skills/rdd-modernize/SKILL.md) | The Release's legacy system and reference revision: `roadmap show`; the kept and changed legacy requirements: `roadmap selection --initiative <id> --json`; from a folder bound to the legacy system: the capture test case with `test-cases create --file`, its `relates` traces to its capture script, the legacy files it exercises and the requirement with `reverse-engineer record --file`; from a folder bound to the new system (in place, the legacy system itself): the capture run with `modernization record --release-id <id> --file capture.json`, its entry with `criterion_ids` an empty list; run in the git checkout that holds the run's commit, the capture carries its commit chain and names the commit by its full id, elsewhere it carries none; read back with `modernization history --system-id <legacy system id> --commit <sha>` and `traces list`; the replay and its break test with `test-cases create --file`, their traces to their files with `reverse-engineer record --file`, then `roadmap recording --file recordings.json` (`--dry-run` first; `--release <id>` when several open Modernization Releases replace the legacy system; `--agent <slug>`), read back with `traces list --entity-type test_case --entity-id <replay uuid>`; the proof: `roadmap proof --initiative <id>`; on the person's explicit word only, with the person's own words as the USER: source and as the words, `roadmap accept-lower-level --file accept.json --agent <slug>` for a row proved below the agreed level. |
 
-Declare each required question with `epics gates declare-decision <id> --file`
-using `{"question":"..."}` while PROPOSED. Read back the retained definition's
-`content.id`, add that issued UUID to `plan.verification.decisions` with
-`epics plan save`, then record the actual human answer. Never invent decision IDs.
-Several questions or answers go in one call as `{"items":[...]}` of the same
-objects (at most 200, no duplicates); the batch writes all or nothing, returns
-the ids in input order, and a refusal names `item <index>`.
-The review bundle retains the question definition beside its effective answer.
+For an assumed default, `backlog create --file` takes `kind: assumption`, the
+default as `title`, and its question as `observation`. Under an autopilot grant,
+first routing uses `backlog update <uuid> --file` with
+`{"disposition":"ROUTED to <epic id>"}`; later routing changes need the
+person's `USER:` words in `disposition_ref`. Record `ACCEPTED with USER:<their words>` or
+`REJECTED with USER:<their words>` only for the person's answer to that assumption.
 
-A human answer is recorded as the `--reason` (`USER:<date>: …`) of the
-approval, return or acceptance that applies it; the human's "not yet" at
-completion review is the `--reason` of `epics plan return-to-implementation`,
-without a presentation upload.
-`epics gates review` records independent reviews; `epics gates decision` records
-answers to declared decisions before the independent plan review, using `decision_id`, `answer` and a `USER:` source,
-only while PROPOSED. The latest attributable answer for each declared decision
-is in the review bundle. A new or changed answer puts the plan review out of
-date; the same answer recorded again does not. Present the change to the human, who directs renewed review before approval. Implementation approval
-freezes answers; changed intent requires separately approved work.
+With `epics gates review <id> --file`, supply `phase`, `reviewer_context`,
+`reason`, `criteria`, `obligations`, `findings` and `scope_implemented` as
+specified by `epics gates --help`.
+A human's not-yet returns IN_REVIEW to IN_PROGRESS on current state. The reason
+is required even when readiness fails. The Epic retains ownership.
+
+`epics gates presentation <id> --json` includes `changes_since_approval` and
+`assumed_defaults`.
+
+`epics plan submit-review <id> --reason` moves the Epic and its delivery
+requirements to IN_REVIEW. Retirement targets keep their prior lifecycle status.
+It succeeds when the caller holds every affected IN_PROGRESS requirement and releases those locks. Delivery requirements outside the
+active Release need a reviewed `--release-choice` file.
+
+A new or changed answer puts the plan review out of date; the same answer recorded again does not.
 Record a human grant with `autopilot create --file grant.json --json`.
 Input requires `epic_ids`, `expires_at` (RFC3339), `exclusions` ([] if none),
 and the human's `USER:` source. The response confirms the saved grant and its
 server-assigned identity, grantor and recording time. A grant is separate from
 implementation/completion approval and never authorizes merge, deployment or release.
 
-The four named server checks use `epics gates check <id> --phase
-plan-ready|implementation|completion-review|completion [--git-sha <full-sha>] [--json]`.
-Each explicit check records its result and blockers in the Audit Trail with the
-actor, server time, Git SHA source and known dirty status. The CLI defaults to
-checkout HEAD; `--git-sha` supplies an explicit full 40- or 64-character SHA
-with unknown dirty status. Outside Git, SHA is recorded as unavailable. The SHA
-is caller-supplied trace information, not a server-verified repository revision.
-Passing and blocked checks are recorded. Audit failure returns an error. Checks
-return all specific blockers and responsible RDD skills, and exit nonzero when
-blocked. Reading a preview or review bundle records no check. A check does not
-change Epic lifecycle or grant human approval. Repeat a planning check only after
-a relevant condition changes. Gate checks and finding resolutions do not themselves
-require another independent review; resuming a session reuses the recorded review.
-Declare `plan.verification` before approval; see `epics gates --help` for its
-criteria, test cases, boundaries and decisions shape. Completion reads current
-criterion proof and requires an independent implementation review. Human
-implementation and completion approvals remain separate.
-The implementation and completion-review checks report affected requirements
-held by another person or unassigned. The recorded report belongs to its actor.
+Declare questions with `epics gates declare-decision <id> --file` using
+`{"question":"..."}`; use the returned `content.id` in
+`plan.verification.decisions`. Record answers with `epics gates decision` using
+`decision_id`, `answer` and a `USER:` source. Both commands accept
+`{"items":[...]}` batches of up to 200 without duplicates; the batch is atomic,
+returns IDs in input order and identifies a refused `item <index>`. The review
+bundle includes each definition and its effective answer.
 
-An existing-behavior Epic declares its mode and reason. Check current passing
-results and scoped requirement, criterion, TestCase and source Traces. Product
-or test changes use ordinary implementation.
-Use epics retire <id> to retire an unnecessary Epic while preserving requirements
-and history; the server refuses an Epic that owns approved requirement changes.
+`epics gates check <id> --phase plan-ready|implementation|completion-review|completion
+[--git-sha <full-sha>] [--json]` records passing and blocked checks. The CLI
+uses checkout HEAD by default; `--git-sha` accepts a full 40- or 64-character
+SHA with unknown dirty status. Outside Git the SHA is unavailable. The SHA is
+caller-supplied, not server-verified. Audit failure returns an error; a blocked
+check exits nonzero. Implementation and completion-review checks report affected requirements held by another person or unassigned. The recorded report belongs to its actor. Previews and review bundles record no check.
 
-Record actual outcomes with `evidence record --file` for a criterion and its
-TestCases. A batch may update up to 50 criteria with up to 500 tests each, in
-one atomic request. The latest committed outcome for each pair is current.
-Identical retries retain identities. The server checks scope, Epic ownership and
-the caller's work locks on all affected `IN_PROGRESS` requirements.
-Material current criterion outcome changes in review scope outdate the Epic
-review. Identical retries change nothing. Modernization history leaves the
-review current. Reviewed content, code or structural relationship changes also
-require renewed review. Record finding resolutions.
-A member must hold every affected active requirement to record proof, submit
-review or return work to planning.
+`evidence record --file` accepts up to 50 criteria with up to 500 tests each in
+one atomic request. Identical retries retain identities. Scope and active Epic
+ownership are checked. A member must hold every affected active requirement to record proof, submit
+review or return work to planning. Use `evidence latest` for current outcomes.
 
-The session records independent review as phase, reviewer context, criterion and
-obligation IDs, findings, scope implementation confirmation and reason. Store no
-presentation. The server derives applicability from current state and existing
-semantic changes. Context and reason attest separate review work.
-
-To revise an IN_PROGRESS or IN_REVIEW Epic, obtain the human's explicit return
-to planning decision. The member who records it must hold all affected active requirements.
+For a human-authorized return to planning, the member who holds all affected active requirements runs:
 
 ```sh
 modernpath epics plan return-to-planning <id> --reason "USER:<actual decision and reason>" [--carry-decision <decision-id> ...]
 ```
 
-The optional `--agent <slug>` names the agent on the Epic and requirement audit
-events; without it the signed-in person is recorded as the actor. The payload
-actor is separate from the approved plan and return decision.
+`--agent <slug>` attributes Epic and requirement audit events to an agent;
+otherwise the signed-in person is the actor. The atomic return records
+`carry_decisions` and leaves published content and accepted versions intact.
+Stale content, ownership conflicts and failed writes leave state unchanged.
+For the effects on proof and review, see [AGENTS.md](rdd/AGENTS.md) and
+[rdd-epic-plan](rdd/skills/rdd-epic-plan/SKILL.md). `epics gates recover-legacy` is limited
+to active plans without verification obligations and accepts
+`{"source":"USER:...","reason":"..."}`. `epics retire <id>` preserves
+requirements and history and refuses Epics owning approved changes.
 
-The operation atomically
-returns the Epic and its selected requirements to PROPOSED, withdraws approval
-and releases ownership. The Audit Trail retains the actor, time, reason, prior
-state, withdrawn approval attribution, the criteria snapshot and the carried
-decisions (`carry_decisions`). Published content, revisions and accepted requirement versions remain intact. Stale content, ownership conflicts and failed writes leave everything unchanged. DONE stays
-closed; create a follow-up Epic.
+### Tooling gaps
 
-Return clears current proof for each published criterion whose approved meaning
-differs from its published meaning; unchanged criterion proof remains current.
-Removed unpublished criteria lose their proof. Read back the return, revise the
-draft, answer newly declared decisions, record a new plan review and obtain human
-implementation approval. Retest each changed published criterion after reapproval. A new
-independent implementation review and separate completion approval are required.
-
-`epics gates recover-legacy` remains a compatibility command limited to active
-plans without verification obligations. It takes
-`{"source":"USER:...","reason":"..."}`;
-normal replanning uses `epics plan return-to-planning`.
-
-### Lifecycle, as the commands see it
-
-```text
-epics create             -> Epic PROPOSED
-epics plan save          -> saved plan (PROPOSED only; repeat to revise; `epics plan history` lists every revision)
-epics gates confirm-removal -> removal_confirmation for one retire entry (PROPOSED only; a changed reason needs a new one)
-plan approve-implementation -> Epic IN_PROGRESS; named requirements IN_PROGRESS, owned by the Epic with approval attributed to the person; outside-active-Release requirements require a reviewed --release-choice file
-plan return-to-planning  -> active Epic and selected requirements PROPOSED; approval withdrawn; ownership released; listed decisions and unchanged RED carry
-plan submit-review       -> Epic and owned requirements IN_REVIEW when the caller holds every affected IN_PROGRESS requirement; clears the locks
-epics gates presentation -> the completion bundle the human answers (read-only, Epic IN_REVIEW)
-plan return-to-implementation --reason "USER:..." -> Epic and owned requirements IN_PROGRESS (the human's "not yet"); plan, approval and ownership kept; outside-active-Release requirements require a reviewed --release-choice file
-
-plan approve-completion  -> approved content published: revision +1, immutable version; Epic DONE; ownership released
-reverse-engineer record  -> requirements PROPOSED at revision 0, with their traces
-reverse-engineer accept  -> unowned PROPOSED requirements DONE: revision +1, an existing_behavior version
-```
-
-A requirement owned by an Epic (`change_epic_id` set) is not accepted,
-obsoleted, regrouped or planned elsewhere until that Epic completes or explicitly
-returns to planning. Epic content and the plan are read-only in `IN_PROGRESS`
-and `IN_REVIEW`; the human-authorized return ends approval before edits.
+For a missing CLI capability, read the bound System name with `modernpath status`.
+If the name contains `modernpath` (case-insensitive), run
+`modernpath backlog create --file <report.json> --focus` with kind `tooling`.
+Creation and focus are atomic. A focus failure creates no report. For every
+other System, create no missing-capability report or backlog item.
 
 ### Refusals and what clears them
 
@@ -225,7 +140,7 @@ and `IN_REVIEW`; the human-authorized return ends approval before edits.
 | `document trace must relate` | server | a requirement–document trace whose `link_kind` is not `relates` | use `relates` |
 | `trace requirement outside plan` | server 422 | `epics plan save` (or approval) adds, changes or drops a trace whose other requirement is not in the plan | keep that trace unchanged, or add that requirement to the plan |
 | `retire_trace_not_removed` | gate | a retired requirement or one of its criteria keeps an active implements trace the plan's `remove_traces` does not list | list the trace ID in `remove_traces` and save the plan again |
-| `removal_confirmation_required` | gate | a retire entry has no confirmation in this planning cycle that matches its kind, id and reason | the domain owner confirms it: Confirm removal on Your move, or `epics gates confirm-removal <id> --file` |
+| `removal_confirmation_required` | gate | a retire entry has no confirmation in this planning cycle that matches its kind, id and reason | an authorized workspace member confirms it: Confirm removal on Your move, or `epics gates confirm-removal <id> --file` |
 | `retire_not_published` | server 422 | a retire entry names a requirement that is not published | use `requirements obsolete` for an unpublished requirement |
 | `trace criterion has other epic` | server 422 | a trace to a criterion another Epic owns | drop it; that owner cannot join this plan |
 | `unsupported constraint field` / `constraint file requires` / `constraint field "rulebook" must be a Rulebook name or null` / `constraint ref must be EC-<number> or a UUID` / `--reason must be the human's decision beginning USER:` / `--state must be` | cli | a `constraints` file with a key outside title, statement, rationale, verification_method and rulebook, without a required one, or with a `rulebook` that is neither a name nor null (the one key that admits null), a ref that is neither `EC-<n>` nor a UUID, `accept`, `deactivate`, `link approve` or `constraints link attest` without `--agent` lacking a `USER:` reason, or `list --state` outside proposed, active and deactivated; nothing was sent | fix the file, the ref or the flag (see `constraints create`); the reason is the person's own decision |
@@ -319,7 +234,7 @@ to planning before scope edits, or separately approved work. A blocked explicit
 check records its audit event; a preview records no event. Neither changes Epic
 lifecycle.
 
-For an `implementation_review_required` blocker, use `rdd-completion-review`
+For an `implementation_review_required` blocker, use `rdd-epic-complete`
 to obtain independent code review and record its verdict and coverage. Record
 current outcomes per criterion and TestCase with `evidence record`; use
 `evidence latest` to read them back. The latest committed pair outcome wins,
@@ -327,17 +242,19 @@ including failures. No raw output or historical proof presentation is stored.
 
 ### Requirement completion without an Epic
 
-After reading complete current criterion proof and scoped source/test Traces,
-present that current content and evidence for separate human completion approval, then
-use `requirements update <uuid|display-ref> --file completion.json --reason
+For the procedure, see [rdd-small-change](rdd/skills/rdd-small-change/SKILL.md).
+After explicit human completion approval, use
+`requirements update <uuid|display-ref> --file completion.json --reason
 "<human completion decision>"` with
-`{"work_status":"DONE","source":"USER:<decision>"}`. A blocked update reports
-requirement and criterion blockers without writes. Read back DONE, revision,
-version and approval attribution. Clients do not supply the classification; the
-server records `requirement_completion` in the existing NOT NULL `acceptance_kind`
-column, with no Epic.
-Active Epic-owned requirements use their Epic's completion gate. UUID retries
-of unowned DONE requirements are unchanged; exact stale display references fail.
+`{"work_status":"DONE","source":"USER:<decision>"}`. Include either
+`user_requirement_id`, `scenario_id` and `supporting_system_requirement_ids`,
+or `no_user_requirement_reason`. For a published proposal include
+`proposal_id` and `proposal_generation`. A blocked update reports
+requirement and criterion blockers without writes. Read-back exposes DONE, revision, version and approval attribution. Clients do not supply the
+classification; the server records `requirement_completion` in the existing
+NOT NULL `acceptance_kind` column, with no Epic. Active Epic-owned requirements
+use their Epic's completion gate. UUID retries of unowned DONE requirements are
+unchanged; exact stale display references fail.
 
 ### Starting a requirement without an Epic
 

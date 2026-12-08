@@ -26,8 +26,8 @@ var installCmd = &cobra.Command{
 The CLI bundles the delivery process and agent instructions. This command
 writes the process package and the adapter files each agent channel loads:
 
-  .modernpath/rdd/PROCESS.md       the canonical process
-  .modernpath/rdd/skills/          the procedures that apply it
+  .modernpath/rdd/AGENTS.md        universal delivery rules and workflow router
+  .modernpath/rdd/skills/          self-contained workflow skills
   CLAUDE.md                        imports the installed process
                                    (Claude Code and Cursor read this)
   .claude/skills/rdd-*             skill-discovery pointers

@@ -18,27 +18,18 @@ func speedRuleText(t *testing.T, path string) string {
 }
 
 func TestProcessStatesTheDeliverySpeedRules(t *testing.T) {
-	process := speedRuleText(t, "assets/rdd/PROCESS.md")
-	for _, phrase := range []string{
-		// Deterministic tests gate; model runs measure.
-		"Gating evidence comes from deterministic tests",
-		"is a measurement, never a RED or GREEN obligation",
-		"Prompt and model tuning is research outside an Epic's gates",
-		// Criteria state behavior; wording is tested by phrase tests.
-		"A criterion states observable behavior",
-		"a wording change that keeps the behavior stays under the same criterion and needs no return to planning",
-	} {
-		if !strings.Contains(process, phrase) {
-			t.Errorf("PROCESS.md is missing %q", phrase)
-		}
-	}
 	skills := map[string][]string{
-		"assets/rdd/skills/rdd-plan/SKILL.md": {
-			"Write criteria as observable behavior",
-			"Gate only on deterministic tests",
+		"assets/rdd/skills/rdd-epic-plan/SKILL.md": {
+			"Write criteria as observable behavior and gate only on deterministic tests",
+			"Unchanged behavior needs no return to planning merely for a wording change",
+			"Model-dependent runs are measurements run near the end and reported, never RED/GREEN obligations",
+			"prompt and model tuning is research outside Epic gates",
 		},
-		"assets/rdd/skills/rdd-verify/SKILL.md": {
-			"A run whose outcome depends on a language model is a measurement",
+		"assets/rdd/skills/rdd-epic-build/SKILL.md": {
+			"treat model-dependent runs as reported measurements",
+		},
+		"assets/rdd/skills/rdd-autopilot/SKILL.md": {
+			"Build each Epic from the tip of the sprint branch",
 		},
 	}
 	for path, phrases := range skills {

@@ -24,15 +24,14 @@ func TestKitCLIHelpCLIGuideAndDataDocsDescribeReviewFreshnessFromRecordedChanges
 		}
 		return body
 	}
-	process := installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md")
+	entry := installedKitFile(t, root, ".modernpath", "rdd", "AGENTS.md")
 	texts := []struct {
 		name string
 		body []byte
 	}{
-		{"PROCESS.md", process},
-		{"rdd-cold-review SKILL.md", installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-cold-review", "SKILL.md")},
-		{"rdd-cold-reviewer agent", installedKitFile(t, root, ".claude", "agents", "rdd-cold-reviewer.md")},
-		{"rdd-cold-reviewer Codex agent", installedKitFile(t, root, ".codex", "agents", "rdd-cold-reviewer.toml")},
+		{"AGENTS.md", entry},
+		{"rdd-epic-plan SKILL.md", installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "SKILL.md")},
+		{"rdd-epic-complete SKILL.md", installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-complete", "SKILL.md")},
 		{"cli.md", read(t, "assets", "cli-guide", "cli.md")},
 		// The help texts are raw string literals in the cmd package.
 		{"epics gates help", read(t, "..", "..", "cmd", "epic_gates.go")},
@@ -71,9 +70,8 @@ func TestKitCLIHelpCLIGuideAndDataDocsDescribeReviewFreshnessFromRecordedChanges
 		body    []byte
 		clauses []string
 	}{
-		{"PROCESS.md", process, []string{
-			"Add no fingerprints, ETags, tokens, counters or reviewed-state fields.",
-			"A round review records the Initiative and the Epic list it covered as ordinary review content.",
+		{"AGENTS.md", entry, []string{
+			"Never invent local ledgers, snapshots, fingerprints, or generic gates",
 		}},
 		{"initiative help", read(t, "..", "..", "cmd", "initiative.go"), []string{
 			"recorded on this Initiative for the same Epic list",

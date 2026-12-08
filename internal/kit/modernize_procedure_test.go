@@ -64,8 +64,8 @@ func TestModernizeProcedure(t *testing.T) {
 			"In Get ready, reverse engineering records the legacy requirements with rdd-reverse-engineer."},
 		{"D1 25690857 Plan Initiatives has no skill of its own",
 			"Plan Initiatives has no skill of its own."},
-		{"D1 25690857 Deliver an Initiative starts with the capture steps and runs rdd-deliver",
-			"In Deliver an Initiative, the capture steps below come first, and each Epic then runs the ordinary loop with rdd-deliver."},
+		{"D1 25690857 Deliver an Initiative starts with the capture steps and runs the Epic lifecycle",
+			"In Deliver an Initiative, the capture steps below come first, and each Epic then runs the shared Epic lifecycle (rdd-epic-plan, rdd-epic-build, rdd-epic-complete)."},
 		{"D1 25690857 Prove and accept and Close the Release have no skill of their own",
 			"Prove and accept and Close the Release have no skill of their own."},
 		{"D1 25690857 the stop at the business owner's agreement",
@@ -172,7 +172,7 @@ func TestModernizeProcedure(t *testing.T) {
 	})
 
 	t.Run("D1 25690857 the agents block names rdd-modernize with its stages and capture steps", func(t *testing.T) {
-		want := "rdd-modernize — the stages of a modernization, and the capture steps that record how the legacy system behaves and link each replay test to its capture"
+		want := "rdd-modernize — legacy modernization stages, captures, replays, differences, proof, and Release close"
 		if !strings.Contains(plain("assets/agents-block.md"), want) {
 			t.Errorf("the agents block is missing %q", want)
 		}

@@ -5,41 +5,12 @@ description: Verify reverse-engineered requirements against existing behavior an
 
 # Verify existing behavior
 
-Do not change product or test code during this pass or fabricate RED. If
-behavior or coverage needs a change, route it to ordinary development.
+Read `.modernpath/rdd/AGENTS.md` and the project's root `AGENTS.md`, and look up exact command syntax in `.modernpath/cli-reference.md` as needed. Start from the selected System and requirement IDs. Keep product and test code unchanged; needed behavior or test changes return to `rdd-start` (`rdd-small-change` or `rdd-epic-plan`).
 
-Read the project's instructions, current process and CLI reference.
-Start from an explicit System and user/system requirement IDs. Read their
-current content, active acceptance criteria and implementation/test traces.
-Acceptance targets are PROPOSED. Existing DONE requirements may support the
-trace, but are not accepted again. Verification does not change lifecycle state.
+1. Read current requirement content, active criteria, source/test Traces, and verification status. Skip `DONE` targets; active Epic-owned work keeps its Epic path. Inspect the actual assertions for each required TestCase.
+2. Confirm required tests have scoped Traces to executable source in the same tenant/System and TestCase-to-criterion Traces. Record missing relationships through the supported operation. Group shared tests for execution while retaining each criterion/TestCase pair's own result links.
+3. Reuse complete applicable passing proof (revisions, source hashes, and historical outcomes do not determine applicability; identical retries retain result/Trace identities; updating one pair leaves others unchanged). Otherwise execute required tests and record each actual criterion/TestCase outcome (`PASS`, `FAIL`, `ERROR`, `SKIP`, `INCONCLUSIVE`). Distinguish executed assertion failures (`FAIL`) from setup/build errors (`ERROR`). Do not manufacture RED for unchanged behavior, treat skipped tests as passing, or upload commands, raw output, or copied definitions.
+4. Read back complete current proof and Traces. Inspect missing, nonpassing, or inapplicable pairs; reverify criteria whose meaning changed (changing a criterion's meaning clears its current results and proof Traces; TestCase title or unrelated metadata edits do not).
+5. Report criterion status, result identities, missing links, failures, and limits. Hand complete verification to `rdd-reverse-engineer-accept` for a separately requested human decision. No lifecycle change occurs in this pass.
 
-1. Read current verification status and skip DONE requirements. Inspect each
-   active criterion, its required TestCases and executable assertions. A file
-   link or test name alone does not prove execution.
-2. Confirm each of the required tests has a scoped Trace to its executable source
-   in the same tenant/System.
-   Record a missing relationship through the supported operation. A shared test
-   can execute once, but each criterion needs its own linked result.
-3. Reuse complete current passing proof when it already covers the criterion.
-   Otherwise execute the required test and record the actual outcome of each executed TestCase for the
-   criterion and TestCase. Distinguish assertion failures from setup errors.
-   Do not upload commands, raw output or copied definitions.
-4. Read back current proof. Every required TestCase must pass for its criterion.
-   Independent updates combine; missing or nonpassing proof blocks the affected
-   criterion. Revision numbers alone do not invalidate proof. Changing a
-   criterion's meaning removes its current results, so verify it again.
-5. Report requirement and criterion status, result identities, missing links,
-   failures and uncertainty. Verification does not publish or accept content.
-   Use `rdd-reverse-engineer-accept` for separate human acceptance. Route changed
-   behavior or tests through normal development.
-
-Record grounded requirements even when tests are missing; verification is a
-subsequent requested operation, not a prerequisite for recording. Do not restore
-source captures, authorization runs, publication groups, fingerprints, generic
-gates or the DERIVED/PENDING_VERIFICATION states for this path.
-
-Use verified capabilities from the current CLI reference. If evidence cannot be
-stored or read back, report the tooling gap and retain the actual results as
-reviewable evidence without claiming they are persisted. Do not call the gateway
-or edit process state as a workaround.
+If evidence cannot be stored or read back, retain actual results as reviewable observations, report the tooling gap, and distinguish them from persisted proof. A verification gap does not undo the separate recording pass.

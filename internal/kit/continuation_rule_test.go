@@ -20,12 +20,12 @@ import (
 //
 // 7a7cf88a-9fe1-4959-b865-3c5e34d096f1
 func TestProcessStatesTheContinuationRule(t *testing.T) {
-	texts := map[string]string{"kit PROCESS.md": roadmapText(t, "assets/rdd/PROCESS.md")}
-	installed, err := os.ReadFile("../../../../../.modernpath/rdd/PROCESS.md")
+	texts := map[string]string{"kit rdd-modernize": roadmapText(t, "assets/rdd/skills/rdd-modernize/SKILL.md")}
+	installed, err := os.ReadFile("../../../../../.modernpath/rdd/skills/rdd-modernize/SKILL.md")
 	switch {
 	case err == nil:
 		plain := strings.NewReplacer("`", "", "*", "", "’", "'", "→", "->").Replace(string(installed))
-		texts["installed PROCESS.md"] = strings.ToLower(strings.Join(strings.Fields(plain), " "))
+		texts["installed rdd-modernize"] = strings.ToLower(strings.Join(strings.Fields(plain), " "))
 	case !os.IsNotExist(err):
 		t.Fatal(err)
 	}

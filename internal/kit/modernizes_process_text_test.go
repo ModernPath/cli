@@ -14,7 +14,7 @@ import (
 // whole, with the whitespace folded and code marks (backticks) removed, so it
 // may wrap or mark its words in the Markdown source.
 func TestModernizesProcessText(t *testing.T) {
-	process := strings.ReplaceAll(speedRuleText(t, "assets/rdd/PROCESS.md"), "`", "")
+	modernize := strings.ReplaceAll(speedRuleText(t, "assets/rdd/skills/rdd-modernize/SKILL.md"), "`", "")
 	for _, sentence := range []struct{ name, text string }{
 		{"C1 c9213d28 the modernizes trace in the saved plan",
 			"An Epic drafted from an Initiative that replaces part of the legacy system links each new requirement to the legacy requirement it modernizes with a modernizes trace in its saved plan."},
@@ -26,8 +26,8 @@ func TestModernizesProcessText(t *testing.T) {
 			"In place, the plan takes the requirements it changes with their revised statements and links tests to kept requirements under their keep decisions, and the agent presents the kept requirements at risk with a fallback for each before asking for approval."},
 	} {
 		t.Run(sentence.name, func(t *testing.T) {
-			if !strings.Contains(process, sentence.text) {
-				t.Errorf("PROCESS.md is missing the sentence %q", sentence.text)
+			if !strings.Contains(modernize, sentence.text) {
+				t.Errorf("rdd-modernize is missing the sentence %q", sentence.text)
 			}
 		})
 	}

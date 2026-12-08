@@ -78,7 +78,7 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 		{"resolve", "/resolve-finding", "Record the resolution of a material review finding", true},
 		{"decision", "/answer-decision", "Record an explicit answer to a declared human decision", true},
 		{"declare-decision", "/declare-decision", "Retain a decision question and issue its identity for the plan", true},
-		{"confirm-removal", "/confirm-removal", "Record the domain owner's confirmation of a requirement the saved plan retires", true},
+		{"confirm-removal", "/confirm-removal", "Record a workspace member's confirmation of a requirement the saved plan retires", true},
 		{"recover-legacy", "/recover-legacy", "Apply an explicit human decision to return an active legacy plan to planning", true},
 	} {
 		op := op

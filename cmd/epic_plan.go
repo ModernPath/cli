@@ -369,7 +369,7 @@ distinct entries. A plan may hold only retire entries, with "requirements": []
 and empty verification criteria. An entry may not also be in requirements, and
 an OBSOLETE or unpublished requirement is refused. List in remove_traces every
 active implements trace of the requirement and its criteria; save refuses a
-new trace to it. Each entry needs its domain owner's confirmation, recorded with
+new trace to it. Each entry needs confirmation from a workspace member authorized to act on the Epic, recorded with
 epics gates confirm-removal, before implementation approval. A changed reason
 needs a new confirmation. Completion publishes each retired requirement as a
 new OBSOLETE version; its criteria and verifies traces are kept.

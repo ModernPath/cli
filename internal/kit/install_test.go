@@ -28,11 +28,13 @@ func TestInstallWritesTheKitAndLeavesClientContentAlone(t *testing.T) {
 	for _, want := range []string{
 		"CLAUDE.md",
 		".modernpath/rdd/AGENTS.md",
-		".modernpath/rdd/PROCESS.md",
+		".modernpath/rdd/README.md",
 		".modernpath/rdd/skills/rdd-start/SKILL.md",
 		".claude/skills/rdd-start/SKILL.md",
-		".claude/skills/rdd-verify/SKILL.md",
-		".claude/skills/rdd-audit/SKILL.md",
+		".claude/skills/rdd-epic-plan/SKILL.md",
+		".claude/skills/rdd-epic-build/SKILL.md",
+		".claude/skills/rdd-epic-complete/SKILL.md",
+		".claude/skills/rdd-small-change/SKILL.md",
 		".github/copilot-instructions.md",
 	} {
 		if _, err := os.Stat(filepath.Join(root, want)); err != nil {
@@ -57,13 +59,13 @@ func TestInstallWritesTheKitAndLeavesClientContentAlone(t *testing.T) {
 
 	// The root CLAUDE.md must import the installed package, or nothing loads at session start.
 	claude, _ := os.ReadFile(filepath.Join(root, "CLAUDE.md"))
-	if !strings.Contains(string(claude), "@.modernpath/rdd/PROCESS.md") {
+	if !strings.Contains(string(claude), "@.modernpath/rdd/AGENTS.md") {
 		t.Error("CLAUDE.md must @-import the installed process")
 	}
 
-	process, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/PROCESS.md"))
-	if !strings.Contains(string(process), "# Requirement-driven delivery process") {
-		t.Error("the full canonical process must be installed from the embedded snapshot")
+	entry, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/AGENTS.md"))
+	if !strings.Contains(string(entry), "# Requirement-driven delivery: agent entry") {
+		t.Error("the entry AGENTS.md must be installed from the embedded snapshot")
 	}
 
 	// The package skills install twice on purpose: the tool-neutral canonical
@@ -137,7 +139,7 @@ func TestCheckDetectsAnEditedGeneratedFile(t *testing.T) {
 		t.Fatalf("a fresh install must be clean: drift=%v err=%v", drift, err)
 	}
 
-	edited := filepath.Join(root, ".modernpath/rdd/PROCESS.md")
+	edited := filepath.Join(root, ".modernpath/rdd/AGENTS.md")
 	body, _ := os.ReadFile(edited)
 	os.WriteFile(edited, append(body, []byte("\n\nlocal edit that install would revert\n")...), 0o644)
 
@@ -145,13 +147,13 @@ func TestCheckDetectsAnEditedGeneratedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(drift) != 1 || drift[0] != ".modernpath/rdd/PROCESS.md" {
+	if len(drift) != 1 || drift[0] != ".modernpath/rdd/AGENTS.md" {
 		t.Fatalf("expected the edited file to be reported, got %v", drift)
 	}
 
 	// A deleted tool-owned file is drift too — it means the repo is missing
 	// part of the process it claims to follow.
-	os.Remove(filepath.Join(root, ".claude/skills/rdd-audit/SKILL.md"))
+	os.Remove(filepath.Join(root, ".claude/skills/rdd-epic-complete/SKILL.md"))
 	drift, _ = Check(root)
 	if len(drift) != 2 {
 		t.Fatalf("a missing tool-owned file must count as drift, got %v", drift)
@@ -298,7 +300,7 @@ func TestInstallPreservesAnExistingClaudeMdAndCopilotInstructions(t *testing.T) 
 		!strings.Contains(got, "Money is integer minor units") {
 		t.Fatal("the client's own CLAUDE.md content was destroyed")
 	}
-	if !strings.Contains(got, "@.modernpath/rdd/PROCESS.md") {
+	if !strings.Contains(got, "@.modernpath/rdd/AGENTS.md") {
 		t.Fatal("the installed process import must still be added")
 	}
 	if !HasManagedBlock(got) {
@@ -325,8 +327,8 @@ func TestInstallUsesBundledProcessWithoutSourcePins(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatalf("bundled process installation failed: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".modernpath/rdd/PROCESS.md")); err != nil {
-		t.Fatalf("embedded canonical process was not installed: %v", err)
+	if _, err := os.Stat(filepath.Join(root, ".modernpath/rdd/AGENTS.md")); err != nil {
+		t.Fatalf("embedded entry AGENTS.md was not installed: %v", err)
 	}
 	for _, pin := range []string{".modernpath/rdd/.source", ".claude/rdd/.source"} {
 		if _, err := os.Stat(filepath.Join(root, pin)); !os.IsNotExist(err) {
@@ -434,8 +436,8 @@ func TestInstallMigratesKnownLegacyProcessFilesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".modernpath/rdd/PROCESS.md")); err != nil {
-		t.Fatalf("replacement process file was not installed: %v", err)
+	if _, err := os.Stat(filepath.Join(root, ".modernpath/rdd/AGENTS.md")); err != nil {
+		t.Fatalf("replacement entry file was not installed: %v", err)
 	}
 	for _, retired := range []string{"state-tracking.md", ".source"} {
 		if _, err := os.Stat(filepath.Join(legacy, retired)); !os.IsNotExist(err) {
@@ -710,7 +712,7 @@ func TestInstallMergesOneBlockIntoASharedEntryFile(t *testing.T) {
 				if !strings.Contains(doc, strings.Trim(string(agentsBlock), "\n")) {
 					t.Fatal("the AGENTS.md block must be the one merged — it is the only channel non-Claude agents read")
 				}
-				if strings.Contains(doc, "@.modernpath/rdd/PROCESS.md") {
+				if strings.Contains(doc, "@.modernpath/rdd/AGENTS.md") {
 					t.Fatal("the CLAUDE.md block replaced the AGENTS.md block")
 				}
 				if tc.seed && !strings.Contains(doc, "Project rules.") {
@@ -797,11 +799,11 @@ func TestReverseEngineerSkillCarriesSourceAndLifecycleBoundaries(t *testing.T) {
 	}
 	skill := installedReverseEngineeringInstructions(t, root)
 	for _, want := range []string{
-		"Use IDs for trace endpoints",
-		"File references name repository and path",
-		"New requirements start as PROPOSED",
-		"Source changes do not invalidate recorded requirements",
-		"ordinary Epic lifecycle",
+		"actual endpoint IDs",
+		"repository/path references",
+		"PROPOSED for new requirements",
+		"source changes do not invalidate recorded requirements or Traces",
+		"return to rdd-start",
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("installed reverse-engineering skill is missing %q", want)
@@ -834,7 +836,7 @@ func TestInstallAndCheckSkillReferences(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"coverage.md", "recovered-documents.md"} {
+	for _, name := range []string{"batch.md", "coverage.md"} {
 		relative := "rdd-reverse-engineer/references/" + name
 		want, err := assets.ReadFile("assets/rdd/skills/" + relative)
 		if err != nil {

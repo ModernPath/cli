@@ -64,14 +64,8 @@ func repoRoot(t *testing.T) string {
 		return ""
 	}
 	for i := 0; i < 8; i++ {
-		// RUN:2026-09-01: this looked for .claude/rdd/PROCESS.md, the pre-
-		// consolidation location. When the process moved to .modernpath/rdd the
-		// marker vanished, repoRoot returned "" everywhere, and both guards that
-		// depend on it — this one and TestStaleBinaryIsDetectable — skipped in
-		// EVERY checkout including the kit-owning one. `go test` prints ok for a
-		// skip, so a guard written to catch drift that "had already happened to
-		// two files" stopped running and nothing said so.
-		if _, err := os.Stat(filepath.Join(dir, ".modernpath", "rdd", "PROCESS.md")); err == nil {
+		// Locate the kit-owning workspace via .modernpath/rdd/AGENTS.md (PROCESS.md retired).
+		if _, err := os.Stat(filepath.Join(dir, ".modernpath", "rdd", "AGENTS.md")); err == nil {
 			if b, err := os.ReadFile(filepath.Join(dir, "AGENTS.md")); err == nil &&
 				strings.Contains(string(b), "modernpath-core/") {
 				return dir

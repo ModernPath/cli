@@ -16,7 +16,7 @@ func TestVerificationProcedureRequiresNativeProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, obligation := range []string{"TestCase", "executed TestCase", "required tests", "criterion", "actual outcome", "tenant/System"} {
+	for _, obligation := range []string{"TestCase", "required tests", "criterion", "actual criterion/TestCase outcome", "tenant/System"} {
 		if !strings.Contains(string(body), obligation) {
 			t.Errorf("verification procedure omits %s", obligation)
 		}

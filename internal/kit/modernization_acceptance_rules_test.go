@@ -38,32 +38,12 @@ func TestModernizeDifferencesAndAcceptanceText(t *testing.T) {
 		}
 	}
 
-	process := plain("assets/rdd/PROCESS.md")
-	requireSentences(t, "PROCESS.md", process, []struct{ name, text string }{
-		{"D3 0ecb90df PROCESS.md: the agent records a difference with modernpath backlog create",
-			"Record a difference with modernpath backlog create as a gap of kind difference that names the kept or changed legacy requirement it concerns, what changed and the evidence."},
-		{"D3 0ecb90df PROCESS.md: a person accepts a difference by name and the agent never does",
-			"A person on the team accepts a difference by name on the Initiative's Proof tab, with their own words, and the agent never does."},
-		{"D3 0ecb90df PROCESS.md: a difference that changes stored values is fixed as a defect",
-			"A difference that changes stored values or fails a write is fixed as a defect, never accepted."},
-		{"D3 0ecb90df PROCESS.md: the two forms of closing a difference",
-			"Close a difference only by the done Epic that fixed it, with CLOSED by and the Epic's number, or by the merged pull request that fixed it, with CLOSED by PR #<number> or the pull request's address."},
-		{"D3 0ecb90df PROCESS.md: a mask added after a replay's first failing run cites an accepted difference",
-			"A mask added to a replay after its first failing run cites an accepted difference by its reference."},
-		{"D3 0ecb90df PROCESS.md: roadmap proof lists the differences with their references",
-			"modernpath roadmap proof lists the Initiative's differences with their references, its acceptance and what it waits for."},
-		{"D3 0ecb90df PROCESS.md: the two human stops in Human approvals",
-			"The domain expert's acceptance of an Initiative and a person's acceptance of a difference are human stops: no agent records either on its own."},
-		{"D3 0ecb90df PROCESS.md: the domain expert's results and sign-off only on their word",
-			"An agent records the domain expert's results and sign-off only on their word, with a USER: reference to their decision as the source and their words as the note."},
-		{"D3 0ecb90df PROCESS.md: the small-change lane's forms of closing a difference by a pull request",
-			"A difference closed by a merged pull request is written CLOSED by PR #<number> or with the pull request's address."},
-		{"D3 0ecb90df PROCESS.md: the business owner's stop stays (guard)",
-			"The business owner's agreement of the Now plan, on the Roadmap, is the human stop for a selection, which no agent and no command records."},
-	})
-
 	skill := plain("assets/rdd/skills/rdd-modernize/SKILL.md")
 	requireSentences(t, "rdd-modernize/SKILL.md", skill, []struct{ name, text string }{
+		{"D3 0ecb90df procedure: a difference that changes stored values is fixed as a defect",
+			"A difference that changes stored values or fails a write is fixed as a defect, never accepted."},
+		{"D3 0ecb90df procedure: the business owner's stop stays (guard)",
+			"Stop where the business owner agrees the selection: the agent never agrees it."},
 		// Differences.
 		{"D3 0ecb90df procedure: record a difference with the backlog command",
 			"Record a difference with the backlog command, as a gap of kind difference that names the kept or changed legacy requirement, what changed and the evidence."},

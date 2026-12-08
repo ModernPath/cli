@@ -1088,7 +1088,7 @@ accepted version. Obsoletion preserves the requirement content, criteria and
 traces.
 
 A published requirement is retired through an Epic plan's `retire` instead,
-confirmed by its domain owner. Completion of that Epic publishes it as a new
+confirmed by an authorized workspace member. Completion of that Epic publishes it as a new
 OBSOLETE version (see Epic gates and human approvals).
 
 ```sh
@@ -2322,8 +2322,8 @@ characters. A plan may hold only `retire` entries, with `requirements: []`.
 Save refuses an OBSOLETE or unpublished requirement, and one the plan also
 lists in `requirements`. The plan removes every active implements trace of a
 retired requirement and its criteria through `remove_traces`; the gates block
-with `retire_trace_not_removed` until it does. Each entry needs its domain
-owner's confirmation, Confirm removal on Your move or
+with `retire_trace_not_removed` until it does. Each entry needs an authorized
+workspace member's confirmation, Confirm removal on Your move or
 `epics gates confirm-removal` with `{requirement_kind, requirement_id, source, reason?}`,
 where `source` is the `USER:` source and `reason` the confirmer's comment. It
 records a `removal_confirmation` and prints the record. A confirmation counts
@@ -3228,7 +3228,7 @@ changes no requirement lifecycle; human acceptance and completion remain separat
 
 ### Record a built Epic
 
-After a delegated build, one command records the build's implements traces
+One command records an Epic's implements traces
 from the plan's requirements to the changed files, verifies traces from
 TestCases to their test files, the plan's criterion outcomes read from the
 test result files, and the build's assumed defaults, in one write:

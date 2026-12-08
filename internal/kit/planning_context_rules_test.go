@@ -35,14 +35,14 @@ func TestInstalledSkillsUseTheLiveInitiativeDescription(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, skill := range []string{"rdd-start", "rdd-plan", "rdd-build"} {
+	for _, skill := range []string{"rdd-start", "rdd-epic-plan", "rdd-epic-build"} {
 		body := installedKitFile(t, root, ".modernpath", "rdd", "skills", skill, "SKILL.md")
 		text := planningContextText(body)
 		phrases := []string{planningContextRead + " --json", "initiative description"}
-		if skill == "rdd-build" {
-			phrases = append(phrases, "implement the approved plan and its owned requirements", "explicitly return the epic to planning")
+		if skill == "rdd-epic-build" {
+			phrases = append(phrases, "approved plan", "return to planning")
 		} else {
-			phrases = append(phrases, "initiative get <uuid> --json", "before epics create", "business and ux specification")
+			phrases = append(phrases, "initiative get <uuid> --json", "before epics create")
 		}
 		for _, phrase := range phrases {
 			if !strings.Contains(text, phrase) {
@@ -57,24 +57,13 @@ func TestInstalledProcessNamesThePlanningContexts(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	process := planningContextText(installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md"))
+	reviewRef := planningContextText(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "references", "review-of-the-change.md"))
 	for _, phrase := range []string{
-		// What they hold, and that an Epic is planned and built within both.
-		"a release and an initiative each carry a planning context",
-		"decisions, assumptions, open questions and references that hold for all the work under them",
-		"an epic is planned and built within both",
-		// The plan review reads them, and a change outdates a PROPOSED Epic's review.
-		"the plan review reads them from the review bundle",
-		"while the epic is proposed a change to either makes its plan review outdated",
-		// When the agent reads them, and that the context hook does not carry them.
-		"when it enters a session on an epic",
-		"before it plans and before it builds",
-		planningContextRead,
-		"roadmap show",
-		"the context hook does not carry them",
+		"planning_context",
+		"read the planning contexts in the bundle",
 	} {
-		if !strings.Contains(process, phrase) {
-			t.Errorf("the installed PROCESS.md is missing %q", phrase)
+		if !strings.Contains(reviewRef, phrase) {
+			t.Errorf("the installed review-of-the-change.md is missing %q", phrase)
 		}
 	}
 }
@@ -88,29 +77,9 @@ func TestInstalledSkillsReadThePlanningContexts(t *testing.T) {
 		name    string
 		phrases []string
 	}{
-		{"rdd-start", []string{
-			"read the planning contexts of the epic's release and initiative",
-			planningContextRead,
-			"the epic is planned and built within them",
-		}},
-		{"rdd-plan", []string{
-			"read the planning contexts of the epic's release and initiative again before planning",
-			planningContextRead,
-			"plan within them",
-			"the decisions and assumptions it relies on and any it conflicts with",
-		}},
-		{"rdd-build", []string{
-			"before the first change, read the planning contexts of the epic's release and initiative again",
-			planningContextRead,
-			"build within them",
-			"a question they leave open goes to the human",
-		}},
-		{"rdd-cold-review", []string{
-			"the plan stays within the planning contexts of the epic's release and initiative that the review bundle carries",
-			"planning_contexts",
-			"names the decisions and assumptions it relies on",
-			"a plan that contradicts one of them is a material finding",
-		}},
+		{"rdd-start", []string{"read release and initiative planning contexts (" + planningContextRead + " --json)"}},
+		{"rdd-epic-plan", []string{"read the release and initiative planning contexts (" + planningContextRead + " --json)"}},
+		{"rdd-epic-build", []string{"read the release and initiative planning contexts (" + planningContextRead + " --json)"}},
 	} {
 		canonical := installedKitFile(t, root, ".modernpath", "rdd", "skills", skill.name, "SKILL.md")
 		claude := installedKitFile(t, root, ".claude", "skills", skill.name, "SKILL.md")

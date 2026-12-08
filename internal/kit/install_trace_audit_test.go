@@ -35,9 +35,9 @@ func TestUpgradeRemovesRetiredAuditToolsAndPreservesClientFiles(t *testing.T) {
 	if err != nil || string(content) != "client content\n" {
 		t.Fatalf("client file changed: %q (%v)", content, err)
 	}
-	for _, name := range []string{".modernpath/rdd/skills/rdd-audit/SKILL.md", ".claude/skills/rdd-audit/SKILL.md"} {
+	for _, name := range []string{".modernpath/rdd/skills/rdd-epic-complete/SKILL.md", ".claude/skills/rdd-epic-complete/SKILL.md"} {
 		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
-			t.Errorf("Trace audit skill missing: %s (%v)", name, err)
+			t.Errorf("Epic completion (Trace audit) skill missing: %s (%v)", name, err)
 		}
 	}
 }

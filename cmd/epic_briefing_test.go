@@ -244,7 +244,7 @@ func TestEpicBriefingPrintsOneObjectWithRecordsAndLeadsAsSeparateKeys(t *testing
 func TestCLIReferencePlanningRowsNameTheEpicBriefing(t *testing.T) {
 	ref := renderCLIReference(rootCmd)
 	loop := ref[:strings.Index(ref, "## Global flags")]
-	for _, prefix := range []string{"| Session entry and scope |", "| Plan |"} {
+	for _, prefix := range []string{"| Session entry |", "| Epic plan, review and approval |"} {
 		if row := phaseRow(t, loop, prefix); !strings.Contains(row, "`epics briefing <id>") {
 			t.Errorf("the %s row does not name `epics briefing <id>`", prefix)
 		}

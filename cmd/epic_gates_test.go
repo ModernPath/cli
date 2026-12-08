@@ -142,7 +142,7 @@ func TestEpicGateBlockersAndRegistrationContract(t *testing.T) {
 					if r.Method != "POST" || r.URL.Path != "/api/work/epics/287/gates/check" || input["phase"] != "completion-review" {
 						t.Errorf("wrong check request: %s %s", r.Method, r.URL)
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"ready": false, "skills": []string{"rdd-verify"}, "blockers": []any{map[string]any{"code": "passing_evidence_required", "message": "Criterion X lacks passing evidence"}, map[string]any{"code": "material_review_finding", "message": "Material finding Y is unresolved"}}}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"ready": false, "skills": []string{"rdd-epic-build"}, "blockers": []any{map[string]any{"code": "passing_evidence_required", "message": "Criterion X lacks passing evidence"}, map[string]any{"code": "material_review_finding", "message": "Material finding Y is unresolved"}}}})
 				} else {
 					var input map[string]any
 					_ = json.NewDecoder(r.Body).Decode(&input)
@@ -445,7 +445,7 @@ func TestEpicGatesListsConfirmRemovalAndItsShape(t *testing.T) {
 func TestReferenceLoopNamesRetireAndConfirmRemoval(t *testing.T) {
 	loop := strings.Join(strings.Fields(referenceLoop), " ")
 	for _, want := range []string{
-		"a removal Epic lists each published requirement it retires in the plan's `retire`",
+		"trace IDs in `remove_traces`",
 		"epics gates confirm-removal <id> --file",
 		"`retire_trace_not_removed`",
 		"`removal_confirmation_required`",

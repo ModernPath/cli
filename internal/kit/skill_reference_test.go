@@ -87,33 +87,62 @@ func TestReferencedSkillsAreShipped(t *testing.T) {
 // itself removed. (`PROCESS.md` left this list when the consolidation made it
 // the live canonical document.) Found live originally: rdd-verify cited
 // "PROCESS.md §7.6" while that path was retired.
+// SR-5188 (8b1b0c87): no shipped skill, reference, AGENTS/README, reviewer agent,
+// or harness merge adapter cites PROCESS.md, older retired manuals, or retired skill names.
 func TestNoSkillCitesARetiredProcessFile(t *testing.T) {
-	retired := regexp.MustCompile(`V-model-loop\.md|state-tracking\.md|prompts\.md|templates/work/|\.claude/rdd/|interview-flows\.md`)
+	retired := regexp.MustCompile(`PROCESS\.md|V-model-loop\.md|state-tracking\.md|prompts\.md|templates/work/|\.claude/rdd/|interview-flows\.md|\brdd-(discover|plan|cold-review|entry-review|build|verify|completion-review|deliver|triage|audit)\b`)
+	assetPaths, err := ListAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
 	checked := 0
-	for _, dir := range []string{
-		filepath.Join("assets", "skills"),
-		filepath.Join("assets", "rdd", "skills"),
-	} {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
+	for _, p := range assetPaths {
+		if strings.HasPrefix(p, "assets/cli-guide/") {
+			continue
 		}
-		for _, e := range entries {
-			path := filepath.Join(dir, e.Name(), "SKILL.md")
-			body, err := os.ReadFile(path)
-			if err != nil {
-				continue
-			}
-			checked++
-			for i, line := range strings.Split(string(body), "\n") {
-				if m := retired.FindString(line); m != "" {
-					t.Errorf("%s:%d cites retired %q — install deletes that file from consuming repos", path, i+1, m)
-				}
+		if !strings.HasSuffix(p, ".md") && !strings.HasSuffix(p, ".toml") {
+			continue
+		}
+		body, err := assets.ReadFile(p)
+		if err != nil {
+			t.Fatalf("read %s: %v", p, err)
+		}
+		checked++
+		for i, line := range strings.Split(string(body), "\n") {
+			if m := retired.FindString(line); m != "" {
+				t.Errorf("%s:%d cites retired %q — install removes that file from consuming repos", p, i+1, m)
 			}
 		}
 	}
 	if checked == 0 {
-		t.Fatal("no skills read — the check would pass vacuously")
+		t.Fatal("no kit assets read — the check would pass vacuously")
+	}
+}
+
+// SR-5188 (3c14d26c): every skill reference file under assets/rdd/skills/*/references/
+// must be single-level (references/<file>.md) matching validManagedSkillReference.
+func TestSkillReferencesAreSingleLevel(t *testing.T) {
+	assetPaths, err := ListAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, p := range assetPaths {
+		if !strings.HasPrefix(p, "assets/rdd/skills/") || !strings.Contains(p, "/references/") {
+			continue
+		}
+		checked++
+		target, ok := TargetForAsset(p)
+		if !ok || !validManagedSkillReference(target) {
+			t.Errorf("%s -> %q is not a valid single-level skill reference path", p, target)
+		}
+		claudeTarget, ok := ClaudeSkillTargetForAsset(p)
+		if !ok || !validManagedSkillReference(claudeTarget) {
+			t.Errorf("%s -> %q is not a valid single-level Claude skill reference path", p, claudeTarget)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no skill reference files found under assets/rdd/skills/*/references/")
 	}
 }
 

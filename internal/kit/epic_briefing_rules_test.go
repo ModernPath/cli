@@ -10,7 +10,7 @@ import "testing"
 // TestCase 8157cace-59c3-4e3b-8439-76e787a64fa4
 func TestProcessSaysToReadTheEpicBriefingAndHowToUseIt(t *testing.T) {
 	root := planningLoopInstall(t)
-	requirePlanningLoopText(t, planningLoopProcess(t, root), []string{
+	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-plan"), []string{
 		"Before reconnaissance, read the Epic briefing (`modernpath epics briefing <id>`), and read it again with `--path` for each file once you know which files the change touches.",
 		"for the files it lists they give the active traces that the process-records area asks for",
 		"a lead is not scope, not a trace and not a fact, and nothing goes into the plan from a lead before you have read the code it points at",
@@ -22,9 +22,10 @@ func TestProcessSaysToReadTheEpicBriefingAndHowToUseIt(t *testing.T) {
 // TestCase 8157cace-59c3-4e3b-8439-76e787a64fa4
 func TestStartAndPlanSkillsSayToReadTheEpicBriefingFirst(t *testing.T) {
 	root := planningLoopInstall(t)
-	for _, skill := range []string{"rdd-start", "rdd-plan"} {
-		requirePlanningLoopText(t, planningLoopSkill(t, root, skill), []string{
-			"Read the Epic briefing first (`modernpath epics briefing <id>`); `PROCESS.md` §Planning and readiness says how to use its records and its leads.",
-		}, nil)
-	}
+	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-start"), []string{
+		"Read the Epic briefing first (`modernpath epics briefing <id>`); `rdd-epic-plan` says how to use its records and its leads.",
+	}, nil)
+	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-plan"), []string{
+		"Read the Epic briefing first (`modernpath epics briefing <id>`).",
+	}, nil)
 }

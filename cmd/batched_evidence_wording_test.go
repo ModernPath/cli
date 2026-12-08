@@ -25,12 +25,12 @@ func TestPROCESSMdAndReferenceLoopDescribeCurrentDirectProof(t *testing.T) {
 		}
 		return string(body)
 	}
-	asset, err := fs.ReadFile(kit.Assets(), "assets/rdd/PROCESS.md")
+	asset, err := fs.ReadFile(kit.Assets(), "assets/rdd/AGENTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	documents := []struct{ name, text string }{
-		{"kit asset internal/kit/assets/rdd/PROCESS.md", string(asset)},
+		{"kit asset internal/kit/assets/rdd/AGENTS.md", string(asset)},
 		{"cmd/reference-loop.md", referenceLoop},
 		{"rendered CLI reference", renderCLIReference(rootCmd)},
 	}
@@ -38,9 +38,9 @@ func TestPROCESSMdAndReferenceLoopDescribeCurrentDirectProof(t *testing.T) {
 	// alone (the core image's go test stage) has the kit asset and the rendered
 	// reference above; install --check covers the installed parity.
 	installed := filepath.Join(batchedWordingRepoRoot, ".modernpath")
-	if _, err := os.Stat(installed); err == nil {
+	if _, err := os.Stat(filepath.Join(installed, "rdd", "AGENTS.md")); err == nil {
 		documents = append(documents,
-			struct{ name, text string }{"installed .modernpath/rdd/PROCESS.md", read(t, filepath.Join(installed, "rdd", "PROCESS.md"))},
+			struct{ name, text string }{"installed .modernpath/rdd/AGENTS.md", read(t, filepath.Join(installed, "rdd", "AGENTS.md"))},
 			struct{ name, text string }{"installed .modernpath/cli-reference.md", read(t, filepath.Join(installed, "cli-reference.md"))},
 		)
 	}

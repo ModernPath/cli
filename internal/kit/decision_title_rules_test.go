@@ -22,31 +22,28 @@ func TestKitSaysEachDecisionHasAOneLineTitleOptionsAndItsBackgroundInTheQuestion
 		"with the recommended one marked",
 		"background stays in the question text",
 	}
-	skill := installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-plan", "SKILL.md")
-	if claude := installedKitFile(t, root, ".claude", "skills", "rdd-plan", "SKILL.md"); !bytes.Equal(skill, claude) {
-		t.Errorf("rdd-plan: the .claude/skills copy differs from the .modernpath/rdd copy")
+	skill := installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "SKILL.md")
+	if claude := installedKitFile(t, root, ".claude", "skills", "rdd-epic-plan", "SKILL.md"); !bytes.Equal(skill, claude) {
+		t.Errorf("rdd-epic-plan: the .claude/skills copy differs from the .modernpath/rdd copy")
 	}
 	guide, err := assets.ReadFile("assets/cli-guide/cli.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, document := range []struct {
-		name string
-		body []byte
-	}{
-		{"installed rdd-plan/SKILL.md", skill},
-		{"installed PROCESS.md", installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md")},
-		{"cli-guide/cli.md", guide},
-	} {
-		text := strings.ReplaceAll(kitWhitespaceNormalised(document.body), "`", "")
-		for _, marker := range markers {
-			if !strings.Contains(text, marker) {
-				t.Errorf("%s does not say %q", document.name, marker)
-			}
+	skillText := strings.ReplaceAll(kitWhitespaceNormalised(skill), "`", "")
+	for _, marker := range []string{"one-line title naming the choice", "alternatives in options (recommended marked)", "background in the question text"} {
+		if !strings.Contains(skillText, marker) {
+			t.Errorf("installed rdd-epic-plan/SKILL.md does not say %q", marker)
 		}
-		if !strings.Contains(text, "options") || !strings.Contains(text, "title") {
-			t.Errorf("%s does not name the title and options fields", document.name)
+	}
+	guideText := strings.ReplaceAll(kitWhitespaceNormalised(guide), "`", "")
+	for _, marker := range markers {
+		if !strings.Contains(guideText, marker) {
+			t.Errorf("cli-guide/cli.md does not say %q", marker)
 		}
+	}
+	if !strings.Contains(guideText, "options") || !strings.Contains(guideText, "title") {
+		t.Errorf("cli-guide/cli.md does not name the title and options fields")
 	}
 }
 

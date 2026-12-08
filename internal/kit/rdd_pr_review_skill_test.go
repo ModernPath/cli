@@ -10,28 +10,16 @@ import (
 )
 
 // Epic 350 (UR-816; SR-5035 to SR-5039): the kit ships the PR review pass
-// rdd-pr-review and its read-only reviewer rdd-pr-reviewer. The pass reviews
-// a pull request against the Epics it delivers and the System's Active
-// Engineering Constraints, returns the review in chat and writes nothing to
-// the store. Phrases are compared on folded text with backticks removed, as
-// the other skill tests compare them (buildRecordText).
+// rdd-pr-review. The pass reviews a pull request against the Epics it delivers
+// and the System's Active Engineering Constraints, returns the review in chat
+// and writes nothing to the store. Phrases are compared on folded text with
+// backticks removed, as the other skill tests compare them (buildRecordText).
 
-const (
-	rddPrReviewAsset     = "assets/rdd/skills/rdd-pr-review/SKILL.md"
-	rddPrReviewerAsset   = "assets/agents/rdd-pr-reviewer.md"
-	rddPrReviewerCodex   = "assets/agents-codex/rdd-pr-reviewer.toml"
-	rddPrReviewerTarget  = ".claude/agents/rdd-pr-reviewer.md"
-	rddPrReviewerCodexAt = ".codex/agents/rdd-pr-reviewer.toml"
-)
+const rddPrReviewAsset = "assets/rdd/skills/rdd-pr-review/SKILL.md"
 
 func rddPrReviewText(t *testing.T) string {
 	t.Helper()
 	return buildRecordText(t, rddPrReviewAsset)
-}
-
-func rddPrReviewerText(t *testing.T) string {
-	t.Helper()
-	return buildRecordText(t, rddPrReviewerAsset)
 }
 
 // SR-5035 criterion 0a55db15: the gh read, the reviewed revision and the git
@@ -63,7 +51,6 @@ func TestRddPrReviewReadsEachDeliveredEpic(t *testing.T) {
 // TestCase dc438a40-64c4-4f57-a9f6-08d4914ed4de
 func TestRddPrReviewSeveralEpicsAndNoEpic(t *testing.T) {
 	requireBuildRecordPhrases(t, rddPrReviewAsset, rddPrReviewText(t), []string{
-		"Retain each bundle as a file and hand the reviewer its path, never the JSON inline",
 		"Several Epics get one bundle and one intent assessment each, plus the branch as a whole: do the changes agree, and does the branch carry work no Epic names",
 		"A pull request that names no Epic is reviewed as meta-work against the repository's stated purpose; say so rather than invent criteria",
 	})
@@ -88,10 +75,7 @@ func TestRddPrReviewAssessesEachActiveConstraint(t *testing.T) {
 		"Each bundle carries them in engineering_constraints (id, ref, number, title, statement, rationale, verification_method, revision, accepted_at, accepted_by: the current revision's text)",
 		"With no Epic, read constraints list --state active --json and constraints get <ref> --json; the text assessed is the current revision (current_revision), not the row text when a change is pending, cited with its revision number",
 		"say constraint coverage is unverified or empty and continue; never claim the constraints passed without reading them",
-		"satisfied, violated, not applicable with a reason, or unverified with the missing evidence; within the scope its statement gives",
-	})
-	requireBuildRecordPhrases(t, rddPrReviewerAsset, rddPrReviewerText(t), []string{
-		"For each Active constraint record one assessment: satisfied, violated, not applicable with a reason, or unverified with the missing evidence, within the scope its statement gives",
+		"For each Active constraint record one assessment: satisfied, violated, not applicable with a reason, or unverified with the missing evidence; within the scope its statement gives",
 	})
 }
 
@@ -100,10 +84,7 @@ func TestRddPrReviewAssessesEachActiveConstraint(t *testing.T) {
 // TestCase dabe495a-38b9-40da-af3a-862cbf2b34c6
 func TestRddPrReviewCitesAConstraintAsInformation(t *testing.T) {
 	requireBuildRecordPhrases(t, rddPrReviewAsset, rddPrReviewText(t), []string{
-		"cites a constraint as EC-<number> with the revision read, and treats a constraint-only finding as information, not a verdict, that blocks no gate",
-	})
-	requireBuildRecordPhrases(t, rddPrReviewerAsset, rddPrReviewerText(t), []string{
-		"A finding that concerns a constraint cites it as EC-<number> with the revision read and says what the change does against it; a finding whose only ground is a constraint is information, not a verdict, and blocks no gate",
+		"Cite a constraint as EC-<number> with the revision read and say what the change does against it; a constraint-only finding is information, not a verdict, that blocks no gate",
 	})
 }
 
@@ -126,67 +107,17 @@ func TestRddPrReviewRenewedReviewReportsEachEarlierFinding(t *testing.T) {
 	})
 }
 
-// SR-5038 criterion 885f252a: the agent asset with Read, Grep and Glob and no
-// shell, its Codex rendering equal to codexAgentTOML, and both installed.
+// SR-5038 criterion 885f252a & 21f62138: PR review rules and output order live
+// inside rdd-pr-review/SKILL.md without standalone agent definitions.
 // TestCase ac65ba06-bba6-446e-89c7-e2345d01db4a
-func TestKitInstallsTheRddPrReviewer(t *testing.T) {
-	md, err := assets.ReadFile(rddPrReviewerAsset)
-	if err != nil {
-		t.Fatalf("the kit must embed %s: %v", rddPrReviewerAsset, err)
-	}
-	if !bytes.HasPrefix(md, []byte("---\nname: rdd-pr-reviewer\ndescription: ")) {
-		t.Errorf("the reviewer frontmatter must open with name: rdd-pr-reviewer and a description; got %q", firstLines(string(md), 3))
-	}
-	if !bytes.Contains(md, []byte("tools: Read, Grep, Glob")) || bytes.Contains(md, []byte("Bash")) {
-		t.Errorf("the reviewer carries Read, Grep, Glob and no shell:\n%s", md)
-	}
-	wantTOML, err := codexAgentTOML(md)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotTOML, err := assets.ReadFile(rddPrReviewerCodex)
-	if err != nil {
-		t.Fatalf("the kit must embed the Codex rendering %s: %v", rddPrReviewerCodex, err)
-	}
-	if !bytes.Equal(wantTOML, gotTOML) {
-		t.Errorf("%s is stale; rerun with UPDATE_CODEX_AGENTS=1", rddPrReviewerCodex)
-	}
-
-	root := t.TempDir()
-	if _, err := Install(root); err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(filepath.Join(root, rddPrReviewerTarget))
-	if err != nil {
-		t.Fatalf("install must write %s: %v", rddPrReviewerTarget, err)
-	}
-	if !bytes.Equal(md, got) {
-		t.Errorf("%s must equal the asset", rddPrReviewerTarget)
-	}
-	if _, err := os.Stat(filepath.Join(root, rddPrReviewerCodexAt)); err != nil {
-		t.Errorf("install must write %s: %v", rddPrReviewerCodexAt, err)
-	}
-	drift, err := Check(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(drift) != 0 {
-		t.Errorf("install --check reports drift after a fresh install: %v", drift)
-	}
-}
-
-// SR-5038 criterion 21f62138: the reviewer works from the supplied facts,
-// invokes no store command, writes nothing, and returns the report in order.
 // TestCase 1208b13b-8bd4-465f-839f-46572cb46f33
-func TestRddPrReviewerReviewsFromTheSuppliedFacts(t *testing.T) {
-	phrases := []string{
-		"The agent handling the task supplies the pull request facts (base and head, commits, changed files, checks), the diff, the retained review bundle of each delivered Epic",
-		"Do not fetch a replacement bundle or invoke process-store commands",
-		"Return, in this order: findings by severity, each with file and line, concrete trigger and consequence, the Epic intent or EC-<number> it rests on and a focused correction; what the pull request is about; how it implements that intent; an intent verdict per Epic and for the branch; the constraint assessment; the checks performed and the limits",
-		"Write nothing: no edits, store writes, Git operations, comments or posts",
-	}
-	requireBuildRecordPhrases(t, rddPrReviewerAsset, rddPrReviewerText(t), phrases)
-	requireBuildRecordPhrases(t, rddPrReviewerCodex, buildRecordText(t, rddPrReviewerCodex), phrases)
+func TestRddPrReviewFoldsReadOnlyReviewChecklistAndWritesNothing(t *testing.T) {
+	requireBuildRecordPhrases(t, rddPrReviewAsset, rddPrReviewText(t), []string{
+		"Review from a context independent of the author",
+		"read-only without modifying files, running builds/tests, or writing to the store",
+		"Return the review report in chat, even with no findings, with the pull request link and the base and head reviewed, in this order: findings by severity, each with file and line, concrete trigger and consequence, the Epic intent or EC-<number> it rests on and a focused correction; what the pull request is about; how it implements that intent; intent verdict per Epic and for the branch; constraint assessment per Active constraint with its revision; checks performed and limits",
+		"Write nothing: no edits, store writes, Git operations, comments or posts, and never infer implementation, completion or merge approval from the verdict",
+	})
 }
 
 // SR-5039 criterion 1ee16c11: frontmatter, both installed copies byte-identical,
@@ -267,49 +198,31 @@ func TestRddPrReviewIsNamedInTheProcessDocuments(t *testing.T) {
 		return string(body)
 	}
 	block := read("assets", "agents-block.md")
-	for _, want := range []string{"`rdd-pr-review`", "`.claude/agents/rdd-pr-reviewer.md`"} {
-		if !strings.Contains(block, want) {
-			t.Errorf("assets/agents-block.md does not name %s", want)
-		}
+	if !strings.Contains(block, "`rdd-pr-review`") {
+		t.Errorf("assets/agents-block.md does not name `rdd-pr-review`")
 	}
 	agents := read("assets", "rdd", "AGENTS.md")
 	if !strings.Contains(agents, "skills/rdd-pr-review/SKILL.md") {
 		t.Error("assets/rdd/AGENTS.md required reading does not name skills/rdd-pr-review/SKILL.md")
 	}
-	process := read("assets", "rdd", "PROCESS.md")
-	var row string
-	for _, line := range strings.Split(process, "\n") {
-		if strings.HasPrefix(line, "| Review a pull request | `rdd-pr-review` |") {
-			row = line
-		}
-	}
-	if row == "" {
-		t.Error("assets/rdd/PROCESS.md phase table has no row | Review a pull request | `rdd-pr-review` |")
-	}
-	for _, phrase := range []string{"Review returned in chat", "findings by severity", "intent verdict per Epic and for the branch", "constraint assessment", "checks and limits", "nothing recorded, nothing posted unless asked"} {
-		if !strings.Contains(row, phrase) {
-			t.Errorf("the PROCESS.md rdd-pr-review row lacks %q: %s", phrase, row)
-		}
-	}
-	delegated := processSection(t, process, "### Delegated passes")
-	if !strings.Contains(foldBuildRecordText(delegated), "A PR review (rdd-pr-review) runs the same way") {
-		t.Error("PROCESS.md §Delegated passes does not name the PR review pass")
+	if !strings.Contains(agents, "chat-only, no writes") {
+		t.Error("assets/rdd/AGENTS.md workflow table must describe rdd-pr-review as chat-only, no writes")
 	}
 	loop := read("..", "..", "cmd", "reference-loop.md")
 	var loopRow string
 	for _, line := range strings.Split(loop, "\n") {
-		if strings.HasPrefix(line, "| PR review | `rdd-pr-review` |") {
+		if strings.HasPrefix(line, "| PR review | [rdd-pr-review](rdd/skills/rdd-pr-review/SKILL.md) |") {
 			loopRow = line
 		}
 	}
 	if loopRow == "" {
-		t.Fatal("cmd/reference-loop.md has no row | PR review | `rdd-pr-review` |")
+		t.Fatal("cmd/reference-loop.md has no row | PR review | [rdd-pr-review](rdd/skills/rdd-pr-review/SKILL.md) |")
 	}
 	for _, phrase := range []string{
 		"`epics get <id> --full --json`", "`epics plan show <id> --full --json`",
 		"`epics gates review-bundle <id> --phase implementation --json`",
 		"`constraints list --state active --json`", "`constraints get <ref> --json`",
-		"`rdd-pr-reviewer`", "returned in chat", "no review is recorded",
+		"context independent of the author", "returned in chat", "no review is recorded",
 	} {
 		if !strings.Contains(loopRow, phrase) {
 			t.Errorf("the reference-loop rdd-pr-review row lacks %q", phrase)
@@ -318,17 +231,14 @@ func TestRddPrReviewIsNamedInTheProcessDocuments(t *testing.T) {
 }
 
 // SR-5039 criterion 7f32fe08 and SR-4923 criterion 7cda81bb (revision 2): the
-// cold review names rdd-pr-review as the home of the PR-review read, and no
-// kit asset names the plan Automated Code Review Skills as its home.
+// cold review checklists name rdd-pr-review as the home of the PR-review read,
+// and no kit asset names the plan Automated Code Review Skills as its home.
 // TestCase 992e2e42-893a-4ab6-841a-fdc4cc344e7a
 func TestColdReviewNamesRddPrReviewAsTheHomeOfThePrReviewRead(t *testing.T) {
-	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-cold-review/SKILL.md",
-		buildRecordText(t, "assets/rdd/skills/rdd-cold-review/SKILL.md"),
-		[]string{"the PR-review read of constraints belongs to rdd-pr-review and is outside this skill"})
-	for _, asset := range []string{"assets/agents/rdd-cold-reviewer.md", "assets/agents-codex/rdd-cold-reviewer.toml"} {
-		requireBuildRecordPhrases(t, asset, buildRecordText(t, asset),
-			[]string{"The PR-review read of constraints belongs to rdd-pr-review and is outside this review"})
-	}
+	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md", buildRecordText(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md"),
+		[]string{"the PR-review read belongs to rdd-pr-review and is outside this review"})
+	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md", buildRecordText(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md"),
+		[]string{"The PR-review read of constraints belongs to rdd-pr-review and is outside this review"})
 	if err := fs.WalkDir(assets, "assets", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -357,7 +267,7 @@ func TestRddPrReviewScenarioOneReviewPerPullRequest(t *testing.T) {
 	}
 	installed := foldBuildRecordText(string(installedKitFile(t, root, ".claude", "skills", "rdd-pr-review", "SKILL.md")))
 	requireBuildRecordPhrases(t, "installed .claude/skills/rdd-pr-review/SKILL.md", installed, []string{
-		"Return the reviewer's report in chat, even with no findings, with the pull request link and the base and head reviewed, in its order: findings by severity; what the pull request is about; how it implements that intent; intent verdict per Epic and for the branch; constraint assessment per Active constraint with its revision; checks performed and limits",
+		"Return the review report in chat, even with no findings, with the pull request link and the base and head reviewed, in this order: findings by severity, each with file and line, concrete trigger and consequence, the Epic intent or EC-<number> it rests on and a focused correction; what the pull request is about; how it implements that intent; intent verdict per Epic and for the branch; constraint assessment per Active constraint with its revision; checks performed and limits",
 		"one intent assessment each, plus the branch as a whole",
 		"It writes nothing to the store, records no review, pull request number or link",
 	})

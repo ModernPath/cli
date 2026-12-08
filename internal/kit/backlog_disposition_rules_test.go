@@ -12,29 +12,28 @@ import (
 // gap or tooling record is routed at plan save and closed after completion
 // approval, and PROCESS.md says the records are created, routed and closed on
 // the server. The sentences are pinned by distinctive fragments of the process
-// text, read after whitespace normalisation from the installed
+// text and delegation to the owning procedure, read after whitespace normalisation from the installed
 // copy under .modernpath/rdd, whose .claude/skills copy must be byte-identical.
 func TestInstalledKitRoutesAndClosesBacklogRecords(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	closing := "use the CLI to mark each backlog, gap or tooling record routed to the Epic as closed by the Epic, and read each record back"
-	keepOpen := "If the human wants a record left open, leave it open and add a note saying why."
 	for _, c := range []struct {
 		skill   string
 		markers []string
 	}{
-		{"rdd-plan", []string{
-			"use the CLI to mark each backlog, gap or tooling record the plan delivers as routed to the Epic, with a reference to this plan save, and read the record back",
-			"Do the same when a later plan save adds a record.",
+		{"rdd-epic-plan", []string{
+			"Use the CLI to mark each backlog, gap, or tooling record the plan delivers as routed to the Epic (`ROUTED to <epic id>`, `disposition_ref: \"USER:<date>:plan-save\"`), and read it back",
 		}},
-		{"rdd-triage", []string{
-			"use the CLI to mark the record as routed to that Epic, with a reference to the plan save, and read it back",
-			"Listing the record in the plan body does not route it.",
+		{"rdd-epic-complete", []string{
+			"close every delivered backlog, gap, or tooling record by the Epic and read back its disposition",
+			"Keep open any record the human asked to keep open with their reason",
 		}},
-		{"rdd-completion-review", []string{closing, keepOpen}},
-		{"rdd-deliver", []string{closing, keepOpen}},
+		{"rdd-small-change", []string{
+			"close the discovery by that PR",
+			"confirm the PR has merged and every requirement listed in the PR is `DONE`",
+		}},
 	} {
 		canonical := installedKitFile(t, root, ".modernpath", "rdd", "skills", c.skill, "SKILL.md")
 		claude := installedKitFile(t, root, ".claude", "skills", c.skill, "SKILL.md")
@@ -46,18 +45,6 @@ func TestInstalledKitRoutesAndClosesBacklogRecords(t *testing.T) {
 			if !strings.Contains(text, marker) {
 				t.Errorf("installed %s/SKILL.md does not say %q", c.skill, marker)
 			}
-		}
-	}
-	process := kitWhitespaceNormalised(installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md"))
-	for _, marker := range []string{
-		"they are created, routed and closed there",
-		"is read from the server, not from the plan text",
-		// The small-change lane (added with PR 54's second commit): a record a
-		// small change delivers is closed by the merged pull request.
-		"use the CLI to mark the record as closed by that pull request and read it back",
-	} {
-		if !strings.Contains(process, marker) {
-			t.Errorf("installed PROCESS.md does not say %q", marker)
 		}
 	}
 }
@@ -75,18 +62,19 @@ func kitWhitespaceNormalised(body []byte) string {
 	return strings.Join(strings.Fields(string(body)), " ")
 }
 
-// Planning applies to Epic work; it must not override PROCESS.md's separate
-// small-change route when the installed skills are read together.
+// Planning applies to Epic work; small-change routing belongs to rdd-start and
+// AGENTS.md while rdd-epic-plan stays generic.
 func TestInstalledPlanningSkillPreservesSmallChangeRoute(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	plan := kitWhitespaceNormalised(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-plan", "SKILL.md"))
+	plan := kitWhitespaceNormalised(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "SKILL.md"))
 	if strings.Contains(plan, "small changes have no exemption") {
-		t.Fatal("planning skill contradicts the small-change route in PROCESS.md")
+		t.Fatal("planning skill contradicts the small-change route")
 	}
-	if !strings.Contains(plan, "PROCESS.md` §Small changes") {
-		t.Fatal("planning skill must route small changes to the canonical exception")
+	start := kitWhitespaceNormalised(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-start", "SKILL.md"))
+	if !strings.Contains(start, "`rdd-small-change`") {
+		t.Fatal("rdd-start must route small changes to rdd-small-change")
 	}
 }

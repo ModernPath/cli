@@ -33,7 +33,7 @@ const (
 )
 
 func newEpicBuildCommand(load func() (*cliEnv, error)) *cobra.Command {
-	group := &cobra.Command{Use: "build", Short: "Record a delegated build of an Epic", Long: epicBuildHelp}
+	group := &cobra.Command{Use: "build", Short: "Record a build of an Epic", Long: epicBuildHelp}
 	record := &cobra.Command{
 		Use: "record <epic-id>", Short: "Record a build's traces, test outcomes and assumed defaults in one write",
 		Long: epicBuildHelp, Args: cobra.ExactArgs(1),

@@ -38,7 +38,7 @@ func TestRddConstraintSkillOffersTheWorkspaceScope(t *testing.T) {
 func TestPrReviewAssetsNameBothConstraintScopes(t *testing.T) {
 	both := "the Active list carries the System's rules and the Workspace's, each tagged by scope"
 	departs := "a System rule that departs from a Workspace rule says so in its own text"
-	for _, asset := range []string{rddPrReviewAsset, rddPrReviewerAsset, rddPrReviewerCodex} {
+	for _, asset := range []string{rddPrReviewAsset} {
 		text := strings.ToLower(buildRecordText(t, asset))
 		for _, phrase := range []string{both, departs} {
 			if !strings.Contains(text, strings.ToLower(phrase)) {
@@ -67,31 +67,27 @@ func TestPrReviewAssetsNameBothConstraintScopes(t *testing.T) {
 
 // TestCase 3546595c-8dd5-4b74-a231-4f025f7abe4c
 func TestProcessAndAgentsBlockNameTheTwoConstraintScopes(t *testing.T) {
-	process, err := assets.ReadFile("assets/rdd/PROCESS.md")
+	entry, err := assets.ReadFile("assets/rdd/AGENTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var row string
-	for _, line := range strings.Split(string(process), "\n") {
-		if strings.HasPrefix(line, "| `EC`") {
-			row = line
+	for _, phrase := range []string{"System or Workspace scope", "EC-<number>", "Proposed/Active/Deactivated"} {
+		if !strings.Contains(string(entry), phrase) {
+			t.Errorf("AGENTS.md EC item lacks %q", phrase)
 		}
 	}
-	for _, phrase := range []string{"of the System or of every System of the Workspace", "Workspace constraint", "Workspace admin"} {
-		if !strings.Contains(row, phrase) {
-			t.Errorf("the PROCESS.md EC row lacks %q: %s", phrase, row)
-		}
+	planSkill, err := assets.ReadFile("assets/rdd/skills/rdd-epic-plan/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
 	}
-	section := planningContextText(process)
+	section := planningContextText(planSkill)
 	for _, phrase := range []string{
-		"the list carries two scopes: the system's own constraints and the workspace's, each tagged scope system or workspace",
-		"a workspace constraint binds every system of the workspace",
-		"accepted and deactivated by a workspace admin",
-		"a system's own rule that departs from a workspace rule says so in its own text",
-		"while the system or its workspace has at least one",
+		"both system (scope: system) and workspace (scope: workspace) constraints apply as written",
+		"no system rule overrides a workspace rule unless its own text says so",
+		"when the system or workspace has active engineering constraints",
 	} {
 		if !strings.Contains(section, phrase) {
-			t.Errorf("PROCESS.md is missing %q", phrase)
+			t.Errorf("rdd-epic-plan is missing %q", phrase)
 		}
 	}
 	block, err := assets.ReadFile("assets/agents-block.md")
@@ -116,9 +112,7 @@ func TestProcessAndAgentsBlockNameTheTwoConstraintScopes(t *testing.T) {
 	for _, pair := range []struct{ asset, installed string }{
 		{rddConstraintAsset, ".claude/skills/rdd-constraint/SKILL.md"},
 		{rddPrReviewAsset, ".claude/skills/rdd-pr-review/SKILL.md"},
-		{rddPrReviewerAsset, rddPrReviewerTarget},
-		{rddPrReviewerCodex, rddPrReviewerCodexAt},
-		{"assets/rdd/PROCESS.md", ".modernpath/rdd/PROCESS.md"},
+		{"assets/rdd/AGENTS.md", ".modernpath/rdd/AGENTS.md"},
 	} {
 		want, _ := assets.ReadFile(pair.asset)
 		got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(pair.installed)))

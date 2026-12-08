@@ -22,7 +22,7 @@ import (
 // .modernpath/rdd/skills and .claude/skills. Each text is read with the
 // whitespace folded and the code marks (backticks) stripped, so a sentence may
 // wrap or mark its keys. Step 4 of the completion review runs from its "4."
-// line to its "5." line, and the Prove step of rdd-modernize from "### Prove"
+// line to its "5." line within the Epic section, and the Prove step of rdd-modernize from "### Prove"
 // to "### Accept".
 //
 // Step 4 tells the agent to present the three completion reads with the rest
@@ -31,7 +31,7 @@ import (
 // count in the words of the presentation's criterion on the revisions and the
 // Proof tab's reasons; in place, the kept requirements the change touched, with
 // the newest captured result of each replay; and the whole-suite comparison.
-// Under assumed default AS-D4-1, step 4 and the Prove step both tell the agent
+// Under assumed default AS-D4-1, step 6 and the Prove step both tell the agent
 // to capture, after the merge, every test of each touched kept requirement in
 // the Release's scope, all the tests of one requirement in one run, with the
 // runs that prove the Epic's requirements or in runs of their own when the
@@ -46,63 +46,68 @@ func TestInstalledCompletionReviewPresentsCompletionReads(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	review := d4InstalledSkill(t, root, "rdd-completion-review")
+	complete := d4InstalledSkill(t, root, "rdd-epic-complete")
 	modernize := d4InstalledSkill(t, root, "rdd-modernize")
 
-	step4 := d4Step(t, review, 4)
+	present := d4Section(t, modernize, "### Epic completion presentation and post-merge capture", "### Prove")
+	closeSec := present
 	prove := d4Section(t, modernize, "### Prove", "### Accept")
 
-	// The capture of the touched kept requirements' tests after the merge
-	// (AS-D4-1), the same two sentences in both skills.
-	const captureTouched = "capture every test of the criteria of each kept requirement in the Release's scope that the completion presentation listed as touched by the change, its replay and break test among them."
-	const captureRuns = "Put all the tests of one requirement in one run, with the runs that prove the Epic's requirements, or in runs of their own when the capture's limits of 500 tests and 50 criteria in one run require it."
-
-	presents := "For an Epic of a Modernization Release, also present the three completion reads, which inform the answer and never block it: the presentation lists them as completion_reads."
+	presents := "Modernization Release completion_reads"
 	for _, sentence := range []struct{ name, text string }{
-		{"D4 f0fe0dff completion review step 4: present the three completion reads, which never block the answer",
-			presents},
-		{"D4 f0fe0dff completion review step 4: the revisions name the reference revision, the totals of the baseline and each captured run",
-			"revisions names the Release's reference revision, the totals of the baseline (the legacy tests' results captured at that revision) and each captured run the reads use, with its commit and when it was captured."},
-		{"D4 f0fe0dff completion review step 4: the revisions say which run will count, in the words of the presentation's criterion",
-			"It says that no run will count until the merge commit of the last pull request that carried the change is recorded on the Epic. It also says that, once that commit is recorded, only a run at the merge commit, or at a commit that contains it, will count for the requirements this Epic takes or reaches."},
-		{"D4 f0fe0dff completion review step 4: an Epic reaches a requirement through a verifies trace in its saved plan",
-			"An Epic reaches a requirement when its saved plan holds a verifies trace to the requirement or one of its criteria."},
-		{"D4 f0fe0dff completion review step 4: the revisions give the Proof tab's reasons in that tab's words",
-			"It gives the Proof tab's reasons in that tab's words."},
-		{"D4 f0fe0dff completion review step 4: in place, the kept requirements the change touched with each replay's newest captured result",
-			"In place, kept_touched lists the kept requirements (legacy requirements an Initiative keeps as they are) whose files the change touched, each with the newest captured result of each of its replays."},
-		{"D4 f0fe0dff completion review step 4: the whole-suite comparison, in place and onto a new system",
-			"suite_comparison compares, in place, each legacy test's newest captured result since the baseline with its result at the reference revision; onto a new system it compares each replay's newest captured result with the one captured before it."},
-		{"D4 f0fe0dff completion review step 4: after the merge, capture the tests of the touched kept requirements (AS-D4-1)",
-			"After the merge, once the Epic's merge commit is recorded, also " + captureTouched},
-		{"D4 f0fe0dff completion review step 4: all the tests of one requirement in one run, within the capture's limits (AS-D4-1)",
-			captureRuns},
+		{"D4 f0fe0dff completion presentation: present completion_reads (informational, never blocking)",
+			"Modernization Release completion_reads** (informational, never blocking)"},
+		{"D4 f0fe0dff completion presentation: revisions name reference revision, baseline, merge commit rule",
+			"revisions (reference revision, baseline totals, captured runs, notice that no run counts until the Epic's merge commit is recorded and then only runs at or containing it count for requirements the Epic takes or reaches"},
+		{"D4 f0fe0dff completion presentation: Epic reaches a requirement via verifies trace",
+			"an Epic reaches a requirement when its saved plan holds a verifies trace to it or its criterion"},
+		{"D4 f0fe0dff completion presentation: Proof tab reasons in that tab's words",
+			"Proof tab reasons in that tab's words"},
+		{"D4 f0fe0dff completion presentation: kept_touched lists touched in-place kept requirements",
+			"kept_touched (in-place kept requirements whose files changed, with newest replay results)"},
+		{"D4 f0fe0dff completion presentation: suite_comparison compares in-place and onto a new system",
+			"suite_comparison (in-place legacy tests vs reference revision; onto a new system, each replay vs its previous capture)"},
 	} {
 		t.Run(sentence.name, func(t *testing.T) {
-			if !strings.Contains(step4, sentence.text) {
-				t.Errorf("step 4 of rdd-completion-review/SKILL.md is missing the sentence %q", sentence.text)
+			if !strings.Contains(present, sentence.text) {
+				t.Errorf("rdd-modernize completion presentation section is missing %q", sentence.text)
 			}
 		})
 	}
 
-	t.Run("D4 f0fe0dff completion review step 4: the reads come before the completion answer", func(t *testing.T) {
-		at, answer := strings.Index(step4, presents), strings.Index(step4, "Obtain the separate explicit completion answer")
-		if at < 0 || answer < 0 || at > answer {
-			t.Errorf("step 4 of rdd-completion-review/SKILL.md does not present the completion reads before it asks for the completion answer")
+	for _, sentence := range []struct{ name, text string }{
+		{"D4 f0fe0dff post-merge capture of kept_touched requirements",
+			"After publication, merge, and recording the Epic's merge commit, capture every test of the criteria of each kept requirement in the Release's scope that kept_touched listed"},
+		{"D4 f0fe0dff all tests of one requirement in one run within 500-test / 50-criterion limit",
+			"all tests of one requirement in one run, respecting the 500-test / 50-criterion capture limit"},
+	} {
+		t.Run(sentence.name, func(t *testing.T) {
+			if !strings.Contains(closeSec, sentence.text) {
+				t.Errorf("rdd-modernize post-merge capture section is missing %q", sentence.text)
+			}
+		})
+	}
+
+	t.Run("D4 f0fe0dff completion reads come before completion answer and rdd-epic-complete stays generic", func(t *testing.T) {
+		if !strings.Contains(present, presents) || !strings.Contains(present, "before asking for the completion answer") {
+			t.Errorf("rdd-modernize does not present completion_reads before asking for the completion answer")
+		}
+		if strings.Contains(d4Plain(string(complete)), "completion_reads") {
+			t.Errorf("rdd-epic-complete must stay generic and omit modernization completion_reads")
 		}
 	})
 
 	for _, sentence := range []struct{ name, text string }{
-		{"D4 f0fe0dff procedure Prove step: also capture the tests of the touched kept requirements (AS-D4-1)",
-			"Also " + captureTouched},
-		{"D4 f0fe0dff procedure Prove step: all the tests of one requirement in one run, within the capture's limits (AS-D4-1)",
-			captureRuns},
-		{"D4 f0fe0dff procedure Prove step: a touched kept requirement outside the scope is left out, with the reason",
+		{"D4 f0fe0dff procedure Prove step: capture kept_touched requirements",
+			"Also capture every test of the criteria of each kept requirement in the Release's scope that the completion presentation listed as touched by the change, its replay and break test among them."},
+		{"D4 f0fe0dff procedure Prove step: all tests of one requirement in one run within 50 criteria / 500 tests",
+			"Put all the tests of one requirement in one run, with the runs that prove the Epic's requirements, or in runs of their own when the capture's limits of 500 tests and 50 criteria in one run require it."},
+		{"D4 f0fe0dff procedure Prove step: touched requirements outside Release legacy contexts left out",
 			"A touched kept requirement outside the Release's scope (the legacy contexts the Release covers) is left out, because the capture refuses a whole run that holds one criterion outside it."},
 	} {
 		t.Run(sentence.name, func(t *testing.T) {
 			if !strings.Contains(prove, sentence.text) {
-				t.Errorf("the Prove step of rdd-modernize/SKILL.md is missing the sentence %q", sentence.text)
+				t.Errorf("the Prove step of rdd-modernize/SKILL.md is missing %q", sentence.text)
 			}
 		})
 	}

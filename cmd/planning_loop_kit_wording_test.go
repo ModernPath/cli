@@ -50,8 +50,8 @@ func planningLoopColdReviewRows(t *testing.T, root string) []planningLoopText {
 		if end < 0 {
 			t.Fatalf("the %s has no Global flags section after the loop table", ref.name)
 		}
-		row := phaseRow(t, ref.text[:end], "| Cold review |")
-		rows = append(rows, planningLoopText{"Cold review row of the " + ref.name, g1Folded(row)})
+		row := phaseRow(t, ref.text[:end], "| Epic plan, review and approval |")
+		rows = append(rows, planningLoopText{"Epic plan row of the " + ref.name, g1Folded(row)})
 	}
 	return rows
 }
@@ -92,14 +92,13 @@ func requirePlanningLoopWording(t *testing.T, texts []planningLoopText, says, go
 func TestLoopTableProcessAndReviewerNameTheFullReviewBeforeApprovalAsTheOneException(t *testing.T) {
 	root := planningLoopInstalledRoot(t)
 	requirePlanningLoopWording(t, planningLoopColdReviewRows(t, root),
-		[]string{"a human-requested plan revision uses `epics plan save`, one new review, the full review before approval when it is due, and another human decision"},
+		[]string{"except the full review before approval when due"},
 		[]string{"one new review and another human decision"})
 	requirePlanningLoopWording(t,
-		planningLoopKitTexts(t, root, []string{"assets/rdd/PROCESS.md"}, ".modernpath/rdd/PROCESS.md"),
+		planningLoopKitTexts(t, root, []string{"assets/rdd/skills/rdd-epic-plan/references/review-of-the-change.md"},
+			".modernpath/rdd/skills/rdd-epic-plan/references/review-of-the-change.md"),
 		[]string{
-			"A human-requested revision gets one new independent review, then returns to the human. The one exception to one review for each plan submission and each revision is the full review before approval, defined above.",
-			"INDEPENDENT PLAN REVIEW, AND THE FULL REVIEW BEFORE APPROVAL WHEN DUE",
-			"One review recorded, and the full review before approval when it is due; exact plan",
+			"obtain the full review before approval without pausing for a human decision between the two reviews, and present both reviews together",
 		},
 		[]string{
 			"ONE INDEPENDENT PLAN REVIEW",
@@ -107,9 +106,9 @@ func TestLoopTableProcessAndReviewerNameTheFullReviewBeforeApprovalAsTheOneExcep
 		})
 	requirePlanningLoopWording(t,
 		planningLoopKitTexts(t, root,
-			[]string{"assets/agents/rdd-cold-reviewer.md", "assets/agents-codex/rdd-cold-reviewer.toml"},
-			".claude/agents/rdd-cold-reviewer.md", ".codex/agents/rdd-cold-reviewer.toml"),
-		[]string{"The full review before approval, which the agent handling the task obtains itself, is not a review to obtain PASS."},
+			[]string{"assets/rdd/skills/rdd-epic-plan/SKILL.md"},
+			".modernpath/rdd/skills/rdd-epic-plan/SKILL.md", ".claude/skills/rdd-epic-plan/SKILL.md"),
+		[]string{"the full review before approval is not a review to obtain PASS"},
 		nil)
 }
 
@@ -117,7 +116,7 @@ func TestLoopTableProcessAndReviewerNameTheFullReviewBeforeApprovalAsTheOneExcep
 func TestLoopTableAllowsTheFullReviewBeforeApprovalBeforeTheHumanDecision(t *testing.T) {
 	root := planningLoopInstalledRoot(t)
 	requirePlanningLoopWording(t, planningLoopColdReviewRows(t, root),
-		[]string{"do not revise or repeat review before that decision, except the full review before approval;"},
+		[]string{"do not revise or repeat review before the human decides, except the full review before approval when due"},
 		nil)
 }
 
@@ -128,13 +127,13 @@ func TestColdReviewFetchesThePlanReviewBundleWithThePlanReadyPhase(t *testing.T)
 		[]string{"`epics gates review-bundle <id> --phase plan-ready --json`"},
 		[]string{"`epics gates review-bundle <id> --json`"})
 	requirePlanningLoopWording(t,
-		planningLoopKitTexts(t, root, []string{"assets/rdd/skills/rdd-cold-review/SKILL.md"},
-			".modernpath/rdd/skills/rdd-cold-review/SKILL.md", ".claude/skills/rdd-cold-review/SKILL.md"),
-		[]string{"Fetch the plan review bundle with `--phase plan-ready`. Only with the phase does it hold the earlier reviews of this planning cycle, their findings and their recorded resolutions, and in `readiness` the gate's causes."},
+		planningLoopKitTexts(t, root, []string{"assets/rdd/skills/rdd-epic-plan/SKILL.md"},
+			".modernpath/rdd/skills/rdd-epic-plan/SKILL.md", ".claude/skills/rdd-epic-plan/SKILL.md"),
+		[]string{"Fetch the review bundle with `--phase plan-ready`"},
 		nil)
 }
 
-// Epic 554 (SR-5141 criterion eb600a06): the Plan row and the rdd-plan skill,
+// Epic 554 (SR-5141 criterion eb600a06): the Epic plan row and the rdd-epic-plan skill,
 // rendered or packaged and installed, record the constraint review and ask for
 // the link-state approval before the independent review.
 // TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
@@ -146,14 +145,14 @@ func TestPlanRowAndSkillRecordTheConstraintReviewBeforeTheIndependentReview(t *t
 		{"installed " + cliReferenceTarget, planningLoopInstalledFile(t, root, cliReferenceTarget)},
 	} {
 		loop := ref.text[:strings.Index(ref.text, "## Global flags")]
-		rows = append(rows, planningLoopText{"Plan row of the " + ref.name, g1Folded(phaseRow(t, loop, "| Plan |"))})
+		rows = append(rows, planningLoopText{"Plan row of the " + ref.name, g1Folded(phaseRow(t, loop, "| Epic plan, review and approval |"))})
 	}
 	requirePlanningLoopWording(t, rows,
 		[]string{"`constraints review record <id> --file run.json`", "`constraints link approve <id> --file approve.json --reason \"USER:<date>: ...\"`", "before the independent review"},
 		nil)
 	requirePlanningLoopWording(t,
-		planningLoopKitTexts(t, root, []string{"assets/rdd/skills/rdd-plan/SKILL.md"},
-			".modernpath/rdd/skills/rdd-plan/SKILL.md", ".claude/skills/rdd-plan/SKILL.md"),
-		[]string{"record the constraint review of the saved plan", "before you delegate the independent review"},
+		planningLoopKitTexts(t, root, []string{"assets/rdd/skills/rdd-epic-plan/SKILL.md"},
+			".modernpath/rdd/skills/rdd-epic-plan/SKILL.md", ".claude/skills/rdd-epic-plan/SKILL.md"),
+		[]string{"`constraints review record <id> --file run.json`", "before requesting independent cold review"},
 		nil)
 }

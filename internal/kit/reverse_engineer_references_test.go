@@ -102,6 +102,10 @@ func TestRequirementQualityReferenceCarriesTheRules(t *testing.T) {
 		// The independent sample read.
 		"at least 20 records of a context, or all of them when it has fewer",
 		"good, weak, not a requirement, or wrong",
+		"a reviewer that wrote none of it reads",
+		"gets a new read by a fresh reviewer",
+		"Return one line per record: id, verdict, reason",
+		"with no Epic PASS/FAIL verdict",
 		"more than one weak in ten",
 		// Check before record.
 		"modernpath reverse-engineer check",
@@ -137,11 +141,11 @@ func TestBatchReferenceDescribesTheUnattendedSweep(t *testing.T) {
 		"unattended: yes or no",
 		"reads the batch folder instead",
 		"`context` and `context_name`",
-		// Brief and handoff.
-		"at most 60 lines",
-		"the worker's whole prompt",
+		// Single-session chunked slices.
+		"chunked batch in one session",
+		"bounded slices",
 		"`requirements search`",
-		"`ready` or `partial:`",
+		"`<context>/notes.md`",
 		"surface units covered out of total",
 		// Batch folder.
 		".modernpath/reverse-engineering/<batch>/",
@@ -163,44 +167,32 @@ func TestBatchReferenceDescribesTheUnattendedSweep(t *testing.T) {
 		"Receipts only help resume; the store is the authority",
 		"refers only to itself, earlier files in lexical order, or the store",
 		"sign in again",
-		// Workers, stop list, sample read and merge.
-		"A worker never writes to the store",
-		"restarted once with the same slice",
+		// Stop list, sample read and merge.
 		"The batch stops only for",
-		"`.claude/agents/rdd-cold-reviewer.md`",
-		"`.codex/agents/rdd-cold-reviewer.toml`",
-		"There is no Epic and no PASS or FAIL",
-		"one line per record: id, verdict, reason",
-		// The prompt carries the verdict rubric.
-		"good states what the code does with its refusals, saved effects and limits",
-		"weak is true but omits a refusal, side effect, unit or limit the code has, or cites a file that does not implement it",
-		"not a requirement is a step, a guard, an option set or a restated function",
-		"wrong contradicts the code or names a caller no code shows",
+		"read-only context independent of the author",
+		// The shared reference owns sample criteria and result format.
+		"requirement-quality.md#independent-sample-read",
+		"For each weak, wrong or not-a-requirement verdict, correct the record from the code and the reasons given and obtain a fresh read.",
 		// The stop list names every stop class.
 		"sign-in, permission, server-request, binding, `local-write` or `local-read` failure",
-		"gets a new read",
 		"The store does not enforce this.",
-		// Fixes go back to a worker; the first read is reported.
-		"the coordinator fixes it from the code and the reviewer's reasons",
+		// The first read is reported.
 		"the first read's counts beside the final ones",
 		// Records to keep and the end order.
 		"stored requirements to keep",
 		"run the sample read and record its fixes, make replaced stored records obsolete",
 		"before writing `batch-summary.md`",
-		"stops further obsolete calls, writes `batch-summary.md` with the refusal verbatim, then ends the batch",
+		"stop further obsolete calls, write `batch-summary.md` with the refusal verbatim, then end the batch",
 		// Replacements of stored records.
 		"replaces: <stored id>",
 		"Replacements:",
-		// The coordinator's finish.
-		"at least 20 records of each context, or all of them when it has fewer",
+		// Check and summary finish.
 		"Run `modernpath reverse-engineer check --dir <context>/groups --repo <key>=<dir>` for each context and copy its linked, excluded and unresolved counts",
 		"`<dir>` is the context's own directory, never the repository root",
 		"one `--exclude` per exclusion glob of `batch-plan.md`",
-		"`<context>/handoff-<slice>.md` (worker, one per slice)",
 		"Never hold a staged file back or move it out of `groups/`",
-		"A file no handoff names is still staged work: ground it the same way and never delete it",
+		"A file left out of slice notes is still staged work: ground it the same way and never delete it",
 		"system requirements without a verifies trace and user requirements without a serving system requirement, each by id",
-		"finished only when the sample has no not-a-requirement or wrong verdict and at most one weak in ten",
 		"The batch is not done until `batch-summary.md` has every field for every context",
 	})
 	requirePhrases(t, "coverage.md", embeddedText(t, reverseEngineerSkillDir+"references/coverage.md"), []string{
@@ -210,39 +202,33 @@ func TestBatchReferenceDescribesTheUnattendedSweep(t *testing.T) {
 	})
 	forbidPhrases(t, "batch.md", embeddedText(t, reverseEngineerSkillDir+"references/batch.md"), []string{
 		"or is listed for the person",
+		".claude/agents/rdd-cold-reviewer.md",
+		".codex/agents/rdd-cold-reviewer.toml",
+		"handoff-<slice>",
+		"A worker never writes",
 	})
 }
 
 func TestReverseEngineerBaselineSentencesUnchanged(t *testing.T) {
 	requirePhrases(t, "SKILL.md", embeddedText(t, reverseEngineerSkillDir+"SKILL.md"), []string{
-		"Do not require source capture, an authorization run, publication groups, clean Git state, matching revisions, proof packets, as-built acceptance or mechanical quality/coverage gates before recording.",
+		"coverage gates, or as-built acceptance before recording",
 		"(references/requirement-quality.md)",
 		"(references/batch.md)",
 	})
-	requirePhrases(t, "PROCESS.md", embeddedText(t, "assets/rdd/PROCESS.md"), []string{
-		"coverage gate or as-built acceptance before recording.",
-	})
 }
 
-// Epic 340 (G1), test case e1a8ea3a: the batch reference starts its batch
-// question from the System's list of contexts, and PROCESS.md says to give
-// every recorded requirement a context from that list, that one sent with no
-// context and no name is recorded without one (25 November), and that a
-// context name sent without a context is refused. The check runs this test by
-// its name.
 func TestG1FlowBatchReferenceAndProcessUseTheList(t *testing.T) {
 	requirePhrases(t, "batch.md", embeddedText(t, reverseEngineerSkillDir+"references/batch.md"), []string{
 		"Read the System's list of contexts before the batch question",
 		"A context on the list keeps its code and the list's name",
 	})
-	process := embeddedText(t, "assets/rdd/PROCESS.md")
-	requirePhrases(t, "PROCESS.md", process, []string{
-		"Give every requirement reverse engineering records a context from the System's one list of contexts",
-		"is recorded without a context and counted as Unclassified",
-		"The store refuses a context name sent without a context",
+	skill := embeddedText(t, reverseEngineerSkillDir+"SKILL.md")
+	requirePhrases(t, "SKILL.md", skill, []string{
+		"Read the System's list of contexts before recording",
+		"recorded as `Unclassified` until regrouped",
+		"the store refuses a context name without a code or a disagreeing code/name",
 	})
-	forbidPhrases(t, "PROCESS.md", process, []string{
-		"Every requirement reverse engineering records has a context from the System's one list of contexts",
+	forbidPhrases(t, "SKILL.md", skill, []string{
 		"The store refuses a new requirement without a context",
 	})
 }
@@ -294,5 +280,12 @@ func TestG3_150d7fb9_RequirementQualityReferenceEntryCarriesWhatItHas(t *testing
 func TestG3_150d7fb9_CLIGuideSweepAddsWhatItHasByReference(t *testing.T) {
 	g3RequirePlainPhrases(t, "cli.md", embeddedCLIGuide(t), []string{
 		"in a new staged file of such entries under their stored ids, never by editing a recorded file and never with new UUIDs",
+	})
+}
+
+func TestRecordingExistingBehaviorKeepsRetiredGatesOut(t *testing.T) {
+	requirePhrases(t, "SKILL.md", speedRuleText(t, reverseEngineerSkillDir+"SKILL.md"), []string{
+		"capture source snapshots", "clean checkouts", "coverage gates", "as-built acceptance before recording",
+		"retired `DERIVED` and `PENDING_VERIFICATION` states are outside this workflow",
 	})
 }

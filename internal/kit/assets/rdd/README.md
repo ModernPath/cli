@@ -1,74 +1,31 @@
 # Requirement-driven delivery
 
-Reusable agent instructions for delivering software through explicit human
-implementation and completion approvals, sourced requirements, red-first
-engineering and traceable evidence.
-
-The process traces:
-
-```text
-EPIC -> required UR/SR requirements
-UR -> acceptance scenario -> TEST_CASE -> TEST_RESULT
-UR acceptance scenario -- may require --> SR
-SR -> CODE -> TEST_CASE -> TEST_RESULT
-```
-
-Normal delivery uses the human-selected Epic, saves and independently reviews
-its plan and proposed content, and obtains implementation approval. That approval
-locks requirements to one Epic and starts implementation. Review keeps
-the published content and lock unchanged. Human completion approval atomically
-publishes approved content, raises revisions, retains immutable accepted versions,
-records audit and releases ownership. Reverse engineering records requirements
-and file traces directly; it has no hash, source capture or as-built proof
-prerequisite.
-
-Small changes need no Epic or separate implementation-approval ceremony.
-They still require governed requirements and criteria, source/test Traces,
-an observed failing test before implementation, a passing run after the change,
-proportional regression checks and recorded RED/GREEN evidence. Separate
-human completion publishes requirements through a supported operation; missing
-capabilities are reported and leave completion blocked. See [Small changes](PROCESS.md#small-changes).
+Reusable agent instructions for sourced requirements, authorized implementation, actual test evidence, and explicit human completion.
 
 ## Read first
 
-1. [`AGENTS.md`](AGENTS.md) — shared agent rules and session entry.
-2. [`PROCESS.md`](PROCESS.md) — canonical product-delivery process.
-3. [`skills/rdd-start/SKILL.md`](skills/rdd-start/SKILL.md) — session entry and
-   scope routing.
-4. [`skills/rdd-deliver/SKILL.md`](skills/rdd-deliver/SKILL.md) — complete-loop
-   orchestration; use a focused skill when a request ends at one pass.
+1. [AGENTS.md](AGENTS.md): universal delivery rules, authority boundaries, item glossary, workflow routing, and package maintenance.
+2. [shared-gates.md](references/shared-gates.md): shared verification, evidence, constraint, independent review, and record-closure rules used across all four lanes.
+3. [rdd-start](skills/rdd-start/SKILL.md): inspect scope, current authority, and state, and select the matching lane or workflow skill.
+4. `.modernpath/cli-reference.md`: exact CLI commands, flags, payloads, and refusal formats.
 
-## Process authority
+## Delivery lanes and shared workflows
 
-[`PROCESS.md`](PROCESS.md) is the process authority. Skills apply it using the
-consuming project's CLI; they do not define CLI
-commands or a second record format. The server is authoritative for Epics,
-requirements, saved plans, exact approved content and human decisions. This
-repository has no file-backed process ledger.
+- **Session entry & routing:** [rdd-start](skills/rdd-start/SKILL.md) — inspect scope and route to the right lane.
+- **Four delivery lanes** (all utilizing [shared-gates](references/shared-gates.md)):
+  - **Delivery lane:** standard planned Epic delivery running the shared Epic lifecycle below.
+  - **Modernization lane:** [rdd-modernize](skills/rdd-modernize/SKILL.md) — stages, captures, replays, differences, proof, and Release close layered over [rdd-reverse-engineer](skills/rdd-reverse-engineer/SKILL.md) and the shared Epic lifecycle.
+  - **Autopilot lane:** [rdd-autopilot](skills/rdd-autopilot/SKILL.md) — bounded sprint execution under an explicit human autopilot grant layered over the shared Epic lifecycle and narrow fixes.
+  - **Small-change lane:** [rdd-small-change](skills/rdd-small-change/SKILL.md) — narrow standalone requirement changes without an Epic.
+- **Shared generic Epic lifecycle:** [rdd-epic-plan](skills/rdd-epic-plan/SKILL.md) (discover, plan, constraint review, cold review, entry decision, retirements) → [rdd-epic-build](skills/rdd-epic-build/SKILL.md) (red-first build, verification checks, attest links, triage) → [rdd-epic-complete](skills/rdd-epic-complete/SKILL.md) (Trace audit, implementation review, `IN_REVIEW`, human completion, record closure).
+- **Existing-behavior workflow & cross-cutting tasks:** [rdd-reverse-engineer](skills/rdd-reverse-engineer/SKILL.md) → [rdd-reverse-engineer-verify](skills/rdd-reverse-engineer-verify/SKILL.md) → [rdd-reverse-engineer-accept](skills/rdd-reverse-engineer-accept/SKILL.md), [rdd-constraint](skills/rdd-constraint/SKILL.md) (author a Proposed System or Workspace Engineering Constraint), and [rdd-pr-review](skills/rdd-pr-review/SKILL.md) (chat-only pull request review against delivered Epics and Active Engineering Constraints).
 
-## Repository contents
+Product documents remain in their project repository; the authoritative delivery records remain on the server.
 
-| Path | Purpose |
-|---|---|
-| `AGENTS.md` | Shared agent policy and canonical entry point |
-| `PROCESS.md` | Canonical process authority and engineering workflow |
-| `skills/` | End-to-end orchestration, autopilot, focused delivery passes, Engineering Constraint authoring, and shared Trace and evidence audit |
+## Distribution and maintenance
 
-## Distribution
+The `modernpath` CLI bundles this package. Rebuild it and run `modernpath install` to refresh `.modernpath/rdd/` and the byte-identical agent-discovery copies in `.claude/skills/`. `modernpath install --check` compares installed files against the embedded source. These mirrors are distribution outputs, not separate places to maintain rules.
 
-The `modernpath` CLI bundles these instructions and installs them into each
-connected workspace. `modernpath install` manages `.modernpath/rdd/` and the
-agent-discovery copies under `.claude/skills/rdd-*`.
-
-Product documents remain ordinary repository sources and use the consuming
-project's documented documentation workflow. They are not process state.
-
-## Process maintenance
-
-Update the CLI and run `modernpath install` to refresh the managed process and
-skills. `modernpath install --check` reports missing or changed managed files.
-Keep project-specific instructions outside managed blocks in `AGENTS.md` and
-under `.claude/rules/`. Report process defects rather than editing installed
-copies, which are replaced on upgrade.
+Follow [package maintenance](AGENTS.md#working-conventions-and-maintaining-this-package). Keep project-specific instructions outside managed blocks in root `AGENTS.md`.
 
 License: MIT.

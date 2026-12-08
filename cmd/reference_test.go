@@ -141,13 +141,15 @@ func TestCLIReferenceCarriesTheLoopAndTheFileContracts(t *testing.T) {
 	loop := ref[:strings.Index(ref, "## Global flags")]
 	for _, want := range []string{
 		"## Operating the delivery loop",
-		"### Pass to command",
+		"### Operation lookup",
 		"### Refusals and what clears them",
-		"`rdd-start`", "`rdd-plan`", "`rdd-entry-review`", "`rdd-build`", "`rdd-verify`",
-		"`rdd-completion-review`", "`rdd-reverse-engineer`", "`rdd-reverse-engineer-verify`",
-		"`rdd-reverse-engineer-accept`", "`rdd-triage`", "`rdd-pr-review`",
-		"One store command per shell call",
-		"tooling gap",
+		"[rdd-start](rdd/skills/rdd-start/SKILL.md)", "[rdd-small-change](rdd/skills/rdd-small-change/SKILL.md)",
+		"[rdd-epic-plan](rdd/skills/rdd-epic-plan/SKILL.md)", "[rdd-epic-build](rdd/skills/rdd-epic-build/SKILL.md)",
+		"[rdd-epic-complete](rdd/skills/rdd-epic-complete/SKILL.md)", "[rdd-autopilot](rdd/skills/rdd-autopilot/SKILL.md)",
+		"[rdd-reverse-engineer](rdd/skills/rdd-reverse-engineer/SKILL.md)", "[rdd-reverse-engineer-verify](rdd/skills/rdd-reverse-engineer-verify/SKILL.md)",
+		"[rdd-reverse-engineer-accept](rdd/skills/rdd-reverse-engineer-accept/SKILL.md)", "[rdd-pr-review](rdd/skills/rdd-pr-review/SKILL.md)",
+		"[rdd-modernize](rdd/skills/rdd-modernize/SKILL.md)", "one store command per shell call",
+		"[Tooling gaps](#tooling-gaps)",
 		// Epic 288 (B5): the nested-workspace refusal is in the glossary.
 		"below an already bound workspace",
 	} {
@@ -242,7 +244,7 @@ func TestCLIReferenceDocumentsTheConstraintsCommands(t *testing.T) {
 	}
 	row := phaseRow(t, loop, "| Constraints |")
 	for _, want := range []string{
-		"`rdd-constraint`", "`constraints create --file`", "`constraints update <ref> --file`",
+		"[rdd-constraint](rdd/skills/rdd-constraint/SKILL.md)", "`constraints create --file`", "`constraints update <ref> --file`",
 		"`constraints accept <ref> --reason \"USER:", "`constraints deactivate <ref> --reason \"USER:",
 		"`constraints discard <ref>`", "`constraints delete <ref>`",
 		"`constraints list", "--state active", "`constraints get <ref>`", "--agent",
@@ -287,6 +289,31 @@ func TestCLIReferenceDocumentsTheConstraintsCommands(t *testing.T) {
 
 // phaseRow returns the one phase-map row that starts with the given cell, so a
 // command can be asserted in the phase an agent reads it under.
+func TestDeliveryReferenceDocumentsToolingGapScopeAndRetirementStatus(t *testing.T) {
+	ref := renderCLIReference(rootCmd)
+	_, tooling, found := strings.Cut(ref, "### Tooling gaps\n")
+	if !found {
+		t.Fatal("the installed CLI reference has no Tooling gaps section")
+	}
+	tooling, _, _ = strings.Cut(tooling, "\n### ")
+	text := strings.Join(strings.Fields(tooling), " ")
+	for _, phrase := range []string{
+		"read the bound System name with `modernpath status`",
+		"If the name contains `modernpath` (case-insensitive)",
+		"`modernpath backlog create --file <report.json> --focus` with kind `tooling`",
+		"A focus failure creates no report",
+		"For every other System, create no missing-capability report or backlog item",
+	} {
+		if !strings.Contains(text, phrase) {
+			t.Errorf("the installed Tooling gaps section is missing %q", phrase)
+		}
+	}
+	submit := "`epics plan submit-review <id> --reason` moves the Epic and its delivery requirements to IN_REVIEW. Retirement targets keep their prior lifecycle status."
+	if !strings.Contains(strings.Join(strings.Fields(ref), " "), submit) {
+		t.Error("the delivery reference must distinguish delivery requirements from retirement targets during submission")
+	}
+}
+
 func phaseRow(t *testing.T, loop, prefix string) string {
 	t.Helper()
 	for _, line := range strings.Split(loop, "\n") {
@@ -306,11 +333,11 @@ func TestCLIReferencePhaseMapNamesTheBacklogDispositionWrite(t *testing.T) {
 	ref := renderCLIReference(rootCmd)
 	loop := ref[:strings.Index(ref, "## Global flags")]
 	for _, want := range []struct{ row, text string }{
-		{"| Plan |", "`backlog update"},
-		{"| Plan |", "ROUTED to <epic id>"},
-		{"| Discoveries and blockers |", "`backlog update"},
-		{"| Review, publish and complete |", "`backlog update"},
-		{"| Review, publish and complete |", "CLOSED by <epic id>"},
+		{"| Epic plan, review and approval |", "`backlog update"},
+		{"| Epic plan, review and approval |", "ROUTED to <epic id>"},
+		{"| Epic build and verify |", "`backlog update"},
+		{"| Epic completion |", "`backlog update"},
+		{"| Epic completion |", "CLOSED by <epic id>"},
 	} {
 		if row := phaseRow(t, loop, want.row); !strings.Contains(row, want.text) {
 			t.Errorf("the %s row does not carry %q: %s", want.row, want.text, row)
@@ -369,18 +396,14 @@ func TestUR270_3GlossaryNamesTheTraceRefusals(t *testing.T) {
 // return as the recorded not-yet step out of IN_REVIEW.
 func TestUR271_5LifecycleAndCompletionRowNameTheReturn(t *testing.T) {
 	loop := renderedLoop()
-	var lifecycle string
-	for _, line := range strings.Split(loop, "\n") {
-		if strings.HasPrefix(line, "plan return-to-implementation ") {
-			lifecycle = line
+	if !strings.Contains(loop, "not-yet returns IN_REVIEW to IN_PROGRESS") {
+		t.Error("missing return lifecycle")
+	}
+	row := phaseRow(t, loop, "| Epic completion |")
+	for _, want := range []string{"epics plan return-to-implementation <id> --reason", "[rdd-epic-complete](rdd/skills/rdd-epic-complete/SKILL.md)"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("completion lookup missing %q", want)
 		}
-	}
-	if !strings.Contains(lifecycle, "IN_PROGRESS") || !strings.Contains(lifecycle, "not yet") {
-		t.Errorf("the lifecycle block has no plan return-to-implementation line for the not-yet: %q", lifecycle)
-	}
-	row := phaseRow(t, loop, "| Review, publish and complete |")
-	if !strings.Contains(row, "`epics plan return-to-implementation") || !strings.Contains(row, "not yet") {
-		t.Errorf("the rdd-completion-review row does not name the return as the not-yet step: %s", row)
 	}
 }
 
@@ -450,8 +473,13 @@ func TestSR1636_3WrongStateRowIsKeyedOnThePrintedLifecycleMessage(t *testing.T) 
 // refusals by their printed messages.
 func TestReturnUsesCurrentStateWithoutAFile(t *testing.T) {
 	loop := renderedLoop()
-	row := phaseRow(t, loop, "| Review, publish and complete |")
-	for _, want := range []string{"epics plan return-to-implementation <id> --reason", "current", "readiness", "ownership"} {
+	for _, rule := range []string{"on current state", "even when readiness fails", "retains ownership"} {
+		if !strings.Contains(strings.Join(strings.Fields(loop), " "), rule) {
+			t.Errorf("missing return rule %q", rule)
+		}
+	}
+	row := phaseRow(t, loop, "| Epic completion |")
+	for _, want := range []string{"epics plan return-to-implementation <id> --reason", "[rdd-epic-complete](rdd/skills/rdd-epic-complete/SKILL.md)"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("completion row omits %s", want)
 		}
@@ -503,9 +531,10 @@ func TestSR1638_4ChangelogListsTheReturnWithItsBundle(t *testing.T) {
 
 // Epic 329 (A6), test case bd44c890, criterion a7fba45b: the reference's
 // completion row closes only backlog, gap and tooling records by the Epic and
-// never an assumed default; its triage row gives the routing template only for
-// a backlog, gap or tooling record and for an assumed default's first routing,
-// and says moving one that is already routed needs the person's own words; the
+// never an assumed default; its triage row delegates routing plan-delivered
+// records to rdd-plan, directly routes an assumed default only for its first
+// routing without a plan save or return to planning, and says moving one that
+// is already routed needs the person's own words; the
 // help of `backlog update` says where the USER: source goes for each
 // disposition and that after its first routing an assumed default's
 // disposition_ref changes only to a USER: source. The phrases are read with
@@ -519,25 +548,28 @@ func a6Plain(text string) string {
 }
 
 func TestA6BD44C890ReferenceCompletionRowClosesNoAssumedDefault(t *testing.T) {
-	row := a6Plain(phaseRow(t, renderedLoop(), "| Review, publish and complete |"))
-	for _, want := range []string{
-		"for each backlog, gap or tooling record routed to the epic",
-		"an assumed default is never closed by the epic",
-	} {
+	row := phaseRow(t, renderedLoop(), "| Epic completion |")
+	for _, want := range []string{"CLOSED by <epic id>", "[rdd-epic-complete](rdd/skills/rdd-epic-complete/SKILL.md)", "never an assumption"} {
 		if !strings.Contains(row, want) {
-			t.Errorf("the completion row does not say %q: %s", want, row)
+			t.Errorf("completion lookup missing %q", want)
 		}
 	}
 }
 
 func TestA6BD44C890ReferenceTriageRowLimitsTheRoutingTemplate(t *testing.T) {
-	row := a6Plain(phaseRow(t, renderedLoop(), "| Discoveries and blockers |"))
-	for _, want := range []string{
-		"only for a backlog, gap or tooling record and for an assumed default's first routing",
-		"moving an assumed default that is already routed needs the person's own words",
-	} {
-		if !strings.Contains(row, want) {
-			t.Errorf("the triage row does not say %q: %s", want, row)
+	loop := renderedLoop()
+	row := phaseRow(t, loop, "| Epic build and verify |")
+	if !strings.Contains(row, "backlog update <uuid> --file") || !strings.Contains(row, "[rdd-epic-build](rdd/skills/rdd-epic-build/SKILL.md)") {
+		t.Fatal("missing triage command or procedure")
+	}
+	start := strings.Index(loop, "For an assumed default,")
+	if start < 0 {
+		t.Fatal("missing assumption routing instructions")
+	}
+	loop, _, _ = strings.Cut(loop[start:], "\n\n")
+	for _, want := range []string{`{"disposition":"ROUTED to <epic id>"}`, "first routing", "disposition_ref", "ACCEPTED with USER:<their words>", "REJECTED with USER:<their words>"} {
+		if !strings.Contains(loop, want) {
+			t.Errorf("triage lookup missing %q", want)
 		}
 	}
 }

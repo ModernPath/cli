@@ -49,7 +49,7 @@ relevant server controllers.
 Reverse-engineered baseline evidence is reviewed through ordinary requirement
 verification and the selected Epic's normal completion review. Verification
 does not change requirement content or lifecycle; completion follows the
-server-backed Epic process described in `../.modernpath/rdd/PROCESS.md`. See the
+server-backed Epic process described in `.modernpath/rdd/AGENTS.md` and its workflow skills. See the
 canonical CLI guide for the commands currently shipped by this source tree.
 
 ## Implementation map

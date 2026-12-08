@@ -459,15 +459,15 @@ func TestD1_0c182a43_CLIReferenceHasTheModernizeRowAndTheRecordingRefusals(t *te
 	}
 
 	var modernize []string
-	for _, row := range d1RecTableRows(d1RecSection(t, loop, "### Pass to command")) {
+	for _, row := range d1RecTableRows(d1RecSection(t, loop, "### Operation lookup")) {
 		cells := strings.Split(strings.Trim(row, "| "), " | ")
-		if len(cells) >= 3 && d1RecFolded(cells[1]) == "rdd-modernize" {
+		if len(cells) >= 3 && strings.Contains(d1RecFolded(cells[1]), "[rdd-modernize](rdd/skills/rdd-modernize/SKILL.md)") {
 			modernize = append(modernize, row)
 		}
 	}
 	switch {
 	case len(modernize) != 1:
-		t.Errorf("the pass-to-command table has %d rows whose Skill is rdd-modernize; want one: %q", len(modernize), modernize)
+		t.Errorf("the operation lookup table has %d rows whose Skill is rdd-modernize; want one: %q", len(modernize), modernize)
 	default:
 		cells := strings.Split(strings.Trim(modernize[0], "| "), " | ")
 		if commands := d1RecFolded(strings.Join(cells[2:], " | ")); !strings.Contains(commands, "roadmap recording") {

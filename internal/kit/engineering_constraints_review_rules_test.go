@@ -19,52 +19,53 @@ import (
 // in the assets and the installed copies. Phrases are compared on folded text
 // with backticks removed, as the plan review method rules are.
 
-// The phrases every one of the three documents carries.
+// The phrases the plan review checklist in rdd-epic-plan carries.
 var engineeringConstraintsReviewPhrases = []string{
 	"engineering_constraints",
-	"read beside the planning contexts",
-	"cites it as EC-<number> with the revision read and says what the change does against it",
+	"beside the planning contexts",
+	"Cite a constraint finding as EC-<number> with the revision read and say what the plan does against it",
 	"a finding whose only ground is a constraint is recorded with severity note",
 	"information, not a verdict",
 	"blocks no gate",
-	"belongs to rdd-pr-review and is outside this",
+	"belongs to rdd-pr-review and is outside this review",
 }
 
 // TestCase a42dbf75-4288-489a-b8bc-ffebeb2563c3
 func TestColdReviewSkillReadsAndCitesTheEngineeringConstraints(t *testing.T) {
-	phrases := append([]string{
-		"the plan or change keeps to the Active Engineering Constraints the review bundle carries (engineering_constraints: ref, revision, title, statement, rationale and verification method)",
-		"the PR-review read of constraints belongs to rdd-pr-review and is outside this skill",
-	}, engineeringConstraintsReviewPhrases...)
-	const asset = "assets/rdd/skills/rdd-cold-review/SKILL.md"
+	phrases := []string{
+		"Active Engineering Constraints",
+		"constraints review record <id> --file run.json",
+		"constraints link approve <id> --file approve.json",
+		"before requesting independent cold review",
+	}
+	const asset = "assets/rdd/skills/rdd-epic-plan/SKILL.md"
 	requireBuildRecordPhrases(t, asset, buildRecordText(t, asset), phrases)
 
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	canonical := installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-cold-review", "SKILL.md")
-	claude := installedKitFile(t, root, ".claude", "skills", "rdd-cold-review", "SKILL.md")
+	canonical := installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "SKILL.md")
+	claude := installedKitFile(t, root, ".claude", "skills", "rdd-epic-plan", "SKILL.md")
 	if string(canonical) != string(claude) {
-		t.Error("rdd-cold-review: the .claude/skills copy differs from the .modernpath/rdd copy")
+		t.Error("rdd-epic-plan: the .claude/skills copy differs from the .modernpath/rdd copy")
 	}
-	requireBuildRecordPhrases(t, "installed .modernpath/rdd/skills/rdd-cold-review/SKILL.md", foldBuildRecordText(string(canonical)), phrases)
+	requireBuildRecordPhrases(t, "installed .modernpath/rdd/skills/rdd-epic-plan/SKILL.md", foldBuildRecordText(string(canonical)), phrases)
 }
 
 // TestCase a42dbf75-4288-489a-b8bc-ffebeb2563c3
 func TestColdReviewerReadsAndCitesTheEngineeringConstraints(t *testing.T) {
 	phrases := append([]string{
-		"The bundle's engineering_constraints are the System's Active Engineering Constraints (ref, revision, title, statement, rationale and verification method)",
-		"A finding that concerns an Engineering Constraint cites it as EC-<number> with the revision read",
+		"engineering_constraints (the System's and Workspace's Active Engineering Constraints: ref, revision, title, statement, rationale, and verification method) beside the planning contexts",
+		"Cite a constraint finding as EC-<number> with the revision read and say what the plan does against it",
 	}, engineeringConstraintsReviewPhrases...)
-	requireBuildRecordPhrases(t, "assets/agents/rdd-cold-reviewer.md", buildRecordText(t, "assets/agents/rdd-cold-reviewer.md"), phrases)
-	requireBuildRecordPhrases(t, "assets/agents-codex/rdd-cold-reviewer.toml", buildRecordText(t, "assets/agents-codex/rdd-cold-reviewer.toml"), phrases)
+	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md", buildRecordText(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md"), phrases)
 
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{".claude/agents/rdd-cold-reviewer.md", ".codex/agents/rdd-cold-reviewer.toml"} {
+	for _, path := range []string{".modernpath/rdd/skills/rdd-epic-plan/SKILL.md", ".claude/skills/rdd-epic-plan/SKILL.md"} {
 		body, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			t.Errorf("install must write %s: %v", path, err)
@@ -74,26 +75,24 @@ func TestColdReviewerReadsAndCitesTheEngineeringConstraints(t *testing.T) {
 	}
 }
 
-// Epic 554 (SR-5141 criterion eb600a06): the cold reviewer reads the bundle's
-// link_states beside engineering_constraints, in the agent definition, its
-// Codex rendering, the rdd-cold-review skill and the installed copies.
+// Epic 554 (SR-5141 criterion eb600a06): the plan review checklist reads the
+// bundle's link_states beside engineering_constraints in rdd-epic-plan and its
+// installed copies.
 // TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
 func TestColdReviewerReadsTheLinkStatesBesideTheConstraints(t *testing.T) {
 	phrases := []string{
-		"The bundle's link_states are read beside engineering_constraints",
-		"one row per requirement of the plan with its link state",
+		"Read link_states beside engineering_constraints",
+		"one row per requirement with its link state",
+		"each requirement's link state",
 	}
-	for _, asset := range []string{"assets/agents/rdd-cold-reviewer.md", "assets/agents-codex/rdd-cold-reviewer.toml"} {
-		requireBuildRecordPhrases(t, asset, buildRecordText(t, asset), phrases)
-	}
-	const skill = "assets/rdd/skills/rdd-cold-review/SKILL.md"
-	requireBuildRecordPhrases(t, skill, buildRecordText(t, skill), []string{"link_states", "each requirement's link state"})
+	const skill = "assets/rdd/skills/rdd-epic-plan/SKILL.md"
+	requireBuildRecordPhrases(t, skill, buildRecordText(t, skill), phrases)
 
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{".claude/agents/rdd-cold-reviewer.md", ".codex/agents/rdd-cold-reviewer.toml"} {
+	for _, path := range []string{".modernpath/rdd/skills/rdd-epic-plan/SKILL.md", ".claude/skills/rdd-epic-plan/SKILL.md"} {
 		body, err := os.ReadFile(filepath.Join(root, path))
 		if err != nil {
 			t.Errorf("install must write %s: %v", path, err)
