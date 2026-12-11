@@ -340,3 +340,74 @@ func TestYMA_S6_05f67506_TheHelpAndTheGuideSayHowTheWaitsPrint(t *testing.T) {
 		}
 	}
 }
+
+// Epic 580, the requirement "roadmap show's help and the CLI guide put the
+// reference revision lines before the work on Epics".
+//
+// Test case TC-RO-K1 (17937cf3-705a-4955-9d04-503915e704e9), criterion
+// 5d7309e2: roadmap show's help, the CLI reference that modernpath install
+// renders (as rendered, and the workspace's .modernpath/cli-reference.md where
+// the module is checked out in it), and the roadmap show section of
+// modernpath-core/docs/cli.md and of the kit's copy say that, under an
+// Initiative that is not done, its Reference revision lines come after the
+// lines of its planning steps and before the lines of its linked work. The
+// sentence states the product owner's full rule (his decision of 8 Dec 2026:
+// before every other line, the acceptance and open-difference lines included)
+// and keeps the rest of the proof lines after the acceptance and the open
+// differences. The guide no longer says the proof items all come after the
+// acceptance and the open differences. Before Epic 580 none of them says it,
+// so the test fails on the sentence.
+
+// roReferenceRevisionOrder is the sentence each of them says.
+const roReferenceRevisionOrder = "Under an Initiative that is not done, its Reference revision lines " +
+	"(Record the legacy test results, then Set the Release's reference revision) come after the lines " +
+	"of its planning steps and before every other line of what it waits for, the lines of its linked " +
+	"work and its acceptance and open-difference lines included; its other proof lines come after its " +
+	"acceptance and open-difference lines."
+
+// roOldOrder is what the guide said before Epic 580 of every proof item.
+const roOldOrder = "waiting_for adds the proof items after the acceptance and the open differences"
+
+// 17937cf3-705a-4955-9d04-503915e704e9
+func TestRO_K1_17937cf3_RoadmapShowHelpReferenceAndGuidePutTheReferenceRevisionLinesBeforeTheWork(t *testing.T) {
+	help, err := runRoot(t, "roadmap", "show", "--help")
+	if err != nil {
+		t.Fatalf("roadmap show --help: %v", err)
+	}
+	ref := renderCLIReference(rootCmd)
+	docs := map[string]string{
+		"roadmap show --help":                      help,
+		"the CLI reference's roadmap show section": referenceSection(t, ref, "modernpath roadmap show"),
+	}
+	// The reference install wrote: the workspace's copy, where the module is checked out in it.
+	if installed, err := os.ReadFile("../../../../.modernpath/cli-reference.md"); err == nil {
+		docs["the roadmap show section of .modernpath/cli-reference.md"] = referenceSection(t, string(installed), "modernpath roadmap show")
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
+		raw, err := os.ReadFile(path)
+		// docs/cli.md lies outside this module; the core image tests the module
+		// alone. Its identical kit copy is always checked.
+		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		section := d2GuideSection(string(raw), "roadmap show")
+		if section == "" {
+			t.Fatalf("%s has no section that documents roadmap show", path)
+		}
+		docs["the roadmap show section of "+path] = section
+		if strings.Contains(h5bPlain(section), roOldOrder) {
+			t.Errorf("the roadmap show section of %s still says %q", path, roOldOrder)
+		}
+	}
+	want := h5bPlain(roReferenceRevisionOrder)
+	for name, text := range docs {
+		if !strings.Contains(h5bPlain(text), want) {
+			t.Errorf("%s does not say %q", name, roReferenceRevisionOrder)
+		}
+	}
+}

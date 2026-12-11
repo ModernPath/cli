@@ -114,6 +114,29 @@ func modernizationCheckoutCommit(dir, commit string) (modernizationCheckout, err
 	return modernizationCheckout{Held: true, FullID: fullID}, nil
 }
 
+// referenceRevisionCommit resolves commit in dir to the full id of the one
+// commit it names, in lower case, for releases set-reference-revision (Epic
+// 572, criterion a06661ee): a short id, a branch or a tag. It answers false
+// when dir is not given or holds no such commit, when git is not installed, or
+// when the commit starts with -, which git would read as an option.
+func referenceRevisionCommit(dir, commit string) (string, bool) {
+	if dir == "" || strings.HasPrefix(commit, "-") {
+		return "", false
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		return "", false
+	}
+	resolved, err := chainGit(dir, nil, "rev-parse", "--verify", "--quiet", commit+"^{commit}")
+	if err != nil {
+		return "", false
+	}
+	full := strings.ToLower(strings.TrimSpace(string(resolved)))
+	if !fullGitSHA.MatchString(full) {
+		return "", false
+	}
+	return full, true
+}
+
 // modernizationChainStops reads the Release's chain_stops, the commits at
 // which the walk may stop: in place the reference revision once one is set,
 // and the merge commits the Proof tab Epic adds. A Release read without a

@@ -24,8 +24,8 @@ Open for change on the Initiative's page or the Release page does. An Epic's
 approval or an agreement of the Roadmap locks a planning context; while it is
 locked, a changed value is refused with planning_context_locked, also by
 'roadmap apply'. Any member of the workspace may open it. The opening is
-recorded with the reason and the signed-in person; the business owner then
-agrees the Roadmap again, which locks it again.
+recorded with the reason and the signed-in person; the Now plan is then agreed
+again, which locks it again.
 
 Give exactly one of --initiative and --release, and a reason that is not
 blank; otherwise the command sends nothing. It prints that the planning

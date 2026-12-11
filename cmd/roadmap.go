@@ -41,8 +41,10 @@ of an Initiative: the agreed level of proof of each kept or changed legacy
 requirement and the level it reached; 'roadmap accept-lower-level' records, on
 a person's explicit word, that a requirement stays proved below its agreed
 level; 'roadmap open-for-change' opens the locked planning context of an
-Initiative or a Release for change, with a reason.`}
-	parent.AddCommand(newRoadmapShowCommand(load), newRoadmapSelectionCommand(load), newRoadmapApplyCommand(load), newRoadmapStatusDiagnosticsCommand(load), newRoadmapRecordingCommand(load), newRoadmapProofCommand(load), newRoadmapAcceptLowerLevelCommand(load), newRoadmapVerifyCommand(load), newRoadmapOpenForChangeCommand(load))
+Initiative or a Release for change, with a reason; 'roadmap agree' records, on
+a person's explicit word, their agreement of the Now plan, after a dry run that
+shows them what they agree to.`}
+	parent.AddCommand(newRoadmapShowCommand(load), newRoadmapSelectionCommand(load), newRoadmapApplyCommand(load), newRoadmapStatusDiagnosticsCommand(load), newRoadmapRecordingCommand(load), newRoadmapProofCommand(load), newRoadmapAcceptLowerLevelCommand(load), newRoadmapVerifyCommand(load), newRoadmapOpenForChangeCommand(load), newRoadmapAgreeCommand(load))
 	return parent
 }
 
@@ -139,7 +141,9 @@ Epic yet or the agreement line shows; that line comes first. They print as
 The team" and "Waits for the agreement of Now: Not agreed yet, <name>
 (business owner)", with "Changed since the agreement" once the plan changed
 after the agreement, "The business owner" when the owner has no name and "A
-workspace admin" while none is named; --json carries them as planning_waits.
+member of the team" while none is named, since any member of the team agrees
+the Now plan until a business owner is named; --json carries them as
+planning_waits.
 
 An Initiative that replaces part of the legacy system is done only when its
 work is complete, its acceptance is recorded (a report for the Release it is
@@ -182,14 +186,19 @@ a run that proves it", the turn of The team; "Reference revision: Record the
 legacy test results", the turn of The team, while no legacy test result is
 recorded, then "Reference revision: Set the Release's reference revision", the
 turn of A person on the team; or "Proof cannot be read" with the server's
-sentence, the turn of A person on the team.
+sentence, the turn of A person on the team. Under an Initiative that is not
+done, its Reference revision lines (Record the legacy test results, then Set
+the Release's reference revision) come after the lines of its planning steps
+and before every other line of what it waits for, the lines of its linked work
+and its acceptance and open-difference lines included; its other proof lines
+come after its acceptance and open-difference lines.
 
 Under a Modernization Release come the legacy system it replaces (or "in
 place"), its reference revision, one line per context of its scope with how
 many of its legacy requirements are undecided and how many decided
 ("Billing (BILL): 1 of 4 undecided, 3 decided"), and, when the Release has
-legacy requirements that the business owner's latest agreement did not
-record and no Initiative has decided yet, "New since the agreement: <n>
+legacy requirements that the latest agreement did not record and no
+Initiative has decided yet, "New since the agreement: <n>
 legacy requirements". Under an Initiative that replaces part of the legacy
 system a line gives its keep, change and drop decisions
 ("Decisions: 2 keep, 1 change, 1 drop").
@@ -239,11 +248,14 @@ For a Release whose legacy system was deleted the block is one sentence:
 "The legacy system was deleted, so its readiness can no longer be read."
 Under each planned or active Modernization Release with a Readiness block,
 --readiness then prints whether it can close, from Ready to close?'s read
-(GET /api/compliance/releases/<id>/close-readiness): "Can close: yes", "Can
-close: yes, with <n> carries" (1 carry) or "Can close: no", then " · " and
-"No blocker.", "1 blocker stops the close." or "<n> blockers stop the
-close."; then one line per blocker, in the read's order, its message and,
-when it has one, its remedy. When that read is refused, fails or gives no
+(GET /api/compliance/releases/<id>/close-readiness): for a Release that
+holds no Epic and for which the close page would list nothing to do (the
+read's can_close and nothing_to_close true), the one line "Nothing to close
+yet · This Release holds no Epic."; otherwise "Can close: yes", "Can close:
+yes, with <n> carries" (1 carry) or "Can close: no", then " · " and "No
+blocker.", "1 blocker stops the close." or "<n> blockers stop the close.";
+then one line per blocker, in the read's order, its message and, when it
+has one, its remedy. When that read is refused, fails or gives no
 can_close, one line says "Whether <Release> can close could not be read:
 <the reason>." A closed or Delivery Release, and one whose legacy system was
 deleted, print none of this and send no such read.
@@ -302,9 +314,49 @@ func newRoadmapApplyCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Long: `Apply a Roadmap plan from --file (or --file - for stdin) to the bound System, in
 one call and all or nothing, with the checks Chat's plan card runs. The file is
 a JSON object {"request_id": "...", "operations": [...]}: create_release,
-create_line, update_line, reorder, move_epic, archive_line, link_epic and
-set_selection, with the fields Chat's plan takes, at most 50 operations
-besides the set_selection ones. link_epic {"op": "link_epic", "line_id":
+update_release, create_line, update_line, reorder, move_epic, archive_line,
+link_epic and set_selection, at most 50 operations besides the set_selection
+ones. Each operation takes these fields besides "op":
+  create_release: ref, name, target_period, deadline, roadmap_horizon, release_type, legacy_system_id, scope, confirm_overlap
+  update_release: release_id, name, target_period, deadline, roadmap_horizon, release_type, legacy_system_id, scope, confirm_new_work, confirm_overlap
+  create_line: ref, horizon, release_id, release_ref, text, goal_label, line_type, epic_id, context, work_kind, planning_context
+  update_line: line_id, text, goal_label, line_type, horizon, release_id, release_ref, context, work_kind, planning_context
+  reorder: horizon, release_id, release_ref, line_ids
+  move_epic: epic_id, release_id, release_ref, horizon
+  archive_line: line_id
+  set_selection: line_id, line_ref, rows, clear
+  link_epic: line_id, epic_id
+
+create_release creates a planned Release, through the create of the web app's
+New release; later operations name it by its "ref" in "release_ref".
+"release_type" is "delivery" or "modernization" (delivery when left out).
+"legacy_system_id" names the System a Modernization Release replaces: the
+bound System's own id modernizes it in place. "scope" lists context codes of
+the legacy System, or null for every context; without it a create takes the
+scope New release gives the Release. That is the scope of the open Release of
+this System it continues; else, when open Releases of other Systems cover some
+but not all of the legacy System's contexts other than Unclassified (its
+requirements with no context), the ones of those they leave uncovered; else
+every context, also when they cover all of those. The receipt names the Release's type, legacy System, scope and
+Additional work, and says what the create made in a sentence.
+
+update_release changes an open Release other than Base, named by
+"release_id", through the write of the web app's Edit release, the Release
+page's fields and the Board: its name, target period, target date
+("deadline"; null clears it, as null clears "target_period"), Roadmap horizon
+(its Initiatives move with it to the end of that column, as on the Board),
+type, legacy System and scope. An update_release that carries release_type,
+legacy_system_id or scope comes first in its plan, after create_release
+operations only, and a Release operation whose legacy System an earlier
+operation of the plan already concerns is refused: apply such a change in a
+plan of its own. The dry run says what each change does, including what it
+does to the agreed Now plan.
+
+"confirm_overlap" lists the ids of the Releases a scope_overlap refusal
+names, which already cover contexts of the scope; "confirm_new_work" lists
+the ids of the Initiatives a replacing_initiatives refusal names, which then
+become new work. Add a confirmation only on the person's word, after they
+have read the refusal. link_epic {"op": "link_epic", "line_id":
 "<initiative id>", "epic_id": <epic id>} puts an Epic under the Initiative.
 It can move an Epic from another Initiative that covers it through a link
 (not as that Initiative's own Epic), in one write that records the change of
@@ -562,8 +614,15 @@ func roadmapRefusal(body map[string]any) string {
 					rows.WriteString("\n" + roadmapPlanError(m) + "\n")
 					writeRoadmapRefusedRows(&rows, refused, "  ")
 				}
+				if confirm := roadmapConfirmation(m); confirm != "" {
+					rows.WriteString("\n  " + confirm + "\n")
+				}
 			}
 		}
+	}
+	// Epic 571 (criterion a15b2c51): the fields of the operation's kind.
+	if allowed, ok := body["allowed"].([]any); ok && len(allowed) > 0 {
+		parts = append(parts, "allowed fields: "+joinAny(allowed))
 	}
 	text := code
 	if len(parts) > 0 {
@@ -611,38 +670,68 @@ var roadmapPlanReasons = map[string]string{
 }
 
 // roadmapPlanError is one error of a plan: the operation, or the whole plan
-// when the error names none, and its reason code, with the reason's sentence
-// when it has one.
+// when the error names none, and its reason code, with the server's message,
+// else the reason's sentence when it has one. Epic 571 (criterion a15b2c51):
+// an error that carries a message, or whose operation is create_release or
+// update_release, gets no other sentence: the set_selection sentences would
+// name an Initiative that is not there.
 func roadmapPlanError(m map[string]any) string {
 	where := "the plan"
 	if index, ok := m["index"]; ok && index != nil {
 		where = fmt.Sprintf("operation %v (%s)", index, orDash(str(m, "op")))
 	}
 	reason := roadmapReasonWithMessage(m)
-	if sentence := roadmapPlanReasons[str(m, "reason")]; sentence != "" {
-		reason += " — " + sentence
+	op := str(m, "op")
+	if str(m, "message") == "" && op != "create_release" && op != "update_release" {
+		if sentence := roadmapPlanReasons[str(m, "reason")]; sentence != "" {
+			reason += " — " + sentence
+		}
 	}
 	return where + ": " + reason
 }
 
-// roadmapMessageReasons are the reasons whose refusal carries the server's
-// own sentence in message, which names what the person needs: Epic 458 (H1a)'s
-// initiative_continued names the continuation.
-var roadmapMessageReasons = map[string]bool{"initiative_continued": true, "approved_epic_placement_locked": true, "requirement_locked": true}
-
 // roadmapReasonWithMessage is an error's reason, followed by the server's
-// message for a reason that carries one. SR-5099: the approved-Epic lock
-// also names why the basis would change (placement_reason).
+// message when the error carries one (Epic 571, criterion a15b2c51: every
+// such error, so a refusal says how to go on). SR-5099: the approved-Epic
+// lock also names why the basis would change (placement_reason).
 func roadmapReasonWithMessage(m map[string]any) string {
-	code := str(m, "reason")
-	reason := code
+	reason := str(m, "reason")
 	if placement := str(m, "placement_reason"); placement != "" {
 		reason += " (" + placement + ")"
 	}
-	if message := str(m, "message"); message != "" && roadmapMessageReasons[code] {
+	if message := str(m, "message"); message != "" {
 		return reason + " — " + message
 	}
 	return reason
+}
+
+// roadmapConfirmation is the confirmation the person's word adds to the
+// operation after a scope_overlap or replacing_initiatives refusal (Epic 571,
+// criterion a15b2c51), or "" for any other error.
+func roadmapConfirmation(m map[string]any) string {
+	var field string
+	var ids []string
+	switch str(m, "reason") {
+	case "scope_overlap":
+		field = "confirm_overlap"
+		releases, _ := m["releases"].([]any)
+		for _, r := range releases {
+			if release, ok := r.(map[string]any); ok {
+				ids = append(ids, fmt.Sprint(release["id"]))
+			}
+		}
+	case "replacing_initiatives":
+		field = "confirm_new_work"
+		initiatives, _ := m["initiatives"].([]any)
+		for _, i := range initiatives {
+			if initiative, ok := i.(map[string]any); ok {
+				ids = append(ids, strconv.Quote(fmt.Sprint(initiative["id"])))
+			}
+		}
+	default:
+		return ""
+	}
+	return fmt.Sprintf("Confirm on the person's word with %q: [%s] in this operation.", field, strings.Join(ids, ", "))
 }
 
 // writeRoadmapRefusedRows writes one line per refused row of a set_selection:
@@ -970,7 +1059,7 @@ func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent st
 	fmt.Fprintln(out, inner+strings.Join(parts, " · "))
 	writeRoadmapLedgerFiles(cmd, ledger, inner)
 	writeRoadmapReplays(cmd, modernization["replays"], inner)
-	if next := roadmapReferenceRevisionNext(modernization); next != "" {
+	if next := roadmapReferenceRevisionNext(release); next != "" {
 		fmt.Fprintln(out, inner+next)
 	}
 	return true
@@ -984,13 +1073,16 @@ func roadmapOpen(release map[string]any) bool {
 
 // writeRoadmapCanClose prints, after a Release's Readiness block, whether it
 // can close (Epic 563, criterion a5080d26), from GET
-// /api/compliance/releases/<id>/close-readiness: "Can close: yes", "Can close:
-// yes, with <n> carries" (1 carry) or "Can close: no", then " · " and "No
+// /api/compliance/releases/<id>/close-readiness: for an answer with can_close
+// and nothing_to_close true (Epic 573), the one line "Nothing to close yet ·
+// This Release holds no Epic."; otherwise "Can close: yes", "Can close: yes,
+// with <n> carries" (1 carry) or "Can close: no", then " · " and "No
 // blocker.", "1 blocker stops the close." or "<n> blockers stop the close.";
 // then one line per blocker in the read's order, its message and, when it
-// has one, its remedy after a space. When the read is refused, fails or gives
-// no can_close, one line says that whether the Release can close could not be
-// read, and why.
+// has one, its remedy after a space. An answer from an older server, without
+// nothing_to_close, prints the Can close line. When the read is refused,
+// fails or gives no can_close, one line says that whether the Release can
+// close could not be read, and why.
 func writeRoadmapCanClose(cmd *cobra.Command, release map[string]any,
 	closeReadiness func(releaseID int) (int, map[string]any, error), indent string) {
 	out := cmd.OutOrStdout()
@@ -1016,6 +1108,10 @@ func writeRoadmapCanClose(cmd *cobra.Command, release map[string]any,
 	canClose, ok := data["can_close"].(bool)
 	if !ok {
 		unreadable("the answer does not say whether it can close")
+		return
+	}
+	if nothing, _ := data["nothing_to_close"].(bool); canClose && nothing {
+		fmt.Fprintf(out, "%sNothing to close yet · This Release holds no Epic.\n", indent)
 		return
 	}
 	blockers, _ := data["blockers"].([]any)
@@ -1047,18 +1143,27 @@ func writeRoadmapCanClose(cmd *cobra.Command, release map[string]any,
 
 // roadmapReferenceRevisionNext is the step a Release with no reference
 // revision waits for (Epic 460, H3), from the read's
-// progress.reference_revision.state: record the legacy System's test results,
-// or have a person choose the revision. A chosen revision, a read with no
-// progress (an older server) and a Release whose legacy System was deleted
-// give none.
-func roadmapReferenceRevisionNext(modernization map[string]any) string {
+// modernization.progress.reference_revision.state: record the legacy System's
+// test results, or have a person choose the revision. Epic 573 (criterion
+// bff89c15): a Release in place (the Roadmap read's in_place) records this
+// System's results from a checkout of this System, with no --legacy-checkout.
+// Epic 572 (criterion bff89c15): each step also names
+// releases set-reference-revision, with which an agent records the person's
+// choice. A chosen revision, a read with no progress (an older server) and a
+// Release whose legacy System was deleted give none.
+func roadmapReferenceRevisionNext(release map[string]any) string {
+	const chooses = "a person chooses the reference revision on the Release page's Modernization tab, or an agent records their choice with modernpath releases set-reference-revision."
+	modernization, _ := release["modernization"].(map[string]any)
 	progress, _ := modernization["progress"].(map[string]any)
 	revision, _ := progress["reference_revision"].(map[string]any)
 	switch str(revision, "state") {
 	case "results_not_recorded":
-		return "Next: record the legacy System's test results under this Release with modernpath modernization record (onto a new system with --legacy-checkout), then a person chooses the reference revision on the Release page's Modernization tab."
+		if inPlace, _ := release["in_place"].(bool); inPlace {
+			return "Next: record this System's test results under this Release with modernpath modernization record, run in a checkout of this System, then " + chooses
+		}
+		return "Next: record the legacy System's test results under this Release with modernpath modernization record (onto a new system with --legacy-checkout), then " + chooses
 	case "waits_for_a_person":
-		return "Next: a person chooses the reference revision on the Release page's Modernization tab."
+		return "Next: " + chooses
 	}
 	return ""
 }
@@ -1421,7 +1526,7 @@ func roadmapTester(m map[string]any, releaseStatus string) string {
 // SR-3 criterion 0): the undecided legacy requirements of the Initiative's
 // context, for the team, or the agreement of Now with who agrees: the business
 // owner by name, "The business owner" when the person has no name, or "A
-// workspace admin" while none is named.
+// member of the team" while none is named (Epic 581).
 func roadmapPlanningWords(item map[string]any) string {
 	switch str(item, "kind") {
 	case "selection":
@@ -1435,7 +1540,7 @@ func roadmapPlanningWords(item map[string]any) string {
 		if str(item, "step") == "agreement_changed" {
 			state = "Changed since the agreement"
 		}
-		who := "A workspace admin"
+		who := "A member of the team"
 		if person, ok := item["person"].(map[string]any); ok {
 			who = "The business owner"
 			if name := str(person, "name"); name != "" {
@@ -1742,6 +1847,9 @@ func writeRoadmapDryRun(cmd *cobra.Command, data map[string]any) error {
 			if rows, _ := m["rows"].([]any); len(rows) > 0 {
 				writeRoadmapRefusedRows(out, rows, "  ")
 			}
+			if confirm := roadmapConfirmation(m); confirm != "" {
+				fmt.Fprintln(out, "  "+confirm)
+			}
 		}
 	}
 	fmt.Fprintln(out, "Dry run: nothing was written.")
@@ -1772,6 +1880,11 @@ func writeRoadmapReceipt(cmd *cobra.Command, data map[string]any, requestID stri
 			}
 		}
 		fmt.Fprintln(out, line)
+		// Epic 571 (criterion 1e1a2066): what the operation did, in the
+		// server's words; a receipt saved before has none.
+		if summary := str(m, "summary"); summary != "" {
+			fmt.Fprintln(out, "  "+summary)
+		}
 	}
 	if contexts, ok := data["new_contexts"].([]any); ok && len(contexts) > 0 {
 		for _, c := range contexts {

@@ -496,7 +496,9 @@ func TestRoadmapShowReadinessPrintsProvedAsAgreedApartFromProvedBelowTheAgreedLe
 // modernization.progress.reference_revision.state: while no result is
 // recorded (results_not_recorded), to record the legacy System's test results
 // and then have a person choose; once results are recorded
-// (waits_for_a_person), that a person chooses. A chosen revision, a read from
+// (waits_for_a_person), that a person chooses. Epic 572 (criterion bff89c15):
+// each step also names modernpath releases set-reference-revision, with which
+// an agent records the person's choice. A chosen revision, a read from
 // an older server with no progress, and a Release whose legacy System was
 // deleted print no Next line. In place of the sentence that the analysis has
 // not run yet, the block prints the message of the read of what the ledger
@@ -506,8 +508,12 @@ func TestRoadmapShowReadinessPrintsProvedAsAgreedApartFromProvedBelowTheAgreedLe
 // ledger that is not analysed, so the assertions fail. The test uses no new Go
 // symbol.
 
-const h3NextRecord = "Next: record the legacy System's test results under this Release with modernpath modernization record (onto a new system with --legacy-checkout), then a person chooses the reference revision on the Release page's Modernization tab."
-const h3NextChoose = "Next: a person chooses the reference revision on the Release page's Modernization tab."
+const h3NextRecord = "Next: record the legacy System's test results under this Release with modernpath modernization record (onto a new system with --legacy-checkout), then a person chooses the reference revision on the Release page's Modernization tab, or an agent records their choice with modernpath releases set-reference-revision."
+const h3NextChoose = "Next: a person chooses the reference revision on the Release page's Modernization tab, or an agent records their choice with modernpath releases set-reference-revision."
+
+// h3NextRecordInPlace is the step of an in-place Release with no result
+// recorded (Epic 573, criterion bff89c15).
+const h3NextRecordInPlace = "Next: record this System's test results under this Release with modernpath modernization record, run in a checkout of this System, then a person chooses the reference revision on the Release page's Modernization tab, or an agent records their choice with modernpath releases set-reference-revision."
 const h3NoRepositoryMessage = "Legacy orders has no analysed source: no repository is linked to it. A hosted repository can be added with Add sources on its Administration tab; source from a local folder cannot be added to a System made in the web app yet."
 
 // h3Modernization is a readiness block of the Roadmap read with nothing
@@ -529,10 +535,12 @@ func h3Modernization(ledger, progress string) string {
 
 const h3LedgerAnalysed = `{"analysed":true,"message":null,"total":0,"contexts":[],"not_placed":{"count":0,"files":[]}}`
 
-// h3RoadmapNextReply serves five Modernization Releases: Orders with no
+// h3RoadmapNextReply serves seven Modernization Releases: Orders with no
 // result recorded and no repository linked to its legacy System, Payments
 // with results recorded, Chosen with its reference revision, Older from a
-// server that gives no progress, and Reopened whose legacy System was deleted.
+// server that gives no progress, Reopened whose legacy System was deleted,
+// and, in place (Epic 573), Own with no result recorded and Own chosen with
+// results recorded.
 var h3RoadmapNextReply = `{"data":{"system_id":1,"plan_state":"agreed","contexts":[],
 "releases":[
  {"id":31,"name":"Orders","status":"active","planning_context":{},"release_type":"modernization","legacy_system_id":41,"legacy_system_name":"Legacy orders","in_place":false,
@@ -557,6 +565,16 @@ var h3RoadmapNextReply = `{"data":{"system_id":1,"plan_state":"agreed","contexts
  {"id":35,"name":"Reopened","status":"active","planning_context":{},"release_type":"modernization","legacy_system_id":null,"legacy_system_name":null,"in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":{"contexts":[],"progress":{"legacy_system_deleted":true}},
+  "initiatives":[]},
+ {"id":36,"name":"Own","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":1,"legacy_system_name":"New orders","in_place":true,
+  "legacy_scope":null,"legacy_reference_revision":null,
+  "modernization":` + h3Modernization(h3LedgerAnalysed,
+	`{"reference_revision":{"state":"results_not_recorded","revision":null,"chosen_by":null,"chosen_at":null,"taken_over_from":null,"taken_from":null}}`) + `,
+  "initiatives":[]},
+ {"id":37,"name":"Own chosen","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":1,"legacy_system_name":"New orders","in_place":true,
+  "legacy_scope":null,"legacy_reference_revision":null,
+  "modernization":` + h3Modernization(h3LedgerAnalysed,
+	`{"reference_revision":{"state":"waits_for_a_person","revision":null,"chosen_by":null,"chosen_at":null,"taken_over_from":null,"taken_from":null}}`) + `,
   "initiatives":[]}],
 "no_release":{"now":[],"next":[],"later":[]}}}`
 
@@ -583,6 +601,7 @@ func h3ReleaseBlocks(t *testing.T, out string, names ...string) map[string]strin
 	return blocks
 }
 
+// a43c99c3-9c22-47f3-bde1-6972b200255a
 func TestH3_RoadmapShowReadinessPrintsTheNextStepOfTheReferenceRevision(t *testing.T) {
 	server, _ := d4ReadinessServer(t, h3RoadmapNextReply)
 	cobraWorkspace(t, server, 1)
@@ -590,7 +609,33 @@ func TestH3_RoadmapShowReadinessPrintsTheNextStepOfTheReferenceRevision(t *testi
 	if err != nil {
 		t.Fatalf("roadmap show --readiness: %v\n%s", err, out)
 	}
-	blocks := h3ReleaseBlocks(t, out, "Orders", "Payments", "Chosen", "Older", "Reopened")
+	blocks := h3ReleaseBlocks(t, out, "Orders", "Payments", "Chosen", "Older", "Reopened", "Own", "Own chosen")
+
+	// Epic 573, criterion bff89c15: an in-place Release's step in in-place
+	// words; once results are recorded, the same step as onto a new System.
+	t.Run("in place, no result recorded: record this System's results in a checkout of this System", func(t *testing.T) {
+		block := blocks["Own"]
+		if !strings.Contains(block, "    "+h3NextRecordInPlace+"\n") {
+			t.Errorf("the block of Own lacks the line %q:\n%s", h3NextRecordInPlace, block)
+		}
+		for _, word := range []string{"--legacy-checkout", "onto a new system", "the legacy System's test results"} {
+			if strings.Contains(block, word) {
+				t.Errorf("the block of Own, in place, says %q:\n%s", word, block)
+			}
+		}
+		if strings.Contains(blocks["Orders"], h3NextRecordInPlace) {
+			t.Errorf("the block of Orders, onto a new System, prints the in-place step:\n%s", blocks["Orders"])
+		}
+	})
+	t.Run("in place, results recorded: a person chooses", func(t *testing.T) {
+		block := blocks["Own chosen"]
+		if !strings.Contains(block, "    "+h3NextChoose+"\n") {
+			t.Errorf("the block of Own chosen lacks the line %q:\n%s", h3NextChoose, block)
+		}
+		if strings.Contains(block, "test results") {
+			t.Errorf("the block of Own chosen still says to record the results:\n%s", block)
+		}
+	})
 
 	t.Run("no result recorded: record the results, then a person chooses", func(t *testing.T) {
 		block := blocks["Orders"]
@@ -815,6 +860,9 @@ func rbReadinessPaths(seen []*http.Request) []string {
 	return paths
 }
 
+// rbNothingToClose is the line of an answer with nothing to close (Epic 573).
+const rbNothingToClose = "Nothing to close yet · This Release holds no Epic."
+
 const rbBlockerJSON = `{"code":"approved_epic_placement_locked","message":"Epic 7 \"Order export\" is in progress and no other open Release can take it.","remedy":"Create the next Modernization Release, or return it to planning, before this Release can close.","section":"work","epic_ids":[7],"initiative_id":null}`
 const rbSecondJSON = `{"code":"no_continuation_release","message":"Replace orders has decisions that are neither proved as agreed nor accepted at a lower level (2), and no open Release can take them.","remedy":null,"section":"work","epic_ids":[],"initiative_id":"line-1"}`
 
@@ -873,6 +921,41 @@ func TestRB_016cb784_RoadmapShowReadinessSaysWhetherEachModernizationReleaseCanC
 		requireLines(t, rbBlock(t, out, "Summer"), "Can close: yes, with 2 carries · No blocker.")
 	})
 
+	// Epic 573, criterion a5080d26: an answer with can_close and
+	// nothing_to_close true prints the one line, and nothing after it; an
+	// answer with nothing_to_close false, or one that cannot close, prints the
+	// Can close line.
+	t.Run("nothing-to-close: the one line; nothing_to_close false or can_close false: the Can close line", func(t *testing.T) {
+		out, _ := run(t, map[int]rbAnswer{
+			31: {200, `{"data":{"can_close":true,"carries":0,"epic_count":0,"nothing_to_close":true,"blockers":[],"initiatives":[]}}`},
+			32: {200, `{"data":{"can_close":true,"carries":0,"epic_count":0,"nothing_to_close":false,"blockers":[],"initiatives":[]}}`},
+		}, "--readiness")
+		spring := rbBlock(t, out, "Spring")
+		requireLines(t, spring, "Readiness:", "No replay has been captured in this Release yet.", "  "+rbNothingToClose)
+		if strings.Contains(spring, "Can close") || strings.Contains(spring, "blocker") {
+			t.Errorf("an answer with nothing to close prints more than its one line:\n%s", spring)
+		}
+		// The one line stands for the verdict and the blockers: no blocker line
+		// (indented under it) follows; the Release's Initiatives do.
+		after := strings.TrimPrefix(spring[strings.Index(spring, rbNothingToClose)+len(rbNothingToClose):], "\n")
+		if next := strings.SplitN(after, "\n", 2)[0]; strings.HasPrefix(next, "    ") {
+			t.Errorf("a blocker line follows the one line of an answer with nothing to close: %q", next)
+		}
+		summer := rbBlock(t, out, "Summer")
+		requireLines(t, summer, "Can close: yes · No blocker.")
+		if strings.Contains(summer, "Nothing to close yet") {
+			t.Errorf("an answer with nothing_to_close false prints the line of nothing to close:\n%s", summer)
+		}
+		out, _ = run(t, map[int]rbAnswer{
+			31: {200, `{"data":{"can_close":false,"carries":0,"epic_count":0,"nothing_to_close":true,"blockers":[` + rbBlockerJSON + `],"initiatives":[]}}`},
+		}, "--readiness")
+		blocked := rbBlock(t, out, "Spring")
+		requireLines(t, blocked, "Can close: no · 1 blocker stops the close.")
+		if strings.Contains(blocked, "Nothing to close yet") {
+			t.Errorf("an answer that cannot close prints the line of nothing to close:\n%s", blocked)
+		}
+	})
+
 	t.Run("no-one and no-two: the count, then one line per blocker in the read's order, its remedy after a space", func(t *testing.T) {
 		out, _ := run(t, map[int]rbAnswer{
 			31: {200, `{"data":{"can_close":false,"carries":0,"blockers":[` + rbBlockerJSON + `],"initiatives":[]}}`},
@@ -913,4 +996,48 @@ func TestRB_016cb784_RoadmapShowReadinessSaysWhetherEachModernizationReleaseCanC
 			t.Fatalf("without --readiness: reads %v and prints:\n%s", paths, out)
 		}
 	})
+}
+
+// Epic 573, SR-5164 criterion a5080d26: the help of roadmap show and the CLI
+// guide's section name the line an answer with nothing to close prints.
+// b1dfa129-d4f9-40cd-ad1d-9e910b3c6bd8
+func TestRW_b1dfa129_RoadmapShowHelpAndGuideNameTheNothingToCloseLine(t *testing.T) {
+	help, err := runRoot(t, "roadmap", "show", "--help")
+	if err != nil {
+		t.Fatalf("roadmap show --help: %v\n%s", err, help)
+	}
+	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := d2GuideSection(string(guide), "roadmap show --readiness")
+	if section == "" {
+		t.Fatalf("the kit's CLI guide has no section that runs modernpath roadmap show --readiness")
+	}
+	for place, text := range map[string]string{"the help of roadmap show": help, "the CLI guide's Roadmap section": section} {
+		plain := strings.Join(strings.Fields(strings.ReplaceAll(text, "`", "")), " ")
+		if !strings.Contains(plain, rbNothingToClose) {
+			t.Errorf("%s does not name the line %q", place, rbNothingToClose)
+		}
+	}
+}
+
+// Epic 573, SR-4996 criterion bff89c15: the CLI guide gives an in-place
+// Release's step in in-place words, beside the step onto a new System.
+// 5b5de46d-dacb-419a-bda3-5f529343b076
+func TestRW_5b5de46d_CLIGuideGivesTheInPlaceNextStep(t *testing.T) {
+	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := d2GuideSection(string(guide), "roadmap show --readiness")
+	if section == "" {
+		t.Fatalf("the kit's CLI guide has no section that runs modernpath roadmap show --readiness")
+	}
+	plain := strings.Join(strings.Fields(strings.ReplaceAll(section, "`", "")), " ")
+	for _, want := range []string{h3NextRecordInPlace, h3NextRecord, h3NextChoose} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("the CLI guide's Roadmap section does not say %q", want)
+		}
+	}
 }

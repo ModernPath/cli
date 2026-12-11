@@ -1,0 +1,26 @@
+{
+  "dry_run": {
+    "dry_run": true,
+    "revision": "6bea990cdbb3bdead97d87a80855113f375af82a",
+    "old_revision": null,
+    "in_place": true,
+    "results": {"recorded": 2, "passed": 2, "not_passed": []},
+    "message": "Reference revision of New orders in place: 6bea990cdbb3bdead97d87a80855113f375af82a, chosen by Aino Virtanen. Legacy test results: 2 of 2 passed at 6bea990cdbb3bdead97d87a80855113f375af82a. You can change it later. After a change, every proof reads history from the new commit.",
+    "digest": "sha256:0f7d3c2a9b8e41d6c5a4f3e2d1c0b9a8f7e6d5c4b3a29180716253443526170a"
+  },
+  "write": {
+    "release": {"id": 12, "name": "New orders in place", "legacy_reference_revision": "6bea990cdbb3bdead97d87a80855113f375af82a"},
+    "modernization": {
+      "progress": {
+        "reference_revision": {
+          "state": "chosen",
+          "revision": "6bea990cdbb3bdead97d87a80855113f375af82a",
+          "chosen_by": {"id": 5, "name": "Aino Virtanen"},
+          "chosen_at": "2026-12-08T10:15:00.123456Z",
+          "taken_over_from": null,
+          "taken_from": null
+        }
+      }
+    }
+  }
+}

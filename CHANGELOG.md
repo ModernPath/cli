@@ -22,6 +22,115 @@
   note-classification rubric) inline (Epic 568, UR-977, SR-5188, SR-5189,
   SR-5190, SR-4653).
 
+- New: `modernpath roadmap agree` records the agreement of the Now plan of the
+  person signed in to modernpath, on their explicit word: `--dry-run` first,
+  which writes nothing and prints whose agreement a write records, the Status
+  page's "You agree to" sentence, each Initiative in Now with its rows, their
+  agreed levels of proof and what changed since the latest agreement, the
+  planning context the agreement locks and the plan's digest; then, on the
+  person's yes, `--words "<their words>" --reason "USER:<date>: <their
+  words>" --agent <slug> --digest <the digest>`. While a business owner is
+  named it records only the business owner's own agreement, from their own
+  sign-in. It records a yes only. It refuses before sending a missing flag, a
+  `--reason` that is not `USER:` followed by text and a bad agent name.
+  Server: `POST /api/roadmap/agreement/decision`, which refuses
+  `nothing_to_agree`, `business_owner_session_required`, `forbidden` and
+  `plan_changed` (Now changed since the dry run), and whose agreed event keeps
+  the source and the agent; `GET /api/roadmap/agreement` answers
+  `agreement_summary`, the sentence the Status page shows beside Agree to Now.
+  The CLI guide has a section "Record the agreement of the Now plan on a
+  person's word" and no longer says that no agent or command records the
+  agreement. Run `modernpath install` to refresh the CLI reference.
+
+- Changed: while no business owner is named, any member of the team agrees
+  the Now plan, not only a workspace admin. `roadmap show` names `A member of
+  the team` on an Initiative's agreement line while none is named (it named `A
+  workspace admin`), and the help of `roadmap show`, `roadmap open-for-change`
+  and `epics plan` and the CLI guide speak of the latest agreement, which the
+  business owner gives, or a member of the team while none is named. Server:
+  `POST /api/roadmap/agreement` records a member's agreement while no business
+  owner is named, checks who may agree under the Roadmap's lock, and
+  `GET /api/roadmap/agreement?view=state` answers `for_you`; the approval
+  check's messages speak of the latest agreement. Run `modernpath install` to
+  refresh the CLI reference.
+
+- Process kit: `rdd-modernize` says that an agent records a person's choice of the reference revision, or their agreement of the Now plan, only on their explicit word and after showing them the command's dry run, and never chooses or agrees on its own; that while no business owner is named a member of the team agrees the Now plan; and that the latest agreement, a member of the team's, then counts for implementation approval. `rdd-epic-plan` says that such an agreement locks a planning context (small change). Run `modernpath install` to refresh the installed skills.
+
+- New: `modernpath releases set-reference-revision --release-id <id> --commit
+  <commit> --words "<the person's words>" --reason "USER:<date>: <their
+  words>" --agent <slug>` records the signed-in person's choice of a
+  Modernization Release's reference revision, on their explicit word, with
+  `--dry-run` first, which prints the message and a digest, and then, once the
+  person confirms what it showed, the write with `--digest <the digest the dry
+  run printed>`, which every write needs. It sends the commit as its full lower-case id, resolving a short id, a
+  branch or a tag with git in the folder it runs in (in place) or in
+  `--legacy-checkout` (onto a new system), and refuses before sending a
+  missing flag, a `--reason` that is not `USER:` followed by text, a bad agent
+  name and a commit it cannot resolve. `roadmap show --readiness` names the
+  command in the reference revision's Next line, and the CLI guide has a
+  section "Set the reference revision on a person's word". Server: `PUT
+  /api/compliance/releases/:id/reference-revision/decision`, whose events keep
+  the person's words, the source and the agent. A set reference revision can
+  be changed while the Release is open, in place as onto a new system, and the
+  dry run's message says what the write does (in place: the Releases that move
+  together, by name, the replay tests that stop counting and what they need,
+  the lower levels accepted by name and the Epics with a recorded merge
+  commit; onto a new system: the replay tests that stop and start counting,
+  whether the new commit is in the analysed history and the lower levels
+  accepted by name; on a first setting in place the other Releases it sets).
+  A write without `--digest` is refused before sending, the server refuses
+  one without a digest with `digest_required`, and a digest that no longer
+  matches what the write would do with `dry_run_outdated`: run the dry run
+  again and show the person what it says now. `--confirm` is not a flag of
+  the command. A `--reason` over 2,000 characters is refused with
+  `source_too_long`. Run `modernpath install` to refresh the CLI reference.
+
+- `modernpath roadmap show` and `modernpath roadmap proof` print an
+  Initiative's Reference revision lines (`Record the legacy test results`,
+  then `Set the Release's reference revision`) after the lines of its planning
+  steps and before every other line of what it waits for, the lines of its
+  linked work and its acceptance and open-difference lines included, in the
+  order the server now gives `waiting_for`. The help of `roadmap show` and the
+  CLI guide say so. Server: `proof_waits_for_legacy_results` and
+  `proof_waits_for_reference_revision` come first in `waiting_for`; the other
+  proof items stay after the acceptance and the open differences. Run
+  `modernpath install` to refresh the CLI reference.
+
+- `modernpath roadmap apply` sets up and changes a Modernization Release.
+  `create_release` takes `release_type`, `legacy_system_id`, `scope` and
+  `confirm_overlap`, and the new `update_release` changes an open Release
+  (`release_id`; `name`, `target_period`, `deadline`, `roadmap_horizon`,
+  `release_type`, `legacy_system_id`, `scope`, `confirm_new_work`,
+  `confirm_overlap`), through the writes of the web app's New release and
+  Edit release. `--help` lists every field of each operation. The receipt
+  prints each result's summary on a line of its own under the result (a
+  receipt saved before prints as before). An error that carries a message
+  prints it after its reason and no other sentence, after `scope_overlap` and
+  `replacing_initiatives` the command prints the confirmation to add on the
+  person's word, and `unknown_field` prints the allowed fields. Server: the
+  new refusals `release_created_in_plan`, `same_legacy_system_twice` and
+  `release_change_not_first`, and the dry run says what a horizon move or a
+  new target date does to the agreed Now plan.
+  The CLI reference's refusal table has a row for each refusal of
+  `create_release` and `update_release`. Run `modernpath install` to refresh
+  the CLI reference.
+
+- `modernpath roadmap show --readiness` prints `Nothing to close yet · This
+  Release holds no Epic.` and nothing after it for a Modernization Release
+  that holds no Epic and for which the close page would list nothing to do
+  (the close readiness read's `nothing_to_close`), in place of `Can close:
+  yes · No blocker.`. A Core without `nothing_to_close` gets the Can close
+  line as before. Under a Release in place with no test result recorded, the
+  Next line reads `Next: record this System's test results under this Release
+  with modernpath modernization record, run in a checkout of this System,
+  then a person chooses the reference revision on the Release page's
+  Modernization tab, or an agent records their choice with modernpath releases
+  set-reference-revision.`, with no `--legacy-checkout`. Server: the refusal that
+  asks for the next Modernization Release names the System it belongs to and
+  the legacy System it replaces ("for New orders that replaces Legacy orders
+  and covers Orders"). Run `modernpath install` to refresh the CLI
+  reference.
+
 - `modernpath epics impact list|add|update|remove <epic-id>` list and change
   single findings of an Epic's impact assessment: what the planned change
   does to the published requirements, test cases and code files that already

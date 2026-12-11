@@ -391,10 +391,10 @@ Epic's Release modernizes its own System, the plan takes the requirements it
 changes instead of linking new ones. In place, a verifies trace from a test
 case to a kept requirement outside the plan is admitted under that
 requirement's keep decision. An Epic of an Initiative that replaces part of
-the legacy system is approved only while the business owner's latest
-agreement holds the Initiative unchanged: the implementation check names the
-blocker, and only the business owner, or a workspace admin while none is
-named, can agree to the Now plan again.
+the legacy system is approved only while the latest agreement holds the
+Initiative unchanged: the implementation check names the blocker, and only the
+business owner, or any member of the team while none is named, can agree to
+the Now plan again.
 
 save accepts proposed requirement content while the Epic is PROPOSED. The server
 completes omitted content from current records, assigns missing criterion/Trace

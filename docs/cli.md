@@ -1444,7 +1444,8 @@ Waits for the agreement of Now: Not agreed yet, Bea Owner (business owner)
 
 The agreement line reads `Changed since the agreement` once the plan changed
 after the agreement, and names `The business owner` when the owner has no name
-and `A workspace admin` while none is named. `--json` carries them as
+and `A member of the team` while none is named: until a business owner is
+named, any member of the team agrees the Now plan. `--json` carries them as
 `planning_waits` on each Initiative: each item's `kind` (`selection` or
 `agreement`), `id`, `step` (`selection_undecided`, `agreement_not_agreed` or
 `agreement_changed`), `turn`, and `count`, or `person` and `all_decided`
@@ -1513,8 +1514,8 @@ app's words in place of the done line:
   a signed-off acceptance report.
 
 Any other Initiative prints `Not done` or `No work yet` as before. Under one
-that is not done, `waiting_for` adds the proof items after the acceptance and
-the open differences, each with its step and whose turn it is:
+that is not done, `waiting_for` adds the proof items, each with its step and
+whose turn it is:
 
 ```text
 Waits for 2 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team
@@ -1529,6 +1530,13 @@ While every row below the agreed level only waits for the merge commit to be
 recorded or for a run at it, `Waits for 2 proved below the agreed level: Waits
 for the run at the merge commit, The team` takes the place of the first line.
 
+Under an Initiative that is not done, its Reference revision lines (Record the
+legacy test results, then Set the Release's reference revision) come after the
+lines of its planning steps and before every other line of what it waits for,
+the lines of its linked work and its acceptance and open-difference lines
+included; its other proof lines come after its acceptance and open-difference
+lines.
+
 `--json` carries `progress` (`built`, `accepted` and `done` among its codes)
 and `accepted` on each Initiative, with `done_when` and `waiting_for`.
 
@@ -1537,8 +1545,8 @@ place`; its reference revision, or `not set`; and one line per context of its
 scope with how many of its legacy requirements are undecided and how many are
 decided, such as `Billing (BILL): 1 of 4 undecided, 3 decided`. A legacy
 requirement is decided when an Initiative of the System has a keep, change or
-drop row for it. When the scope holds legacy requirements that the business
-owner's latest agreement did not record and no Initiative has decided, a line
+drop row for it. When the scope holds legacy requirements that the latest
+agreement did not record and no Initiative has decided, a line
 says `New since the agreement: 4 legacy requirements`; `--json` carries that
 number as the Release's `new_since_agreement_count`, and each context of
 `modernization.contexts` with its `in_scope`, `undecided` and `decided`. Under
@@ -1625,10 +1633,19 @@ the way the Heartbeat counts it:
   no test result of the legacy System is recorded, `Next: record the legacy
   System's test results under this Release with modernpath modernization
   record (onto a new system with --legacy-checkout), then a person chooses the
-  reference revision on the Release page's Modernization tab.`; once results
-  are recorded, `Next: a person chooses the reference revision on the Release
-  page's Modernization tab.` No command chooses it. A chosen revision, or a
-  server that gives no `progress`, prints no such line.
+  reference revision on the Release page's Modernization tab, or an agent
+  records their choice with modernpath releases set-reference-revision.`; for
+  a Release in place (`in_place` in the Roadmap read), whose legacy System is
+  the System itself, `Next: record this System's test results under this
+  Release with modernpath modernization record, run in a checkout of this
+  System, then a person chooses the reference revision on the Release page's
+  Modernization tab, or an agent records their choice with modernpath releases
+  set-reference-revision.`; once results are recorded, `Next: a person chooses
+  the reference revision on the Release page's Modernization tab, or an agent
+  records their choice with modernpath releases set-reference-revision.` The
+  agent records only the choice of the person signed in, on their explicit
+  word (see Set the reference revision on a person's word). A chosen revision,
+  or a server that gives no `progress`, prints no such line.
 
 Under each planned or active Modernization Release with a Readiness block, the
 command then prints whether the Release can close, from the read behind Ready
@@ -1639,15 +1656,22 @@ such Release):
 ```text
   Can close: no · 2 blockers stop the close.
     Epic 7 "Order export" is in progress and no other open Release can take it. Create the next Modernization Release, or return it to planning, before this Release can close.
-    Replace orders has decisions that are neither proved as agreed nor accepted at a lower level (2), and no open Release can take them. Create the next Modernization Release for Legacy orders that covers Orders, or settle each decision first on the Proof tab or the Selection tab: prove it, accept its lower level, or change a decision that is not held.
+    Replace orders has decisions that are neither proved as agreed nor accepted at a lower level (2), and no open Release can take them. Create the next Modernization Release for New orders that replaces Legacy orders and covers Orders, or settle each decision first on the Proof tab or the Selection tab: prove it, accept its lower level, or change a decision that is not held.
 ```
 
-The first line is `Can close: yes`, `Can close: yes, with <n> carries` (`1
-carry`) or `Can close: no`, then ` · ` and `No blocker.`, `1 blocker stops the
-close.` or `<n> blockers stop the close.`. One line per blocker follows, in
-the read's order, with its message and, when it has one, its remedy after a
-space. Epics refused with the same message share one line, so the count is
-the number of lines. When that read is refused, fails or gives no `can_close`, the command
+For a Release that holds no Epic and for which the close page would list
+nothing to do (the read's `can_close` and `nothing_to_close` are true), the
+command prints one line, `Nothing to close yet · This Release holds no Epic.`,
+and nothing after it. Otherwise the first line is `Can close: yes`, `Can
+close: yes, with <n> carries` (`1 carry`) or `Can close: no`, then ` · ` and
+`No blocker.`, `1 blocker stops the close.` or `<n> blockers stop the
+close.`; a server that gives no `nothing_to_close` gets this line too. One
+line per blocker follows, in the read's order, with its message and, when it
+has one, its remedy after a space. The next Modernization Release a blocker
+asks for belongs to the System of the Release being closed (New orders in
+the example), and onto a new System it replaces the legacy System. Epics
+refused with the same message share one line, so the count is the number of
+lines. When that read is refused, fails or gives no `can_close`, the command
 prints `Whether <Release> can close could not be read: <the reason>.` in place
 of those lines. A closed or Delivery Release, and a Release whose legacy
 system was deleted, print none of these lines and get no such request.
@@ -1667,6 +1691,46 @@ as the Heartbeat reads it; with no reference revision it has no `proved`,
 sends no parameter and prints none of this.
 
 `roadmap apply` applies a plan file `{"request_id": "...", "operations": [...]}`.
+`roadmap apply --help` lists every field of each operation.
+
+`create_release` creates a planned Release through the create of the web
+app's New release. `release_type` is `delivery` (the default) or
+`modernization`; a Modernization Release names in `legacy_system_id` the
+System it replaces, or the bound System's own id to modernize it in place.
+`scope` lists context codes of the legacy System, or `null` for every
+context; without it the Release takes the scope New release gives it. The
+receipt's result adds the Release's type, legacy System, whether it is in
+place, its scope, the Release it continues, its Additional work
+(`{line_id, display_number}`) and a summary, which the command prints on a
+line of its own under the result, such as `Created a Modernization Release
+that replaces Legacy orders, with the protected Initiative Additional work
+(INIT-41).` followed by the scope sentence.
+
+`update_release` changes an open Release other than Base, named by
+`release_id`, through the write of Edit release, the Release page's fields
+and the Board: `name`, `target_period`, `deadline` (`null` clears the target
+date, as `null` for `target_period` clears the target period),
+`roadmap_horizon` (the Release's Initiatives move with it
+to the end of that column, as on the Board, and nothing is written to the
+agreement of the Now plan), `release_type`, `legacy_system_id` and `scope`.
+One that carries `release_type`, `legacy_system_id` or `scope` comes first in
+its plan, after `create_release` operations only (`release_change_not_first`),
+and a Release operation that concerns a legacy System an earlier one already
+concerns is refused (`same_legacy_system_twice`). A `set_selection` of an
+Initiative under a Release the plan creates waits for a later plan
+(`release_created_in_plan`). The dry run's summary says what each change
+does, including what a horizon move or a new target date does to the agreed
+Now plan, for example `Update release Spring orders: to Now (its 2
+Initiatives move from Next to Now); this reopens the agreed Now plan`.
+
+A refusal of `create_release` or `update_release` has the reason and words
+the Release routes give, in the dry run and at the write. The command prints
+the message after the reason; after `scope_overlap` and
+`replacing_initiatives` it prints the confirmation to add, `"confirm_overlap"`
+with the Releases' ids or `"confirm_new_work"` with the Initiatives' ids. Add
+a confirmation only on the person's word. An `unknown_field` refusal prints
+the allowed fields.
+
 `link_epic` `{"op": "link_epic", "line_id": "<initiative id>", "epic_id": <epic id>}`
 puts an Epic under an Initiative, and moves it from another Initiative that
 covers it through a link (not as its own Epic) in the same write, recorded as a
@@ -1692,8 +1756,7 @@ older `file:<system>:<digest>` form is refused. A refusal names the operation,
 the list and the entry to fix, and nothing is written. Each change is recorded
 with the signed-in person and, with `--agent`, the agent.
 
-A Release's planning context is written on the Release page; the command line
-creates and edits no Release.
+A Release's planning context is written on the Release page.
 
 ### Check Epic assignments
 
@@ -1728,8 +1791,11 @@ counts. In JSON, unavailable failure or job details are `null`.
 An Initiative that replaces part of the legacy system has a selection: a keep,
 change or drop row for each legacy requirement of its Release's legacy system
 that it decides, with a reason on each drop. A legacy requirement has at most
-one row in a System. The business owner agrees the selection with the Now plan
-on the Roadmap; no agent and no command records that agreement.
+one row in a System. The business owner, or a member of the team while none is
+named, agrees the selection with the Now plan on the Roadmap, or tells an
+agent, which records their agreement on their explicit word with
+`modernpath roadmap agree` (see Record the agreement of the Now plan on a
+person's word).
 
 ```sh
 modernpath roadmap selection --context Integrations --out integrations.json
@@ -2146,6 +2212,68 @@ file's: read the proof again), `proof_not_below`, `not_found`, and
 `subscription_read_only` in a read-only workspace. `--json` writes the
 server's answer, the Initiative's proof entry after the write.
 
+### Record the agreement of the Now plan on a person's word
+
+```sh
+modernpath roadmap agree --dry-run --agent <agent-name>
+modernpath roadmap agree --words "<their words>" --reason "USER:<date>: <their words>" --agent <agent-name> --digest <the digest the dry run printed>
+```
+
+The business owner agrees the Now plan with Agree to Now on the Status page,
+or, while no business owner is named, any member of the team does. A person
+who works from a terminal can instead tell their coding agent, which records
+the agreement with `roadmap agree`. It records only the agreement of the
+person signed in to modernpath: while a business owner is named, only the
+business owner's own, from their own sign-in, and while none is named, that of
+the member of the team who is signed in. The agreement names that person, as
+one made on the Status page does.
+
+An agent runs it only on that person's explicit word, after showing them the
+dry run's output. `roadmap agree --dry-run` writes nothing. It prints whose
+agreement a write records, the Status page's "You agree to" sentence, each
+Initiative in Now with its keep, change and drop rows and their agreed levels
+of proof, what changed since the latest agreement (the work added and removed,
+the decisions now undecided, the earlier wording, the planning contexts opened
+or changed), the planning context the agreement locks, and the digest of the
+plan. Each line is one line: a line break or another control character in a
+stored text reads as a space. For example:
+
+```text
+Dry run: nothing was written.
+This records the agreement of Sara Lindholm, the business owner, who is signed in here.
+You agree to 1 Initiative and its 3 legacy requirement decisions.
+Initiative: Order intake (INIT-12). Release: Orders modernization. Changed since the agreement.
+  Change: UR-2-0 Order lines · Reason: Orders arrive by region and by shop · Agreed level: Tests only, changed requirement · Changed since the agreement, which held Change: Orders arrive by region
+  Drop: UR-3-0 Fax orders · Reason: Nobody sends fax orders
+  Keep: UR-1-0 Order history · Agreed level: Tests only, estimated from its files
+  Work added since the agreement: Epic 42 Order checks
+Digest: sha256:<64 hexadecimal digits>
+Show this to the person. Record their agreement only on their explicit yes: run modernpath roadmap agree again without --dry-run, with --digest sha256:<…>, their own words as --words and a USER: source with them as --reason.
+```
+
+The agent shows this to the person. Only on their explicit yes it runs the
+command again without `--dry-run`, with that `--digest`. It records a yes only:
+a "not yet" or a yes with conditions is never recorded as an agreement, and the
+agent tells the team what the person said instead. The person's own words go
+into --words and the USER: source, never from a template. `--agent` follows
+the rule of `roadmap recording` (lowercase letters, digits, `.`, `_` and `-`;
+not `chat`); the agreement's audit event keeps it beside the person's words
+and the source. Without `--dry-run`, a missing or blank `--words`, `--reason`,
+`--agent` or `--digest`, a `--reason` that is not `USER:` followed by text and
+an agent name outside the rule are refused before anything is sent.
+
+A write records the agreement as Agree to Now does, with the person's words as
+its comment, and prints `The Now plan is agreed by <name> on <YYYY-MM-DD>.` A
+refusal prints the server's code and sentence, and the command exits non-zero:
+`nothing_to_agree` (Now holds no Initiative, or Now is agreed as it stands),
+`business_owner_session_required` (a business owner is named and someone else
+is signed in: ask the business owner to sign in and run the command, or to
+agree on the Status page), `forbidden`, `plan_changed` (Now changed since the
+dry run: run the dry run again and show the person what changed),
+`digest_required`, `invalid_agent`, `words_required`, `words_too_long` and
+`source_too_long` (over 2,000 characters), `human_source_required` and
+`invalid_dry_run`. `--json` writes the server's answer.
+
 ### Open a locked planning context for change
 
 ```sh
@@ -2153,8 +2281,8 @@ modernpath roadmap open-for-change --initiative <initiative-id> --reason "<why>"
 modernpath roadmap open-for-change --release <release-id> --reason "<why>" --json
 ```
 
-An Epic's approval or the business owner's agreement of the Now plan locks the
-planning context of an Initiative and of its Release. While it is locked, a
+An Epic's approval or an agreement of the Now plan locks the planning context
+of an Initiative and of its Release. While it is locked, a
 changed value is refused with `planning_context_locked`, by the pages and by
 `roadmap apply`, its dry run included; the stored value sent again passes.
 `roadmap open-for-change` opens it, as Open for change on the Initiative's page
@@ -2381,15 +2509,16 @@ risk with the files it `shares` with the plan). The block is null for an Epic
 that no Initiative replacing part of the legacy system covers.
 
 For an Epic of an Initiative that replaces part of the legacy system, the
-`implementation` check reports `initiative_not_agreed` until the business
-owner's latest agreement holds the Initiative among its Now Initiatives, and
+`implementation` check reports `initiative_not_agreed` until the latest
+agreement holds the Initiative among its Now Initiatives, and
 `initiative_changed_since_agreement` when the Initiative's context, kind of
 work or planning context, its Release's planning context, or a selection row
 the plan relies on changed since that agreement. Each message names the
 Initiative, what changed and who agrees the Now plan; `approve-implementation`
-is refused with 409 `epic_gate_blocked` until the business owner agrees
-again. Report the blocker and ask the business owner; no command records the
-agreement.
+is refused with 409 `epic_gate_blocked` until the Now plan is agreed again.
+Report the blocker and ask the business owner, or a member of the team while
+none is named, to agree on the Status page, or record their agreement on their
+explicit word with `modernpath roadmap agree`, from their own sign-in.
 
 Run focused assertions before implementation and confirm their expected
 failures. After implementation, run the focused checks and the Epic's minimal tests and
@@ -3413,6 +3542,84 @@ recorded at that commit, and the commit's `subject`, `author` and
 `committed_at` by the same rule as a passing revision's: from the newest run
 at that commit that holds them, else from the legacy System's analysed git
 history, else null.
+
+### Set the reference revision on a person's word
+
+A person on the team chooses a Modernization Release's reference revision on
+the Release page's Modernization tab, with Choose. An agent can record that
+choice from the terminal with `modernpath releases set-reference-revision`,
+from a folder bound to the Release's System. It records only the choice of the
+person signed in to modernpath: each event that records it names that person
+beside the words, the USER: source and the agent, and the Release page then
+reads `Chosen by <their name> on <day>`, as for a choice made there.
+
+```sh
+modernpath releases set-reference-revision --release-id <release-id> --commit <commit> \
+  --words "<the person's words>" --reason "USER:<date>: <the person's words>" \
+  --agent <agent> --dry-run
+modernpath releases set-reference-revision --release-id <release-id> --commit <commit> \
+  --words "<the person's words>" --reason "USER:<date>: <the person's words>" \
+  --agent <agent> --digest <the digest the dry run printed>
+```
+
+An agent runs it only on that person's explicit word, with the person's own
+words as `--words` and in the USER: source, never from a template. It runs it
+first with `--dry-run`, whose output it shows the person: the Release, the
+commit, who chose it, what a change of a set revision does (in place the open
+Releases that move with it, by name, the replay tests linked to captures at
+the old commit that stop counting and what they need before they count again,
+the lower levels accepted by name that may stop applying and the Epics with a
+recorded merge commit; onto a new system the replay tests that stop and start
+counting and what those that stop need, whether the new commit is in the
+legacy System's analysed history and the lower levels accepted by name), on a
+first setting in place the other open in-place Releases it sets too, the
+commit's legacy test results (how many of those recorded there passed and the
+first five that did not, or that none is recorded there), that the revision
+can be changed later, and a digest. Then, only when the person confirms what
+it showed, it runs it without `--dry-run` with the `--digest` the dry run
+printed, which every write needs. When the server answers `dry_run_outdated`,
+what the dry run showed has changed since: the agent runs the dry run again
+and shows the person what it says now. Otherwise it asks the person to choose
+the commit on the Release page's Modernization tab.
+
+The commit is given in full: a 40- or 64-character commit id, in upper or
+lower case, is sent in lower case as it is. Any other commit, such as a short
+id, a branch or a tag, is resolved with git to the full id of the one commit
+it names, in lower case: for a Release in place in the folder the command runs
+in, for a Release onto a new system in the checkout of the legacy repository
+that `--legacy-checkout` names, as the Release read's `in_place` says. A commit
+it cannot resolve there is refused before anything is written. A capture
+matches the reference revision only as the same text, so the full lower-case
+id is the one `modernization record` sends from a checkout. When the dry run
+says that no legacy test result is recorded at the commit, the agent does not
+confirm: it tells the person, and a capture recorded at a short or upper-case
+commit id is recorded again at the full lower-case id with `modernization
+record` before the choice is made.
+
+The command refuses before it sends anything a missing or blank
+`--release-id`, `--commit`, `--words`, `--reason` or `--agent`, a write
+without `--digest` or with a blank one, a `--reason` that is not `USER:`
+followed by text, an agent name outside lowercase letters, digits, `.`, `_`
+and `-` (at most 63 characters) or the name `chat`, and a `--legacy-checkout`
+that is not a git checkout. The server
+(`PUT /api/compliance/releases/<id>/reference-revision/decision`) refuses,
+writing nothing, `invalid_agent`, `words_required`, `words_too_long` (over
+2,000 characters), `human_source_required`, `source_too_long` (a USER: source
+over 2,000 characters), `invalid_dry_run`, `digest_required` (a write without
+the dry run's digest), Change reference revision's refusals
+(`release_not_modernization`, `release_closed`, `legacy_system_deleted`,
+`invalid_revision`), `results_not_recorded` while no legacy test result of the
+legacy System is recorded, and `dry_run_outdated` when the digest is not the
+digest of the state the write would write; the command prints the code and
+the server's sentence and exits non-zero. A change in place also moves every
+other open in-place Release of the System that shares the revision. The
+revision already set writes nothing.
+
+A dry run prints `Dry run: nothing was written.`, the server's message,
+`Digest: <digest>` and the next step: show this to the person and, only on
+their explicit word, run it again without `--dry-run`, with `--digest
+<digest>`. A write prints `Reference revision of <Release>: <revision>` and
+`Chosen by <name> on <YYYY-MM-DD>`. `--json` writes the server's answer.
 
 ## Personal focus on Backlog records
 

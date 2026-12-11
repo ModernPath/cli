@@ -1,14 +1,18 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func init() {
@@ -22,8 +26,8 @@ func init() {
 }
 
 func newReleasesCommand(load func() (*cliEnv, error)) *cobra.Command {
-	root := &cobra.Command{Use: "releases", Short: "Read delivery releases, activate them, and move requirement membership"}
-	root.AddCommand(newReleaseList(load), newReleaseActivate(load), newReleasePin(load), newReleaseRequirementMove(load), newReleaseMembers(load))
+	root := &cobra.Command{Use: "releases", Short: "Read delivery releases, activate them, move requirement membership, and record a person's reference revision choice"}
+	root.AddCommand(newReleaseList(load), newReleaseActivate(load), newReleasePin(load), newReleaseRequirementMove(load), newReleaseMembers(load), newReleaseSetReferenceRevision(load))
 	return root
 }
 
@@ -331,4 +335,247 @@ func writeRequirementsToSetObsolete(text *strings.Builder, release map[string]an
 	case more > 1:
 		fmt.Fprintf(text, "\n  %d more dropped requirements are not shown here.", more)
 	}
+}
+
+// Epic 572: modernpath releases set-reference-revision records the signed-in
+// person's choice of a Modernization Release's reference revision, on their
+// word, through PUT /api/compliance/releases/<id>/reference-revision/decision.
+// The command checks its flags, the agent name, the USER: source and a
+// --legacy-checkout, and gives the commit in full (criterion a06661ee); it
+// prints what the server answers (criterion 600d688e). Every other rule is the
+// server's.
+
+const releaseSetReferenceRevisionHelp = `Record, on their word, the signed-in person's choice of a Modernization
+Release's reference revision, as a person makes it with Choose on the Release
+page's Modernization tab. It records only the choice of
+the person signed in to modernpath: the event that records it names that
+person, and the Release page then reads "Chosen by <their name> on <day>", as
+for a choice made there. Run it from a folder bound to the Release's System.
+
+An agent runs it only on that person's explicit word, with the person's own
+words as --words and in the USER: source (--reason "USER:<date>: <their
+words>"), never from a template. It runs it first with --dry-run, whose output
+it shows the person: the Release, the commit, who chose it, what a change of
+a set revision does (in place the open Releases that move with it, by name,
+the replay tests that stop counting and what they need, the lower levels
+accepted by name and the Epics with a recorded merge commit; onto a new system
+the replay tests that stop and start counting and what those that stop need,
+whether the new commit is in the analysed history and the lower levels
+accepted by name), on a first setting in place the other open in-place
+Releases it sets too, the commit's legacy test results, that the revision can
+be changed later, and a digest. Then, only when the person confirms what it
+showed, it runs it without --dry-run with the --digest the dry run printed,
+which every write needs. When the server answers dry_run_outdated, what the
+dry run showed has changed since: the agent runs the dry run again and shows
+the person what it says now. Otherwise it asks the person to choose the
+commit on the Release page's Modernization tab.
+
+The commit is given in full: a 40- or 64-character commit id, in upper or
+lower case, is sent in lower case as it is. Any other commit, such as a short
+id, a branch or a tag, is resolved with git to the full id of the one commit it
+names, in lower case: for a Release in place in the folder the command runs
+in, for a Release onto a new system in the checkout of the legacy repository
+that --legacy-checkout names, as the Release read's in_place says. A commit it
+cannot resolve there is refused before anything is written.
+
+When the dry run says that no legacy test result is recorded at the commit,
+the agent does not confirm: it tells the person, because a capture matches
+the reference revision only as the same text, and a capture recorded at a
+short or upper-case commit id is recorded again at the full lower-case id with
+modernpath modernization record before the choice is made.
+
+--agent names the coding agent (lowercase letters, digits, '.', '_' and '-', at
+most 63 characters; not chat) and is required: each event that records the
+choice keeps it beside the person's words and the USER: source, under the
+signed-in person. A missing or blank --release-id, --commit, --words, --reason
+or --agent, a write without --digest or with a blank one, a --reason that is
+not USER: followed by text, an agent name outside that rule and a
+--legacy-checkout that is not a git checkout are refused before anything is
+sent.
+
+The server refuses, writing nothing: invalid_agent, words_required,
+words_too_long (over 2,000 characters), human_source_required (no USER:
+followed by text), source_too_long (a USER: source over 2,000 characters),
+invalid_dry_run, digest_required (a write without the dry run's digest),
+release_not_modernization, release_closed, legacy_system_deleted,
+invalid_revision, results_not_recorded (no legacy test result of the legacy
+System is recorded yet) and dry_run_outdated (what the dry run showed has
+changed since); the command prints the code and the server's sentence and
+exits non-zero. A change in place also moves every other open in-place
+Release of the System that shares the revision. The revision already set
+writes nothing.
+
+A dry run prints "Dry run: nothing was written.", the server's message,
+"Digest: <digest>" and the next step: show this to the person and, only on
+their explicit word, run it again without --dry-run, with --digest <digest>. A
+write prints "Reference revision of <Release>: <revision>" and "Chosen by
+<name> on <YYYY-MM-DD>". --json writes the server's answer.
+Example: modernpath releases set-reference-revision --release-id 12 --commit 4f2a9c1 --words "Use 4f2a9c1, where every order test passed." --reason "USER:2026-12-08: Use 4f2a9c1, where every order test passed." --agent claude-code --dry-run
+Example: modernpath releases set-reference-revision --release-id 12 --commit 4f2a9c1 --words "Use 4f2a9c1, where every order test passed." --reason "USER:2026-12-08: Use 4f2a9c1, where every order test passed." --agent claude-code --digest sha256:<the digest the dry run printed>`
+
+func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command {
+	c := &cobra.Command{Use: "set-reference-revision", Short: "Record a person's choice of a Modernization Release's reference revision (on their explicit word)", Args: cobra.NoArgs,
+		Long: releaseSetReferenceRevisionHelp}
+	c.Flags().Int("release-id", 0, "the open Modernization Release of the bound System (required)")
+	c.Flags().String("commit", "", "the commit the person chose: its full id, or a short id, branch or tag that git resolves (required)")
+	c.Flags().String("words", "", "the person's own words for this choice (required)")
+	c.Flags().String("reason", "", "the USER: source with the person's words, such as USER:<date>: <their words> (required)")
+	c.Flags().String("agent", "", "the coding agent recording the person's choice, beside the signed-in person (required)")
+	c.Flags().String("legacy-checkout", "", "onto a new system, a git checkout of the legacy repository in which a commit that is not a full id is resolved")
+	c.Flags().String("digest", "", "the digest the dry run printed, once the person confirmed what it showed (required without --dry-run)")
+	c.Flags().Bool("dry-run", false, "check the choice and print what it would write and its digest; write nothing")
+	c.Flags().Bool("json", false, "print the server's answer as JSON")
+	c.RunE = func(cmd *cobra.Command, _ []string) error {
+		releaseID, _ := cmd.Flags().GetInt("release-id")
+		if releaseID < 1 {
+			return fmt.Errorf("--release-id must be a positive integer")
+		}
+		commit, _ := cmd.Flags().GetString("commit")
+		commit = strings.TrimSpace(commit)
+		if commit == "" {
+			return fmt.Errorf("--commit is required")
+		}
+		words, _ := cmd.Flags().GetString("words")
+		if strings.TrimSpace(words) == "" {
+			return fmt.Errorf("--words is required: the person's own words for this choice")
+		}
+		reason, _ := cmd.Flags().GetString("reason")
+		if strings.TrimSpace(reason) == "" {
+			return fmt.Errorf("--reason is required: the human's answer, such as USER:<date>: <their words>")
+		}
+		agent, _ := cmd.Flags().GetString("agent")
+		if strings.TrimSpace(agent) == "" {
+			return fmt.Errorf("releases set-reference-revision needs --agent <name>: the coding agent that records the person's choice")
+		}
+		// Epic 572, revision 5: every write carries the digest its dry run printed.
+		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		digest, _ := cmd.Flags().GetString("digest")
+		if !dryRun && strings.TrimSpace(digest) == "" {
+			return fmt.Errorf("--digest is required: the digest the dry run printed")
+		}
+		if source := strings.TrimSpace(reason); !strings.HasPrefix(source, "USER:") || len(source) <= len("USER:") {
+			return fmt.Errorf("--reason must be the human's decision beginning USER:, followed by the person's own words")
+		}
+		if !roadmapRecordingAgent.MatchString(agent) {
+			return fmt.Errorf("--agent %q is not an agent name: it must match %s (lowercase letters, digits, '.', '_' and '-', at most 63 characters)",
+				agent, roadmapRecordingAgentRule)
+		}
+		if agent == "chat" {
+			return fmt.Errorf("--agent %q is not an agent name: the name chat is reserved for Chat", agent)
+		}
+		legacyCheckout, _ := cmd.Flags().GetString("legacy-checkout")
+		if legacyCheckout != "" && !modernizationIsCheckout(legacyCheckout) {
+			return fmt.Errorf("--legacy-checkout %s is not a git checkout.", legacyCheckout)
+		}
+
+		env, err := load()
+		if err != nil {
+			return err
+		}
+		if env.SystemID <= 0 {
+			return fmt.Errorf("releases require a bound System")
+		}
+		revision, err := releaseReferenceRevisionCommit(env, releaseID, commit, legacyCheckout)
+		if err != nil {
+			return err
+		}
+		payload := map[string]any{"revision": revision, "words": words, "source": reason, "agent": agent}
+		if dryRun {
+			payload["dry_run"] = true
+		} else {
+			payload["digest"] = strings.TrimSpace(digest)
+		}
+		route := fmt.Sprintf("/api/compliance/releases/%d/reference-revision/decision?system_id=%d", releaseID, env.SystemID)
+		status, body, err := env.write(http.MethodPut, route, payload)
+		if err != nil {
+			return err
+		}
+		out := cmd.OutOrStdout()
+		if status < 200 || status >= 300 {
+			return serverRefusal("releases set-reference-revision refused", status, body)
+		}
+		data, ok := body["data"].(map[string]any)
+		if !ok {
+			return fmt.Errorf("releases set-reference-revision response is missing its data")
+		}
+		if machine, _ := cmd.Flags().GetBool("json"); machine {
+			var buf bytes.Buffer
+			encoder := json.NewEncoder(&buf)
+			encoder.SetEscapeHTML(false)
+			encoder.SetIndent("", "  ")
+			if err := encoder.Encode(data); err != nil {
+				return err
+			}
+			_, err := out.Write(buf.Bytes())
+			return err
+		}
+		writeReferenceRevisionAnswer(out, data)
+		return nil
+	}
+	return c
+}
+
+// releaseReferenceRevisionCommit gives the commit in full, in lower case: a
+// full id as it is, without git; any other commit resolved with git in the
+// folder the command runs in for a Release in place, in legacyCheckout for one
+// onto a new system, as the Release read's in_place says.
+func releaseReferenceRevisionCommit(env *cliEnv, releaseID int, commit, legacyCheckout string) (string, error) {
+	if fullGitSHA.MatchString(commit) {
+		return strings.ToLower(commit), nil
+	}
+	status, body, err := env.get(fmt.Sprintf("/api/compliance/releases/%d?system_id=%d", releaseID, env.SystemID))
+	if err != nil {
+		return "", err
+	}
+	if status < 200 || status >= 300 {
+		return "", serverRefusal("Release read refused", status, body)
+	}
+	data, _ := body["data"].(map[string]any)
+	release, ok := data["release"].(map[string]any)
+	if !ok {
+		return "", fmt.Errorf("Release response is missing its release")
+	}
+	dir := legacyCheckout
+	if inPlace, _ := release["in_place"].(bool); inPlace {
+		dir = "."
+	}
+	full, ok := referenceRevisionCommit(dir, commit)
+	if !ok {
+		return "", fmt.Errorf("%s is not a full commit id and cannot be resolved here: give the full 40- or 64-character commit id, or run the command in a checkout of the legacy repository that holds the commit (onto a new system, name that checkout with --legacy-checkout).", commit)
+	}
+	return full, nil
+}
+
+// writeReferenceRevisionAnswer prints a dry run's lines with its digest and
+// the next step, or the written revision and, when the answer's progress names
+// one, who chose it and when.
+func writeReferenceRevisionAnswer(out io.Writer, data map[string]any) {
+	if dry, _ := data["dry_run"].(bool); dry {
+		fmt.Fprintln(out, "Dry run: nothing was written.")
+		fmt.Fprintln(out, terminalLine(str(data, "message")))
+		digest := terminalLine(str(data, "digest"))
+		fmt.Fprintf(out, "Digest: %s\n", digest)
+		fmt.Fprintf(out, "Show this to the person. Record their choice only on their explicit word: run it again without --dry-run, with --digest %s.\n", digest)
+		return
+	}
+	release, _ := data["release"].(map[string]any)
+	fmt.Fprintf(out, "Reference revision of %s: %s\n", str(release, "name"), str(release, "legacy_reference_revision"))
+	modernization, _ := data["modernization"].(map[string]any)
+	progress, _ := modernization["progress"].(map[string]any)
+	revision, _ := progress["reference_revision"].(map[string]any)
+	chosenBy, ok := revision["chosen_by"].(map[string]any)
+	if !ok {
+		return
+	}
+	name := str(chosenBy, "name")
+	if name == "" {
+		name = "a former member"
+	}
+	line := "Chosen by " + name
+	if at := str(revision, "chosen_at"); len(at) >= 10 {
+		if day, err := time.Parse("2006-01-02", at[:10]); err == nil {
+			line += " on " + day.Format("2006-01-02")
+		}
+	}
+	fmt.Fprintln(out, line)
 }

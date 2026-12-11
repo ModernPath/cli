@@ -6,7 +6,7 @@ package cmd
 // on the Selection tab, The team" (in the singular for one), and "Waits for the
 // agreement of Now: Not agreed yet" or "Changed since the agreement", then
 // "<name> (business owner)", "The business owner" when the person has no name,
-// or "A workspace admin" when the item names none. --json carries
+// or "A member of the team" when the item names none (Epic 581). --json carries
 // planning_waits. Before the build writeRoadmapWaits read only waiting_for, so
 // no planning line prints and the assertions on them fail.
 
@@ -109,7 +109,7 @@ func TestH5B_RoadmapShowPrintsThePlanningStepsBeforeTheOtherWaits(t *testing.T) 
 			"Waits for the team to shape it into work",
 		}},
 		{"Credit notes", []string{
-			"Waits for the agreement of Now: Changed since the agreement, A workspace admin",
+			"Waits for the agreement of Now: Changed since the agreement, A member of the team",
 			"Waits for the team to shape it into work",
 		}},
 		{"Statements", []string{

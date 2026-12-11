@@ -20,8 +20,11 @@ import (
 // the capture command, from a folder bound to the new system, onto a new system
 // also giving the command the path of the legacy checkout so that the platform
 // keeps the commit's message, author and date; and it asks a person on the team
-// to choose that commit as the reference revision on the Modernization tab of
-// the Release page, which no command can do. Epic 550 (SR-4997-1, criterion
+// to choose that commit as the reference revision: the person chooses it on
+// the Modernization tab of the Release page, or, on that person's explicit
+// word, the agent records their choice with the reference revision command
+// after it shows them that command's dry run; the agent never chooses it.
+// Epic 550 (SR-4997-1, criterion
 // 59d75a5e): after the steps, the section says that when a legacy test fails
 // at the newest commit of the legacy repository, the agent commits the scripts
 // on a branch made from the last commit at which every legacy test passed,
@@ -29,24 +32,32 @@ import (
 // scripts, and tells the person who chooses the reference revision that the
 // commit is on that branch and why. The section names no command or flag, and
 // every sentence the kit's existing phrase tests assert stays, as those tests
-// check (TestModernizeProcedure and the others), except the closing paragraph
-// of the capture steps, which Epic 550's requirement "The modernize procedure
-// says which criteria the replay and its break test verify" states.
+// check (TestModernizeProcedure and the others), except the sentence that no
+// command can choose the reference revision, which goes, and except the
+// closing paragraph of the capture steps, which Epic 550's requirement "The
+// modernize procedure says which criteria the replay and its break test
+// verify" states.
 //
 // The section is the product owner's approved text word for word (DESIGN.md §8
 // of Epic 460's plan: revision 6's rewrite and revision 7's clause "and the
 // reference revision is in it too"; his decision of 29 Nov 2026 on finding
-// N-3-2 adds the sentence after the steps): the folded section equals his
-// folded text, and each of its eleven sentences is also a phrase test of its
-// own. The sentence after the steps is a paragraph of its own, not text of
-// step 3, in the kit and in both installed copies.
+// N-3-2 adds the sentence after the steps; the small change of 9 Dec 2026
+// replaces "No command can choose it." in step 3 with the agent recording the
+// person's choice on their explicit word and "The agent never chooses it.",
+// which he confirms at completion): the folded section equals his folded text,
+// and each of its twelve sentences is also a phrase test of its own. The
+// sentence after the steps is a paragraph of its own, not text of step 3, in
+// the kit and in both installed copies.
 //
 // The skill is read as TestModernizeProcedure reads it: whitespace folded and
 // code marks stripped. The section runs from its heading "## Start the proof"
 // to the next heading of its level, which is "## The capture steps".
 //
 // With revision 6's text, sentence 5 and the comparison with the approved text
-// fail; with the wording built before it, every sentence fails.
+// fail; with the wording built before it, every sentence fails. With step 3 as
+// it stood before the small change of 9 Dec 2026, its two new sentences, the
+// absence of "No command can choose it." and both comparisons with the
+// approved text fail.
 
 // h3ApprovedSection is the section as the product owner approved it.
 const h3ApprovedSection = `## Start the proof
@@ -55,10 +66,18 @@ Before the capture steps, do these three things in this order.
 
 1. The agent commits the capture scripts to the legacy repository. A capture is a recording of the legacy system's behaviour, and the platform accepts a capture only when it was made at the reference revision: the commit of the legacy system that every proof compares against. So the scripts must be in the commit that becomes the reference revision. When the modernization goes onto a new system, the platform also accepts a capture made at a later commit of the legacy repository, if that commit is in its analysed history and the reference revision is in it too.
 2. At that commit, the agent runs the legacy system's own tests and records their results under the Release with the capture command. The agent runs the command from a folder that is bound to the new system. When the modernization goes onto a new system, the agent also gives the command the path of the legacy checkout, so that the platform keeps the commit's message, author and date.
-3. The agent asks a person on the team to choose that commit as the reference revision, on the Modernization tab of the Release page. No command can choose it.
+3. The agent asks a person on the team to choose that commit as the reference revision, on the Modernization tab of the Release page. ` + h3RecordsTheChoice + ` The agent never chooses it.
 
 ` + h3FailingNewestCommit + `
 `
+
+// h3RecordsTheChoice is step 3's sentence on the reference revision command
+// (the small change of 9 Dec 2026).
+const h3RecordsTheChoice = "On that person's explicit word, the agent instead records their choice with the reference revision command, after it shows them that command's dry run."
+
+// h3NoCommandCanChooseIt is the sentence of step 3 that went with the small
+// change of 9 Dec 2026: an agent now records a person's choice with a command.
+const h3NoCommandCanChooseIt = "No command can choose it."
 
 // h3FailingNewestCommit is the sentence after the steps (Epic 550).
 const h3FailingNewestCommit = "When a legacy test fails at the newest commit of the legacy repository, the agent commits the scripts on a branch made from the last commit at which every legacy test passed, records the results at the commit on that branch that holds the scripts, and tells the person who chooses the reference revision that the commit is on that branch and why."
@@ -83,8 +102,10 @@ var h3OpeningSteps = []struct{ name, text string }{
 		"When the modernization goes onto a new system, the agent also gives the command the path of the legacy checkout, so that the platform keeps the commit's message, author and date."},
 	{"a person on the team chooses that commit",
 		"The agent asks a person on the team to choose that commit as the reference revision, on the Modernization tab of the Release page."},
-	{"no command can choose it",
-		"No command can choose it."},
+	{"10f48cd7 on the person's explicit word the agent records their choice with the reference revision command after its dry run",
+		h3RecordsTheChoice},
+	{"10f48cd7 the agent never chooses it",
+		"The agent never chooses it."},
 	{"550 59d75a5e a legacy test fails at the newest commit: a branch from the last passing commit, and the person is told",
 		h3FailingNewestCommit},
 }
@@ -152,6 +173,12 @@ func TestH3_ModernizeProcedureStartsTheProofBeforeTheCaptureSteps(t *testing.T) 
 		})
 	}
 
+	t.Run("10f48cd7 the sentence that no command can choose the reference revision went", func(t *testing.T) {
+		if strings.Contains(plain, h3NoCommandCanChooseIt) {
+			t.Errorf("the section ## Start the proof still holds the sentence %q:\n%s", h3NoCommandCanChooseIt, plain)
+		}
+	})
+
 	t.Run("the section is the owner's approved text word for word", func(t *testing.T) {
 		if want := fold(h3ApprovedSection); plain != want {
 			t.Errorf("the section ## Start the proof is not the approved text.\n got: %s\nwant: %s", plain, want)
@@ -193,6 +220,9 @@ func TestH3_ModernizeProcedureStartsTheProofBeforeTheCaptureSteps(t *testing.T) 
 		}
 		if strings.Contains(plain, "roadmap recording") {
 			t.Errorf("the section ## Start the proof names the command roadmap recording:\n%s", plain)
+		}
+		if strings.Contains(plain, "set-reference-revision") {
+			t.Errorf("the section ## Start the proof names the command releases set-reference-revision:\n%s", plain)
 		}
 	})
 
