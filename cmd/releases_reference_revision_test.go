@@ -20,6 +20,11 @@ package cmd
 //     says who chooses the reference revision, and nowhere says that no
 //     command chooses it.
 //
+// Small change after Epic 572: the dry run needs none of --words, --reason,
+// --agent and --digest, as roadmap agree's does. Criteria de343311, 7b899785
+// and fa77463b replace a06661ee, 600d688e and 786c855c, and the scenario
+// 9344dc52 replaces c598466a.
+//
 // A test server answers the Release read and the route, and refuses a request
 // without the bound System's id (4), as the server's routes do. Before the
 // Epic the command does not exist, so every case fails on its assertion.
@@ -154,9 +159,16 @@ func rvDryRunAnswer(revision string) string {
 		revision, rvDigest, revision, revision)
 }
 
-// rvNextStep is the line a dry run prints after the digest.
+// rvNextStep is the line a dry run prints after the digest. Small change
+// after Epic 572 (criterion 7b899785): the write needs the words the dry run
+// did not carry, as roadmap agree's next step says.
 func rvNextStep(digest string) string {
-	return "Show this to the person. Record their choice only on their explicit word: run it again without --dry-run, with --digest " + digest + "."
+	return "Show this to the person. Record their choice only on their explicit word: run it again without --dry-run, with --digest " + digest + ", their own words as --words and a USER: source with them as --reason."
+}
+
+// rvBareDry is a dry run with no --words, --reason, --agent or --digest, then extra.
+func rvBareDry(commit string, extra ...string) []string {
+	return append([]string{"releases", "set-reference-revision", "--release-id", "12", "--commit", commit, "--dry-run"}, extra...)
 }
 
 // rvAnswersPath is read before a test changes its folder.
@@ -311,6 +323,65 @@ func TestRV_C1_SetReferenceRevisionRefusesBeforeSendingAndSendsTheFullCommitID(t
 		}
 	})
 
+	// Small change after Epic 572 (criterion de343311, which replaces a06661ee):
+	// with --dry-run none of --words, --reason, --agent and --digest is needed,
+	// --words and --reason are not checked, and a given --agent is.
+	t.Run("with --dry-run none of --words, --reason, --agent and --digest is needed", func(t *testing.T) {
+		pinGit(t)
+		for name, args := range map[string][]string{
+			"none of the four":                 rvBareDry(full),
+			"blank --words and --reason":       rvBareDry(full, "--words", "  ", "--reason", " "),
+			"a --reason without USER:":         rvBareDry(full, "--reason", "Aino said yes"),
+			"an --agent within the rule":       rvBareDry(full, "--agent", "claude-code"),
+			"--words and --reason, no --agent": rvBareDry(full, "--words", rvWords, "--reason", rvReason),
+		} {
+			server := newRVServer(t, true, http.StatusOK, rvDryRunAnswer(full))
+			cobraWorkspace(t, server.server, 4)
+			if out, err := runRoot(t, args...); err != nil {
+				t.Errorf("%s: %v\n%s", name, err, out)
+				continue
+			}
+			if puts := server.puts(); len(puts) != 1 || puts[0].body["dry_run"] != true {
+				t.Errorf("%s: the request = %v; want one dry run", name, puts)
+			}
+		}
+		for _, c := range []struct {
+			args []string
+			want string
+		}{
+			{rvBareDry(full, "--agent", "chat"), `--agent "chat" is not an agent name: the name chat is reserved for Chat`},
+			{rvBareDry(full, "--agent", "Claude Code"), `--agent "Claude Code" is not an agent name: it must match ^[a-z0-9][a-z0-9._-]{0,62}$ (lowercase letters, digits, '.', '_' and '-', at most 63 characters)`},
+			{[]string{"releases", "set-reference-revision", "--commit", full, "--dry-run"}, "--release-id must be a positive integer"},
+			{[]string{"releases", "set-reference-revision", "--release-id", "12", "--dry-run"}, "--commit is required"},
+		} {
+			server := newRVServer(t, true, http.StatusOK, rvDryRunAnswer(full))
+			cobraWorkspace(t, server.server, 4)
+			_, err := runRoot(t, c.args...)
+			if err == nil || err.Error() != c.want {
+				t.Errorf("%v: error = %v; want %q", c.args[2:], err, c.want)
+			}
+			if got := server.requests(); len(got) != 0 {
+				t.Errorf("%v: the command sent %d requests before refusing", c.args[2:], len(got))
+			}
+		}
+	})
+
+	// The scenario 9344dc52: in place, the dry run with the commit's short id
+	// alone resolves it in the folder the command runs in.
+	t.Run("in place, a dry run with a short id and none of the four sends the full id", func(t *testing.T) {
+		pinGit(t)
+		server := newRVServer(t, true, http.StatusOK, rvDryRunAnswer(full))
+		cobraWorkspace(t, server.server, 4)
+		repo := rvCheckoutHere(t, 2)
+		target := repo.commits[0]
+		if out, err := runRoot(t, rvBareDry(target[:7])...); err != nil {
+			t.Fatalf("--dry-run with a short id: %v\n%s", err, out)
+		}
+		if puts := server.puts(); len(puts) != 1 || puts[0].body["revision"] != target {
+			t.Errorf("the request = %v; want the revision %q", puts, target)
+		}
+	})
+
 	t.Run("a full 40- or 64-character id, in upper or lower case, is sent in lower case without git", func(t *testing.T) {
 		pinGit(t)
 		for _, given := range []string{strings.ToUpper(full), full, strings.Repeat("CD34", 16)} {
@@ -449,7 +520,9 @@ func TestRV_C2_SetReferenceRevisionSendsThePersonsWordAndPrintsTheAnswer(t *test
 			t.Fatalf("guard: the recorded dry run's digest is %q", digest)
 		}
 		server.answer = dryAnswer
-		out, err := runRoot(t, rvDryArgs(commit[:7])...)
+		// Small change after Epic 572 (scenario 9344dc52): the dry run carries the
+		// commit alone; Aino's words, the source and the agent go with the write.
+		out, err := runRoot(t, rvBareDry(commit[:7])...)
 		if err != nil {
 			t.Fatalf("--dry-run: %v\n%s", err, out)
 		}
@@ -463,8 +536,7 @@ func TestRV_C2_SetReferenceRevisionSendsThePersonsWordAndPrintsTheAnswer(t *test
 			t.Fatalf("requests = %v; want one write", puts)
 		}
 		body := puts[0].body
-		if keys(body) != "agent,dry_run,revision,source,words" || body["revision"] != commit || body["words"] != rvWords ||
-			body["source"] != rvReason || body["agent"] != "claude-code" || body["dry_run"] != true {
+		if keys(body) != "dry_run,revision" || body["revision"] != commit || body["dry_run"] != true {
 			t.Errorf("the dry run sent %v", body)
 		}
 		if !strings.Contains(puts[0].query, "system_id=4") {
@@ -499,8 +571,27 @@ func TestRV_C2_SetReferenceRevisionSendsThePersonsWordAndPrintsTheAnswer(t *test
 			t.Errorf("the dry run printed:\n%s", out)
 		}
 		puts := server.puts()
-		if body := puts[len(puts)-1].body; keys(body) != "agent,dry_run,revision,source,words" || body["dry_run"] != true {
+		// Small change after Epic 572 (criterion 7b899785, which replaces
+		// 600d688e): a dry run sends the agent when it is given, and no words,
+		// source or digest, even when they are given.
+		if body := puts[len(puts)-1].body; keys(body) != "agent,dry_run,revision" || body["dry_run"] != true || body["agent"] != "claude-code" {
 			t.Errorf("--dry-run --digest sent %v", body)
+		}
+	})
+
+	t.Run("a dry run with --words and --reason and no --agent sends the revision and dry_run alone", func(t *testing.T) {
+		pinGit(t)
+		server := newRVServer(t, true, http.StatusOK, rvDryRunAnswer(full))
+		cobraWorkspace(t, server.server, 4)
+		out, err := runRoot(t, rvBareDry(full, "--words", rvWords, "--reason", rvReason)...)
+		if err != nil {
+			t.Fatalf("--dry-run: %v\n%s", err, out)
+		}
+		if !strings.HasSuffix(out, "\nDigest: "+rvDigest+"\n"+rvNextStep(rvDigest)+"\n") {
+			t.Errorf("the dry run printed:\n%s", out)
+		}
+		if body := server.puts()[0].body; keys(body) != "dry_run,revision" || body["revision"] != full {
+			t.Errorf("the dry run sent %v", body)
 		}
 	})
 
@@ -676,6 +767,10 @@ func TestRV_C3_SetReferenceRevisionHelpReferenceAndGuide(t *testing.T) {
 			"with the person's own words as --words and in the USER: source",
 			"never from a template",
 			"first with --dry-run, whose output it shows the person",
+			// Small change after Epic 572 (criterion fa77463b, which replaces
+			// 786c855c): in the words of roadmap agree's help.
+			"With --dry-run none of --words, --reason, --agent and --digest is needed",
+			"it sends --agent when it is given and refuses one outside that rule in the same way",
 			// Epic 572, revision 5: every write carries the dry run's digest.
 			"only when the person confirms what it showed, it runs it without --dry-run with the --digest the dry run printed, which every write needs",
 			"When the server answers dry_run_outdated",

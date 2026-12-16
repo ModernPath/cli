@@ -385,18 +385,19 @@ short or upper-case commit id is recorded again at the full lower-case id with
 modernpath modernization record before the choice is made.
 
 --agent names the coding agent (lowercase letters, digits, '.', '_' and '-', at
-most 63 characters; not chat) and is required: each event that records the
-choice keeps it beside the person's words and the USER: source, under the
-signed-in person. A missing or blank --release-id, --commit, --words, --reason
-or --agent, a write without --digest or with a blank one, a --reason that is
-not USER: followed by text, an agent name outside that rule and a
---legacy-checkout that is not a git checkout are refused before anything is
-sent.
+most 63 characters; not chat): each event that records the choice keeps it
+beside the person's words and the USER: source, under the signed-in person. A
+missing or blank --release-id or --commit, and, without --dry-run, a missing or
+blank --words, --reason, --agent or --digest, a --reason that is not USER:
+followed by text and an agent name outside that rule, and a --legacy-checkout
+that is not a git checkout are refused before anything is sent. With --dry-run
+none of --words, --reason, --agent and --digest is needed; it sends --agent
+when it is given and refuses one outside that rule in the same way.
 
-The server refuses, writing nothing: invalid_agent, words_required,
-words_too_long (over 2,000 characters), human_source_required (no USER:
-followed by text), source_too_long (a USER: source over 2,000 characters),
-invalid_dry_run, digest_required (a write without the dry run's digest),
+The server refuses, writing nothing: invalid_dry_run, invalid_agent,
+words_required, words_too_long (over 2,000 characters), human_source_required
+(no USER: followed by text), source_too_long (a USER: source over 2,000
+characters), digest_required (a write without the dry run's digest),
 release_not_modernization, release_closed, legacy_system_deleted,
 invalid_revision, results_not_recorded (no legacy test result of the legacy
 System is recorded yet) and dry_run_outdated (what the dry run showed has
@@ -407,10 +408,11 @@ writes nothing.
 
 A dry run prints "Dry run: nothing was written.", the server's message,
 "Digest: <digest>" and the next step: show this to the person and, only on
-their explicit word, run it again without --dry-run, with --digest <digest>. A
-write prints "Reference revision of <Release>: <revision>" and "Chosen by
-<name> on <YYYY-MM-DD>". --json writes the server's answer.
-Example: modernpath releases set-reference-revision --release-id 12 --commit 4f2a9c1 --words "Use 4f2a9c1, where every order test passed." --reason "USER:2026-12-08: Use 4f2a9c1, where every order test passed." --agent claude-code --dry-run
+their explicit word, run it again without --dry-run, with --digest <digest>,
+their own words as --words and a USER: source with them as --reason. A write
+prints "Reference revision of <Release>: <revision>" and "Chosen by <name> on
+<YYYY-MM-DD>". --json writes the server's answer.
+Example: modernpath releases set-reference-revision --release-id 12 --commit 4f2a9c1 --dry-run
 Example: modernpath releases set-reference-revision --release-id 12 --commit 4f2a9c1 --words "Use 4f2a9c1, where every order test passed." --reason "USER:2026-12-08: Use 4f2a9c1, where every order test passed." --agent claude-code --digest sha256:<the digest the dry run printed>`
 
 func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command {
@@ -418,9 +420,9 @@ func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command
 		Long: releaseSetReferenceRevisionHelp}
 	c.Flags().Int("release-id", 0, "the open Modernization Release of the bound System (required)")
 	c.Flags().String("commit", "", "the commit the person chose: its full id, or a short id, branch or tag that git resolves (required)")
-	c.Flags().String("words", "", "the person's own words for this choice (required)")
-	c.Flags().String("reason", "", "the USER: source with the person's words, such as USER:<date>: <their words> (required)")
-	c.Flags().String("agent", "", "the coding agent recording the person's choice, beside the signed-in person (required)")
+	c.Flags().String("words", "", "the person's own words for this choice (required without --dry-run)")
+	c.Flags().String("reason", "", "the USER: source with the person's words, such as USER:<date>: <their words> (required without --dry-run)")
+	c.Flags().String("agent", "", "the coding agent recording the person's choice, beside the signed-in person (required without --dry-run)")
 	c.Flags().String("legacy-checkout", "", "onto a new system, a git checkout of the legacy repository in which a commit that is not a full id is resolved")
 	c.Flags().String("digest", "", "the digest the dry run printed, once the person confirmed what it showed (required without --dry-run)")
 	c.Flags().Bool("dry-run", false, "check the choice and print what it would write and its digest; write nothing")
@@ -435,33 +437,40 @@ func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command
 		if commit == "" {
 			return fmt.Errorf("--commit is required")
 		}
-		words, _ := cmd.Flags().GetString("words")
-		if strings.TrimSpace(words) == "" {
-			return fmt.Errorf("--words is required: the person's own words for this choice")
-		}
-		reason, _ := cmd.Flags().GetString("reason")
-		if strings.TrimSpace(reason) == "" {
-			return fmt.Errorf("--reason is required: the human's answer, such as USER:<date>: <their words>")
-		}
-		agent, _ := cmd.Flags().GetString("agent")
-		if strings.TrimSpace(agent) == "" {
-			return fmt.Errorf("releases set-reference-revision needs --agent <name>: the coding agent that records the person's choice")
-		}
-		// Epic 572, revision 5: every write carries the digest its dry run printed.
+		// Small change after Epic 572 (criterion de343311): as roadmap agree, a
+		// dry run needs none of --words, --reason, --agent and --digest; a write
+		// needs all four. A given --agent is checked either way.
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		words, _ := cmd.Flags().GetString("words")
+		reason, _ := cmd.Flags().GetString("reason")
+		agent, _ := cmd.Flags().GetString("agent")
 		digest, _ := cmd.Flags().GetString("digest")
-		if !dryRun && strings.TrimSpace(digest) == "" {
-			return fmt.Errorf("--digest is required: the digest the dry run printed")
+		if !dryRun {
+			if strings.TrimSpace(words) == "" {
+				return fmt.Errorf("--words is required: the person's own words for this choice")
+			}
+			if strings.TrimSpace(reason) == "" {
+				return fmt.Errorf("--reason is required: the human's answer, such as USER:<date>: <their words>")
+			}
+			if strings.TrimSpace(agent) == "" {
+				return fmt.Errorf("releases set-reference-revision needs --agent <name>: the coding agent that records the person's choice")
+			}
+			// Epic 572, revision 5: every write carries the digest its dry run printed.
+			if strings.TrimSpace(digest) == "" {
+				return fmt.Errorf("--digest is required: the digest the dry run printed")
+			}
+			if source := strings.TrimSpace(reason); !strings.HasPrefix(source, "USER:") || len(source) <= len("USER:") {
+				return fmt.Errorf("--reason must be the human's decision beginning USER:, followed by the person's own words")
+			}
 		}
-		if source := strings.TrimSpace(reason); !strings.HasPrefix(source, "USER:") || len(source) <= len("USER:") {
-			return fmt.Errorf("--reason must be the human's decision beginning USER:, followed by the person's own words")
-		}
-		if !roadmapRecordingAgent.MatchString(agent) {
-			return fmt.Errorf("--agent %q is not an agent name: it must match %s (lowercase letters, digits, '.', '_' and '-', at most 63 characters)",
-				agent, roadmapRecordingAgentRule)
-		}
-		if agent == "chat" {
-			return fmt.Errorf("--agent %q is not an agent name: the name chat is reserved for Chat", agent)
+		if agent != "" || !dryRun {
+			if !roadmapRecordingAgent.MatchString(agent) {
+				return fmt.Errorf("--agent %q is not an agent name: it must match %s (lowercase letters, digits, '.', '_' and '-', at most 63 characters)",
+					agent, roadmapRecordingAgentRule)
+			}
+			if agent == "chat" {
+				return fmt.Errorf("--agent %q is not an agent name: the name chat is reserved for Chat", agent)
+			}
 		}
 		legacyCheckout, _ := cmd.Flags().GetString("legacy-checkout")
 		if legacyCheckout != "" && !modernizationIsCheckout(legacyCheckout) {
@@ -479,10 +488,18 @@ func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command
 		if err != nil {
 			return err
 		}
-		payload := map[string]any{"revision": revision, "words": words, "source": reason, "agent": agent}
+		// Criterion 7b899785: a dry run sends the revision, dry_run and the agent
+		// when it is given; never the words, the source or a digest.
+		payload := map[string]any{"revision": revision}
 		if dryRun {
 			payload["dry_run"] = true
+			if agent != "" {
+				payload["agent"] = agent
+			}
 		} else {
+			payload["words"] = words
+			payload["source"] = reason
+			payload["agent"] = agent
 			payload["digest"] = strings.TrimSpace(digest)
 		}
 		route := fmt.Sprintf("/api/compliance/releases/%d/reference-revision/decision?system_id=%d", releaseID, env.SystemID)
@@ -555,7 +572,7 @@ func writeReferenceRevisionAnswer(out io.Writer, data map[string]any) {
 		fmt.Fprintln(out, terminalLine(str(data, "message")))
 		digest := terminalLine(str(data, "digest"))
 		fmt.Fprintf(out, "Digest: %s\n", digest)
-		fmt.Fprintf(out, "Show this to the person. Record their choice only on their explicit word: run it again without --dry-run, with --digest %s.\n", digest)
+		fmt.Fprintf(out, "Show this to the person. Record their choice only on their explicit word: run it again without --dry-run, with --digest %s, their own words as --words and a USER: source with them as --reason.\n", digest)
 		return
 	}
 	release, _ := data["release"].(map[string]any)

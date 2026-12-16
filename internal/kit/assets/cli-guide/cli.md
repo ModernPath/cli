@@ -3554,9 +3554,7 @@ beside the words, the USER: source and the agent, and the Release page then
 reads `Chosen by <their name> on <day>`, as for a choice made there.
 
 ```sh
-modernpath releases set-reference-revision --release-id <release-id> --commit <commit> \
-  --words "<the person's words>" --reason "USER:<date>: <the person's words>" \
-  --agent <agent> --dry-run
+modernpath releases set-reference-revision --release-id <release-id> --commit <commit> --dry-run
 modernpath releases set-reference-revision --release-id <release-id> --commit <commit> \
   --words "<the person's words>" --reason "USER:<date>: <the person's words>" \
   --agent <agent> --digest <the digest the dry run printed>
@@ -3597,16 +3595,18 @@ commit id is recorded again at the full lower-case id with `modernization
 record` before the choice is made.
 
 The command refuses before it sends anything a missing or blank
-`--release-id`, `--commit`, `--words`, `--reason` or `--agent`, a write
-without `--digest` or with a blank one, a `--reason` that is not `USER:`
-followed by text, an agent name outside lowercase letters, digits, `.`, `_`
-and `-` (at most 63 characters) or the name `chat`, and a `--legacy-checkout`
-that is not a git checkout. The server
+`--release-id` or `--commit`, and, without `--dry-run`, a missing or blank
+`--words`, `--reason`, `--agent` or `--digest`, a `--reason` that is not
+`USER:` followed by text and an agent name outside lowercase letters, digits,
+`.`, `_` and `-` (at most 63 characters) or the name `chat`, and a
+`--legacy-checkout` that is not a git checkout. With `--dry-run` none of
+`--words`, `--reason`, `--agent` and `--digest` is needed; it sends `--agent`
+when it is given and refuses one outside that rule in the same way. The server
 (`PUT /api/compliance/releases/<id>/reference-revision/decision`) refuses,
-writing nothing, `invalid_agent`, `words_required`, `words_too_long` (over
-2,000 characters), `human_source_required`, `source_too_long` (a USER: source
-over 2,000 characters), `invalid_dry_run`, `digest_required` (a write without
-the dry run's digest), Change reference revision's refusals
+writing nothing, `invalid_dry_run`, `invalid_agent`, `words_required`,
+`words_too_long` (over 2,000 characters), `human_source_required`,
+`source_too_long` (a USER: source over 2,000 characters), `digest_required` (a
+write without the dry run's digest), Change reference revision's refusals
 (`release_not_modernization`, `release_closed`, `legacy_system_deleted`,
 `invalid_revision`), `results_not_recorded` while no legacy test result of the
 legacy System is recorded, and `dry_run_outdated` when the digest is not the
@@ -3618,7 +3618,8 @@ revision already set writes nothing.
 A dry run prints `Dry run: nothing was written.`, the server's message,
 `Digest: <digest>` and the next step: show this to the person and, only on
 their explicit word, run it again without `--dry-run`, with `--digest
-<digest>`. A write prints `Reference revision of <Release>: <revision>` and
+<digest>`, their own words as `--words` and a USER: source with them as
+`--reason`. A write prints `Reference revision of <Release>: <revision>` and
 `Chosen by <name> on <YYYY-MM-DD>`. `--json` writes the server's answer.
 
 ## Personal focus on Backlog records

@@ -60,7 +60,9 @@
   <commit> --words "<the person's words>" --reason "USER:<date>: <their
   words>" --agent <slug>` records the signed-in person's choice of a
   Modernization Release's reference revision, on their explicit word, with
-  `--dry-run` first, which prints the message and a digest, and then, once the
+  `--dry-run` first, which needs none of `--words`, `--reason`, `--agent` and
+  `--digest`, as the dry run of `roadmap agree` does, and prints the message
+  and a digest, and then, once the
   person confirms what it showed, the write with `--digest <the digest the dry
   run printed>`, which every write needs. It sends the commit as its full lower-case id, resolving a short id, a
   branch or a tag with git in the folder it runs in (in place) or in
