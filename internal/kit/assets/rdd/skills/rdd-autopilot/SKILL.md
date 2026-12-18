@@ -9,7 +9,21 @@ Read `.modernpath/rdd/AGENTS.md` and `.modernpath/rdd/references/shared-gates.md
 
 ## Check the grant and boundaries
 
-1. **Verify the grant receipt:** Read the `autopilot create` receipt (recorded with a `USER:` source) for the bound System, selected Epics, end date/expiry, and excluded areas before starting. Stop if the grant is missing, expired, or ambiguous. If a fresh session cannot read the selected grant through its installed CLI, stop autopilot and report the missing read — never recreate a grant to check its terms.
+1. **Verify the grant:** Record a new explicit grant with `autopilot create`.
+To resume, use the grant ID the person named for this session. Otherwise use
+`autopilot list --json` and follow each `next_offset` with `--offset`. Read
+candidate terms with `autopilot get <grant-uuid> --json`. Show who granted it
+(display name and ID), the System, Epics, expiry and exclusions. Ask the person
+to confirm the grant once, even if only one matches. Stop until the selection
+is clear. Resume the recorded grant without creating a replacement.
+
+   Verify the Epic's current implementation approval. Before each unit of work
+   and before pushing, run `autopilot check <grant-uuid> --epic <id> --json`.
+   Read the exit status before parsing stdout. A missing or expired grant ends
+   the sprint under that grant. Skip an out-of-scope or missing Epic and any
+   work the grant excludes. If verification is unavailable, pause dependent
+   work until it succeeds. A passing check only establishes scope and expiry.
+   Keep work within the approved plan.
 2. **Pre-leave permission and waiting-list setup:**
    - Before the human leaves, check that each command the grant covers runs without a permission prompt from your tool: read the tool's permission settings, and use a dry run where the command has one. Tell the human which commands will still ask.
    - Keep one list of what waits for the human and show it first when the human returns.

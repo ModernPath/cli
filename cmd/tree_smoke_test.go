@@ -390,6 +390,9 @@ var leafDispositions = map[string]disposition{
 	"factory release activate":        {kind: dispExecute, args: []string{"factory", "release", "activate", "2", "--pin-stdin"}},
 
 	"autopilot create": {kind: dispExecute, args: []string{"autopilot", "create", "--file", "-", "--json"}},
+	"autopilot list":   {kind: dispExecute, args: []string{"autopilot", "list", "--json"}},
+	"autopilot get":    {kind: dispExecute, args: []string{"autopilot", "get", grantTestID, "--json"}},
+	"autopilot check":  {kind: dispExecute, args: []string{"autopilot", "check", grantTestID, "--epic", "7", "--json"}},
 	"backlog create":   {kind: dispExecute, args: []string{"backlog", "create", "--file", "-", "--json"}},
 	"backlog update":   {kind: dispExecute, args: []string{"backlog", "update", "10000000-0000-4000-8000-000000000001", "--file", "-", "--json"}},
 	"backlog list":     {kind: dispExecute, args: []string{"backlog", "list", "--json"}},

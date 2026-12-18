@@ -3658,5 +3658,25 @@ modernpath autopilot create --file grant.json --json
 Input: `{"epic_ids":[123],"expires_at":"2026-12-01T17:00:00Z","exclusions":[],"source":"USER: <the human's grant words>"}`.
 The server returns the saved grant's identity, signed-in grantor and recording
 time. Implementation/completion approval, merging, deployment and release stay
-separate. Deploy the matching Core creation route and both grant migrations
-before distributing the CLI. No grant is inferred from existing session text.
+separate. Deploy the matching Core grant routes and both grant migrations before
+distributing the CLI. No grant is inferred from existing session text.
+
+### Read a grant and check an Epic
+
+```sh
+modernpath autopilot list --json
+modernpath autopilot get <grant-uuid> --json
+modernpath autopilot check <grant-uuid> --epic <epic-id> --json
+```
+
+The list returns grant IDs, Epic scope, the grantor's member ID and display
+name, timestamps and expiry. The name is null if unavailable. Follow
+`next_offset` until it is null. Get also returns the saved source and exclusions.
+Use the grant named by the person in this session. If searching for a grant,
+show the terms and ask the person to confirm it, even if only one matches.
+
+List, get and check print JSON on stdout on success, with or without `--json`.
+A refusal exits nonzero and writes the reason to stderr. Check the exit status
+before parsing stdout. A missing or expired grant stops the sprint. Skip a missing
+or out-of-scope Epic and any excluded work. Check before each unit of work and
+before pushing. Verify the Epic's current implementation approval before continuing.

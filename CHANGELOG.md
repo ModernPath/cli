@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `autopilot list`, `get` and `check` recover and verify recorded grants in a
+  fresh CLI session. They require a Core version serving the corresponding grant
+  read routes. Confirm a discovered grant before resuming under it.
 - Process kit: retired `.modernpath/rdd/PROCESS.md`, ten fragmented phase
   skills (`rdd-discover`, `rdd-plan`, `rdd-cold-review`, `rdd-entry-review`,
   `rdd-build`, `rdd-verify`, `rdd-completion-review`, `rdd-deliver`,

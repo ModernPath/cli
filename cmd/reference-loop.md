@@ -57,6 +57,17 @@ and the human's `USER:` source. The response confirms the saved grant and its
 server-assigned identity, grantor and recording time. A grant is separate from
 implementation/completion approval and never authorizes merge, deployment or release.
 
+List saved grants in the bound System with `autopilot list [--limit <n>]
+[--offset <n>] --json`. These summaries omit the recorded source and
+exclusions. Continue with `next_offset` until it is null.
+`autopilot get <grant-uuid> --json` returns the recorded terms and
+server-computed `expired` status. `autopilot check <grant-uuid> --epic <id>
+--json` exits nonzero for `grant_not_found`, `grant_expired` or
+`epic_out_of_scope` or `epic_not_found`. Reads identify the grantor by member ID
+and display name. Confirm a discovered grant with the person once, verify Epic
+implementation approval and honor exclusions. JSON is written to stdout on
+success. Check the exit status before parsing it.
+
 Declare questions with `epics gates declare-decision <id> --file` using
 `{"question":"..."}`; use the returned `content.id` in
 `plan.verification.decisions`. Record answers with `epics gates decision` using
