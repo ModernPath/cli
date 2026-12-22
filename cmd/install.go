@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,16 +30,27 @@ writes the process package and the adapter files each agent channel loads:
 
   .modernpath/rdd/AGENTS.md        universal delivery rules and workflow router
   .modernpath/rdd/skills/          self-contained workflow skills
-  CLAUDE.md                        imports the installed process
-                                   (Claude Code and Cursor read this)
-  .claude/skills/rdd-*             skill-discovery pointers
-  .claude/skills/mp-*              ModernPath tooling skills
+  .modernpath/skill-references.json managed references and mp-knowledge-search paths
+  .agents/skills/rdd-*             skill-discovery mirror (Codex, Pi, Cursor,
+                                   Antigravity, and other harnesses)
+  .agents/skills/mp-*              ModernPath tooling skills
+  .claude/skills/rdd-*             skill-discovery mirror (Claude Code)
+  .claude/skills/mp-*              ModernPath tooling skills (Claude Code)
   .modernpath/cli-reference.md     this binary's command reference, rendered
                                    from its own command tree
   .github/copilot-instructions.md  GitHub Copilot's channel
 
-and merges one managed block into AGENTS.md, which is how Codex finds the
-installed files — it reads AGENTS.md and does not read CLAUDE.md.
+Install creates or updates the managed blocks in AGENTS.md, CLAUDE.md
+and .github/copilot-instructions.md. A missing CLAUDE.md becomes a regular
+file that imports @.modernpath/rdd/AGENTS.md and @AGENTS.md. If CLAUDE.md
+and AGENTS.md already share a file, install keeps the link and writes only
+the AGENTS.md block. Text outside managed blocks stays intact.
+
+Use --dry-run to list the files first. If a custom skill conflicts with a
+new copy in .agents/skills/, move the custom file before you try again.
+After install and install --check succeed, Pi users should run
+modernpath hooks install --pi. Removing hooks leaves installed skills and
+instructions in the checkout.
 
 The installed process and adapters are tool-owned and replaced on upgrade.
 Update the CLI and rerun 'modernpath install' to refresh them.
@@ -67,6 +80,8 @@ func runInstall(cmd *cobra.Command, args []string) error {
 	}
 
 	generated := []kit.Generated{{Target: cliReferenceTarget, Body: []byte(renderCLIReference(rootCmd))}}
+	warnNestedSkillNames(root)
+	warnLegacyPiPath()
 	if installCheck {
 		if installJSON {
 			drift, err := kit.Check(root, generated...)
@@ -93,12 +108,11 @@ func runInstall(cmd *cobra.Command, args []string) error {
 
 	if installDryRun {
 		if installJSON {
-			return writeCommandJSON(cmd, installPreview(generated...))
-		}
-		if !verbose {
-			preview := installPreview(generated...)
-			fmt.Printf("Install preview: %d managed files, %d kit files, %d retired files\n", len(preview["managed_targets"].([]string)), len(preview["kit_targets"].([]string)), len(preview["retired_targets"].([]string)))
-			return nil
+			preview, err := installPreview(root, generated...)
+			if err != nil {
+				return err
+			}
+			return writeCommandJSON(cmd, preview)
 		}
 		return reportPlan(root, generated...)
 	}
@@ -108,7 +122,7 @@ func runInstall(cmd *cobra.Command, args []string) error {
 	if err := refuseNestedBinding(true); err != nil {
 		return err
 	}
-	if err := kit.ValidateInstall(root); err != nil {
+	if err := kit.ValidateInstall(root, generated...); err != nil {
 		return fmt.Errorf("install preflight failed: %w", err)
 	}
 	// Epic 547 (71d90369): a first install into a git checkout names the
@@ -133,10 +147,11 @@ func runInstall(cmd *cobra.Command, args []string) error {
 
 	sort.Strings(res.Written)
 	if installJSON {
-		return writeCommandJSON(cmd, map[string]any{
+		receipt := map[string]any{
 			"installed": true, "written": res.Written, "created": sortInstallStrings(res.Created),
 			"merged": sortInstallStrings(res.Merged), "aliased": res.Aliased, "removed": sortInstallStrings(res.Removed),
-		})
+		}
+		return writeCommandJSON(cmd, receipt)
 	}
 	printSuccess("Installed %d process and adapter files\n", len(res.Written))
 	if verbose {
@@ -160,6 +175,34 @@ func runInstall(cmd *cobra.Command, args []string) error {
 		printInfo("Next: commit the installed files on a branch and merge them through your team's review, so every checkout of this repository uses the same process.\n")
 	}
 	return nil
+}
+
+// A nested project skill can shadow a managed one even when the two
+// directories are different. Leave the customer's files in place.
+func warnNestedSkillNames(root string) {
+	dir := filepath.Join(root, ".agents", "skills")
+	assets, err := kit.ListAssets()
+	if err != nil {
+		return
+	}
+	names := map[string]bool{}
+	for _, asset := range assets {
+		if target, ok := kit.AgentSkillTargetForAsset(asset); ok && filepath.Base(target) == "SKILL.md" {
+			names[filepath.Base(filepath.Dir(target))] = true
+		}
+	}
+	_ = filepath.WalkDir(dir, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || entry.Name() != "SKILL.md" {
+			return nil
+		}
+		parent := filepath.Dir(name)
+		skill := filepath.Base(parent)
+		if filepath.Dir(parent) != dir && names[skill] {
+			rel, _ := filepath.Rel(root, name)
+			printWarning("%s can hide the managed %s skill. Give the custom skill a unique name and folder.", filepath.ToSlash(rel), skill)
+		}
+		return nil
+	})
 }
 
 // docsSyncHint names the sync a bound workspace still needs (Epic 288 B9):
@@ -190,72 +233,58 @@ func docsSyncHint() string {
 }
 
 func sortInstallStrings(values []string) []string {
-	out := append([]string(nil), values...)
+	out := append([]string{}, values...)
 	sort.Strings(out)
 	return out
 }
 
-func installPreview(generated ...kit.Generated) map[string]any {
-	assets := make([]string, 0, len(installTargetsForReport()))
-	for target := range installTargetsForReport() {
-		if name, ok := kit.TargetForAsset(target); ok {
-			assets = append(assets, name)
-		}
+func installPreview(root string, generated ...kit.Generated) (map[string]any, error) {
+	preview, err := kit.Preview(root, generated...)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(assets)
 	generatedTargets := make([]string, 0, len(generated))
 	for _, item := range generated {
 		generatedTargets = append(generatedTargets, item.Target)
 	}
-	retired, err := kit.RetiredTargets()
-	if err != nil {
-		retired = nil
-	}
-	sort.Strings(retired)
-	return map[string]any{"dry_run": true, "managed_targets": sortInstallStrings(kit.MergeTargets()), "kit_targets": assets, "generated_targets": generatedTargets, "retired_targets": retired}
+	return map[string]any{
+		"dry_run": true, "managed_targets": kit.MergeTargets(), "kit_targets": preview.Written,
+		"generated_targets": generatedTargets, "retired_targets": preview.Removed,
+		"created": sortInstallStrings(preview.Created), "merged": sortInstallStrings(preview.Merged),
+		"aliased": preview.Aliased,
+	}, nil
 }
 
-// reportPlan lists what an install would touch. Useful before upgrading a
-// repository whose AGENTS.md has been edited, since that is the one file the
-// installer shares with its owner.
+// reportPlan lists the same actions as the JSON preview.
 func reportPlan(root string, generated ...kit.Generated) error {
-	var damaged []string
-	aliases, err := kit.MergeAliases(root)
+	preview, err := kit.Preview(root, generated...)
 	if err != nil {
 		return err
 	}
 	fmt.Println("Files you may own — merged, never replaced:")
 	for _, t := range kit.MergeTargets() {
-		if owner, ok := aliases[t]; ok {
+		if owner, ok := preview.Aliased[t]; ok {
 			fmt.Printf("  %-32s is %s's file — carries that managed block, left as is\n", t, owner)
 			continue
 		}
-		body, err := os.ReadFile(filepath.Join(root, t))
-		switch {
-		case os.IsNotExist(err):
+		if slices.Contains(preview.Created, t) {
 			fmt.Printf("  %-32s would be created\n", t)
-		case err != nil:
+			continue
+		}
+		body, err := os.ReadFile(filepath.Join(root, t))
+		if err != nil {
 			return err
-		case kit.MarkersDamaged(string(body)):
-			fmt.Printf("  %-32s managed block markers are damaged — install will refuse to touch this repository\n", t)
-			damaged = append(damaged, t)
-		case kit.HasManagedBlock(string(body)):
+		}
+		if kit.HasManagedBlock(string(body)) {
 			fmt.Printf("  %-32s managed block refreshed; the rest of your file untouched\n", t)
-		default:
-			fmt.Printf("  %-32s managed block added after the title; your %d lines kept\n",
+		} else {
+			fmt.Printf("  %-32s managed block added; your %d lines kept\n",
 				t, strings.Count(string(body), "\n"))
 		}
 	}
 
 	fmt.Println("\nKit-owned — replaced wholesale:")
-	targets := []string{}
-	for asset := range installTargetsForReport() {
-		if t, ok := kit.TargetForAsset(asset); ok {
-			targets = append(targets, t)
-		}
-	}
-	sort.Strings(targets)
-	for _, t := range targets {
+	for _, t := range preview.Written {
 		state := "would be created"
 		if _, err := os.Stat(filepath.Join(root, t)); err == nil {
 			state = "would be replaced"
@@ -270,12 +299,8 @@ func reportPlan(root string, generated ...kit.Generated) error {
 		fmt.Printf("  %-40s %s (generated from this build)\n", g.Target, state)
 	}
 
-	retiredTargets, err := kit.RetiredTargets()
-	if err != nil {
-		return err
-	}
 	retiredPresent := []string{}
-	for _, t := range retiredTargets {
+	for _, t := range preview.Removed {
 		if _, err := os.Stat(filepath.Join(root, t)); err == nil {
 			retiredPresent = append(retiredPresent, t)
 		} else if !os.IsNotExist(err) {
@@ -290,25 +315,7 @@ func reportPlan(root string, generated ...kit.Generated) error {
 	}
 	fmt.Println("\nRepository ignore rules:")
 	fmt.Println("  .gitignore                    local .modernpath state ignored; .modernpath/rdd versioned")
-	if len(damaged) > 0 {
-		return fmt.Errorf("install would abort: damaged managed block markers in %s — fix them by hand first",
-			strings.Join(damaged, ", "))
-	}
 	return nil
-}
-
-// installTargetsForReport walks the embedded tree so the dry run stays in step
-// with what Install actually writes, rather than duplicating the list.
-func installTargetsForReport() map[string]struct{} {
-	out := map[string]struct{}{}
-	entries, err := kit.ListAssets()
-	if err != nil {
-		return out
-	}
-	for _, e := range entries {
-		out[e] = struct{}{}
-	}
-	return out
 }
 
 // reportDrift surfaces edits to generated files. The installed process is

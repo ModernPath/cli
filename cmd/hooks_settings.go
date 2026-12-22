@@ -16,8 +16,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+
+	"github.com/modernpath/cli/internal/kit"
 )
+
+func settingsDestination(name string) (string, error) {
+	// Each adapter keeps its settings one directory below the project root.
+	return kit.ProjectFileDestination(filepath.Dir(filepath.Dir(name)), name)
+}
 
 // writeSettingsFile marshals settings without HTML escaping, two-space
 // indented, keeping the top-level key order of the file it replaces; keys that
@@ -25,6 +33,10 @@ import (
 // encoding/json and so come out with sorted keys, which is stable across
 // installs.
 func writeSettingsFile(path string, settings map[string]interface{}) error {
+	dest, err := settingsDestination(path)
+	if err != nil {
+		return err
+	}
 	var order []string
 	if existing, err := os.ReadFile(path); err == nil {
 		order = topLevelKeyOrder(existing)
@@ -64,7 +76,7 @@ func writeSettingsFile(path string, settings map[string]interface{}) error {
 		out.WriteString("\n")
 	}
 	out.WriteString("}\n")
-	return os.WriteFile(path, out.Bytes(), 0o644)
+	return kit.WriteProjectFile(dest, out.Bytes())
 }
 
 // marshalNoEscape encodes v with two-space indentation, every line after the

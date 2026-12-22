@@ -11,12 +11,21 @@ import (
 	"testing"
 )
 
-// REQ-CROSS-029: install writes the tool-owned process snapshot and adapters
-// wholesale and merges only its managed block into the client's AGENTS.md.
+// REQ-CROSS-029, SR-5254 (bc7f8dfb, 799d6df2, 9618a483): install writes the
+// tool-owned process snapshot and .agents/skills + .claude/skills mirrors
+// wholesale, merges the instruction files, and leaves
+// repo-authored skills untouched.
 func TestInstallWritesTheKitAndLeavesClientContentAlone(t *testing.T) {
 	root := t.TempDir()
 	clientAgents := "# AGENTS.md — acme\n\nStack: Rails 7, Postgres.\nDeploy with `make ship`.\n"
 	if err := os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(clientAgents), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repoSkill := filepath.Join(root, ".agents/skills/documentation-writer/SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(repoSkill), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(repoSkill, []byte("# Repo-authored skill\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -26,20 +35,31 @@ func TestInstallWritesTheKitAndLeavesClientContentAlone(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"CLAUDE.md",
 		".modernpath/rdd/AGENTS.md",
 		".modernpath/rdd/README.md",
 		".modernpath/rdd/skills/rdd-start/SKILL.md",
+		".agents/skills/rdd-start/SKILL.md",
+		".agents/skills/rdd-epic-plan/SKILL.md",
+		".agents/skills/rdd-epic-build/SKILL.md",
+		".agents/skills/rdd-epic-complete/SKILL.md",
+		".agents/skills/rdd-small-change/SKILL.md",
+		".agents/skills/mp-knowledge-search/SKILL.md",
 		".claude/skills/rdd-start/SKILL.md",
 		".claude/skills/rdd-epic-plan/SKILL.md",
 		".claude/skills/rdd-epic-build/SKILL.md",
 		".claude/skills/rdd-epic-complete/SKILL.md",
 		".claude/skills/rdd-small-change/SKILL.md",
+		".claude/skills/mp-knowledge-search/SKILL.md",
+		"CLAUDE.md",
 		".github/copilot-instructions.md",
 	} {
 		if _, err := os.Stat(filepath.Join(root, want)); err != nil {
 			t.Errorf("missing after install: %s", want)
 		}
+	}
+
+	if got, err := os.ReadFile(repoSkill); err != nil || string(got) != "# Repo-authored skill\n" {
+		t.Fatalf("install must preserve repo-authored skill under .agents/skills/: %q, %v", got, err)
 	}
 
 	agents, _ := os.ReadFile(filepath.Join(root, "AGENTS.md"))
@@ -57,23 +77,30 @@ func TestInstallWritesTheKitAndLeavesClientContentAlone(t *testing.T) {
 		t.Error("AGENTS.md existed; it should be reported as merged, not created")
 	}
 
-	// The root CLAUDE.md must import the installed package, or nothing loads at session start.
-	claude, _ := os.ReadFile(filepath.Join(root, "CLAUDE.md"))
-	if !strings.Contains(string(claude), "@.modernpath/rdd/AGENTS.md") {
-		t.Error("CLAUDE.md must @-import the installed process")
-	}
-
 	entry, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/AGENTS.md"))
 	if !strings.Contains(string(entry), "# Requirement-driven delivery: agent entry") {
 		t.Error("the entry AGENTS.md must be installed from the embedded snapshot")
 	}
+	// SR-5254 (9618a483): installed kit docs name both .agents/skills/ and .claude/skills/.
+	if !strings.Contains(string(entry), ".agents/skills/") || !strings.Contains(string(entry), ".claude/skills/") {
+		t.Error(".modernpath/rdd/AGENTS.md must name both .agents/skills/ and .claude/skills/")
+	}
+	readme, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/README.md"))
+	if !strings.Contains(string(readme), ".agents/skills/") || !strings.Contains(string(readme), ".claude/skills/") {
+		t.Error(".modernpath/rdd/README.md must name both .agents/skills/ and .claude/skills/")
+	}
 
-	// The package skills install twice on purpose: the tool-neutral canonical
-	// path and the Claude Code discovery path must be byte-identical.
+	// SR-5254 (bc7f8dfb): canonical, .agents/skills, and .claude/skills copies are byte-identical.
 	canonical, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/skills/rdd-start/SKILL.md"))
+	agentCopy, _ := os.ReadFile(filepath.Join(root, ".agents/skills/rdd-start/SKILL.md"))
 	claudeCopy, _ := os.ReadFile(filepath.Join(root, ".claude/skills/rdd-start/SKILL.md"))
-	if len(canonical) == 0 || string(canonical) != string(claudeCopy) {
-		t.Error("the .claude/skills copy of a package skill must be byte-identical to the canonical one")
+	if len(canonical) == 0 || string(canonical) != string(claudeCopy) || string(canonical) != string(agentCopy) {
+		t.Error("the .agents/skills and .claude/skills copies of a package skill must be byte-identical to the canonical one")
+	}
+	agentKS, _ := os.ReadFile(filepath.Join(root, ".agents/skills/mp-knowledge-search/SKILL.md"))
+	claudeKS, _ := os.ReadFile(filepath.Join(root, ".claude/skills/mp-knowledge-search/SKILL.md"))
+	if len(agentKS) == 0 || string(agentKS) != string(claudeKS) {
+		t.Error("mp-knowledge-search must be byte-identical in .agents/skills and .claude/skills")
 	}
 }
 
@@ -113,15 +140,28 @@ func TestInstallCreatesAgentsWhenAbsent(t *testing.T) {
 }
 
 // Damaged markers must abort the whole install, not half-write it.
+// SR-5254 (799d6df2): verify replacement of existing instruction blocks.
 func TestInstallRefusesDamagedMarkersWithoutWritingAnything(t *testing.T) {
-	root := t.TempDir()
-	os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("# acme\n"+BeginMarker+"\nhalf\n"), 0o644)
+	for _, target := range []string{"AGENTS.md", "CLAUDE.md"} {
+		t.Run(target, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, target), []byte("# acme\n"+BeginMarker+"\nhalf\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 
-	if _, err := Install(root); err == nil {
-		t.Fatal("expected an error for damaged markers")
-	}
-	if _, err := os.Stat(filepath.Join(root, "CLAUDE.md")); err == nil {
-		t.Error("nothing should have been written when the merge cannot be done safely")
+			if _, err := Install(root); err == nil {
+				t.Fatal("expected an error for damaged markers")
+			}
+			for _, created := range []string{
+				".modernpath/rdd/AGENTS.md",
+				".agents/skills/rdd-start/SKILL.md",
+				".github/copilot-instructions.md",
+			} {
+				if _, err := os.Stat(filepath.Join(root, created)); err == nil {
+					t.Errorf("nothing should have been written when the merge cannot be done safely, found %s", created)
+				}
+			}
+		})
 	}
 }
 
@@ -177,7 +217,7 @@ func TestCheckDetectsUpstreamRemovedManagedReference(t *testing.T) {
 	if err := json.Unmarshal(prior, &paths); err != nil {
 		t.Fatalf("managed-reference inventory must be a JSON string array: %v", err)
 	}
-	for _, prefix := range []string{".modernpath/rdd/skills/", ".claude/skills/"} {
+	for _, prefix := range []string{".modernpath/rdd/skills/", ".agents/skills/", ".claude/skills/"} {
 		found := false
 		for _, target := range paths {
 			found = found || strings.HasPrefix(target, prefix)
@@ -186,7 +226,10 @@ func TestCheckDetectsUpstreamRemovedManagedReference(t *testing.T) {
 			t.Fatalf("managed-reference inventory must include targets under %s; got %v", prefix, paths)
 		}
 	}
-	paths = append(paths, ".claude/skills/rdd-reverse-engineer/references/removed-upstream.md")
+	paths = append(paths,
+		".claude/skills/rdd-reverse-engineer/references/removed-upstream.md",
+		".agents/skills/rdd-reverse-engineer/references/removed-upstream.md",
+	)
 	prior, err = json.Marshal(paths)
 	if err != nil {
 		t.Fatal(err)
@@ -194,9 +237,14 @@ func TestCheckDetectsUpstreamRemovedManagedReference(t *testing.T) {
 	if err := os.WriteFile(managed, prior, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	removed := filepath.Join(root, ".claude/skills/rdd-reverse-engineer/references/removed-upstream.md")
+	removedClaude := filepath.Join(root, ".claude/skills/rdd-reverse-engineer/references/removed-upstream.md")
+	removedAgent := filepath.Join(root, ".agents/skills/rdd-reverse-engineer/references/removed-upstream.md")
 	custom := filepath.Join(root, ".claude/skills/rdd-reverse-engineer/references/local-notes.md")
-	for name, body := range map[string]string{removed: "old package reference", custom: "client notes"} {
+	for name, body := range map[string]string{
+		removedClaude: "old package reference",
+		removedAgent:  "old package reference",
+		custom:        "client notes",
+	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -208,8 +256,13 @@ func TestCheckDetectsUpstreamRemovedManagedReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(drift, ".claude/skills/rdd-reverse-engineer/references/removed-upstream.md (retired managed target)") {
-		t.Fatalf("removed managed reference must be reported as drift, got %v", drift)
+	for _, wantDrift := range []string{
+		".claude/skills/rdd-reverse-engineer/references/removed-upstream.md (retired managed target)",
+		".agents/skills/rdd-reverse-engineer/references/removed-upstream.md (retired managed target)",
+	} {
+		if !slices.Contains(drift, wantDrift) {
+			t.Fatalf("removed managed reference must be reported as drift (%s), got %v", wantDrift, drift)
+		}
 	}
 	if slices.Contains(drift, ".claude/skills/rdd-reverse-engineer/references/local-notes.md (retired managed target)") {
 		t.Fatalf("unlisted client file must not be claimed, got %v", drift)
@@ -217,8 +270,10 @@ func TestCheckDetectsUpstreamRemovedManagedReference(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(removed); !os.IsNotExist(err) {
-		t.Fatalf("upgrade must remove the stale managed reference, stat err=%v", err)
+	for _, removed := range []string{removedClaude, removedAgent} {
+		if _, err := os.Stat(removed); !os.IsNotExist(err) {
+			t.Fatalf("upgrade must remove the stale managed reference %s, stat err=%v", removed, err)
+		}
 	}
 	if body, err := os.ReadFile(custom); err != nil || string(body) != "client notes" {
 		t.Fatalf("upgrade must preserve the unlisted client file, body=%q err=%v", body, err)
@@ -229,6 +284,8 @@ func TestInstallRejectsUnsafeManagedReferenceManifestBeforeWriting(t *testing.T)
 	for _, invalid := range []string{
 		".claude/skills/rdd-reverse-engineer/references/../../../../outside.md",
 		".modernpath/rdd/skills/rdd-reverse-engineer/private.md",
+		".agents/skills/customer/SKILL.md",
+		".claude/skills/mp-process-cli/SKILL.md",
 	} {
 		t.Run(invalid, func(t *testing.T) {
 			root := t.TempDir()
@@ -603,19 +660,54 @@ func TestCheckDetectsAManagedBlockEdit(t *testing.T) {
 	}
 }
 
-// A fresh install reported "managed block merged;
-// your content untouched" for three files it had just created.
+// SR-5254 (799d6df2): a checkout upgraded from a kit without CLAUDE.md
+// needs the same imports as a fresh checkout.
 func TestInstallReportsCreatedEntryFilesAsCreated(t *testing.T) {
 	root := t.TempDir()
-	res, err := Install(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Merged) != 0 {
-		t.Fatalf("nothing pre-existed, so nothing was merged: %v", res.Merged)
-	}
-	if len(res.Created) != 3 {
-		t.Fatalf("expected the three entry files to be reported created, got %v", res.Created)
+	path := filepath.Join(root, "CLAUDE.md")
+	var first []byte
+	for _, phase := range []string{"fresh", "repeat", "repair"} {
+		if phase == "repair" {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if drift, err := Check(root); err != nil || !slices.Equal(drift, []string{"CLAUDE.md"}) {
+				t.Fatalf("missing file drift = %v, %v", drift, err)
+			}
+		}
+		res, err := Install(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if phase == "fresh" && (len(res.Created) != 3 || len(res.Merged) != 0) {
+			t.Errorf("fresh entry files created %v merged %v", res.Created, res.Merged)
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			t.Fatalf("%s CLAUDE.md must be a regular file: %v", phase, err)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if phase == "fresh" {
+			first = raw
+			block, err := assets.ReadFile("assets/CLAUDE.md")
+			if err != nil || !HasManagedBlock(string(raw)) || !bytes.Contains(raw, block) {
+				t.Fatal("expected the managed Claude adapter")
+			}
+			for _, name := range []string{".modernpath/rdd/AGENTS.md", "AGENTS.md"} {
+				source, err := os.ReadFile(filepath.Join(root, name))
+				if err != nil || bytes.Contains(raw, source) || bytes.Count(raw, []byte("\n@"+name+"\n")) != 1 {
+					t.Fatalf("expected a single import of %s: %v\n%s", name, err, raw)
+				}
+			}
+		} else if !bytes.Equal(raw, first) {
+			t.Fatalf("%s changed CLAUDE.md", phase)
+		}
+		if drift, err := Check(root); err != nil || len(drift) != 0 {
+			t.Fatalf("%s drift = %v, %v", phase, drift, err)
+		}
 	}
 }
 
@@ -842,7 +934,7 @@ func TestInstallAndCheckSkillReferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, prefix := range []string{".modernpath/rdd/skills/", ".claude/skills/"} {
+		for _, prefix := range []string{".modernpath/rdd/skills/", ".agents/skills/", ".claude/skills/"} {
 			t.Run(prefix+name, func(t *testing.T) {
 				rel := prefix + relative
 				target := filepath.Join(root, filepath.FromSlash(rel))
@@ -918,4 +1010,712 @@ func TestCheckReportsDamagedMarkersAsDrift(t *testing.T) {
 	}
 	t.Fatalf("damaged markers reported as %v — a workspace whose managed block cannot be located "+
 		"reads as up to date, and the next install cannot repair what it cannot find", drift)
+}
+
+// SR-5254 (eaa54c83): kit.Installed recognizes .agents/skills/ managed files,
+// and upgrades retire legacy .claude/skills/ paths while never deleting
+// pre-existing customer files under .agents/skills/ via retiredInstallTargets.
+func TestAgentsSkillsRetirementAndInstalledDetection(t *testing.T) {
+	for _, sample := range []string{
+		".agents/skills/rdd-start/SKILL.md",
+		".agents/skills/mp-knowledge-search/SKILL.md",
+	} {
+		t.Run("installed="+sample, func(t *testing.T) {
+			root := t.TempDir()
+			p := filepath.Join(root, filepath.FromSlash(sample))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte("installed"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			installed, err := Installed(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !installed {
+				t.Fatalf("Installed(%s) = false, want true", sample)
+			}
+		})
+	}
+
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	retiredClaude := filepath.Join(root, ".claude/skills/rdd-plan/SKILL.md")
+	customerAgentsSameName := filepath.Join(root, ".agents/skills/rdd-plan/SKILL.md")
+	custom := filepath.Join(root, ".agents/skills/documentation-writer/SKILL.md")
+	for p, body := range map[string]string{
+		retiredClaude:          "legacy claude skill",
+		customerAgentsSameName: "customer skill with legacy name",
+		custom:                 "repo skill",
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drift, err := Check(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(drift, ".claude/skills/rdd-plan/SKILL.md (retired managed target)") {
+		t.Fatalf("retired .claude/skills/ target must be reported as drift, got %v", drift)
+	}
+	if slices.Contains(drift, ".agents/skills/rdd-plan/SKILL.md (retired managed target)") {
+		t.Fatalf("customer file under .agents/skills/ must NOT be flagged as retired drift, got %v", drift)
+	}
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(retiredClaude); !os.IsNotExist(err) {
+		t.Fatalf("upgrade must remove retired .claude/skills/rdd-plan/SKILL.md, err=%v", err)
+	}
+	if got, err := os.ReadFile(customerAgentsSameName); err != nil || string(got) != "customer skill with legacy name" {
+		t.Fatalf("upgrade must never delete pre-existing customer file under .agents/skills/rdd-plan/SKILL.md: %q, %v", got, err)
+	}
+	if got, err := os.ReadFile(custom); err != nil || string(got) != "repo skill" {
+		t.Fatalf("upgrade must preserve repo-authored skill under .agents/skills/: %q, %v", got, err)
+	}
+	if drift, err := Check(root); err != nil || len(drift) != 0 {
+		t.Fatalf("install --check must stay clean with customer .agents/skills/ files present: %v, %v", drift, err)
+	}
+}
+
+// SR-5254: on first adoption, matching a new destination name does not
+// transfer ownership of a customer's file to the kit.
+func TestAgentMirrorPreflight(t *testing.T) {
+	for _, target := range []string{
+		".agents/skills/rdd-start/SKILL.md",
+		".agents/skills/mp-knowledge-search/SKILL.md",
+		".agents/skills/rdd-epic-plan/references/retirement.md",
+	} {
+		t.Run(target, func(t *testing.T) {
+			root := t.TempDir()
+			dest := filepath.Join(root, target)
+			if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dest, []byte("my own skill"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := ValidateInstall(root); err == nil || !strings.Contains(err.Error(), target) {
+				t.Errorf("preflight must name %s, got %v", target, err)
+			}
+			if _, err := Install(root); err == nil {
+				t.Error("accepted a customer file")
+			}
+			if got, err := os.ReadFile(dest); err != nil || string(got) != "my own skill" {
+				t.Error("customer file changed")
+			}
+			if _, err := os.Stat(filepath.Join(root, ".modernpath")); !os.IsNotExist(err) {
+				t.Fatal("partial install")
+			}
+		})
+	}
+}
+
+func TestAgentMirrorLinks(t *testing.T) {
+	for _, target := range []string{".agents", ".agents/skills", ".agents/skills/rdd-start", ".agents/skills/rdd-start/SKILL.md", ".agents/skills/old/references", ".claude/skills/old/references", ".modernpath/rdd/skills/old/references"} {
+		t.Run(target, func(t *testing.T) {
+			root, external := t.TempDir(), t.TempDir()
+			link := filepath.Join(root, target)
+			if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasSuffix(target, "SKILL.md") {
+				external = filepath.Join(external, "missing")
+			}
+			if strings.Contains(target, "/old/") {
+				if err := os.MkdirAll(filepath.Join(root, ".modernpath"), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, managedSkillReferencesFile), []byte(`["`+target+`/doc.md"]`), 0644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(external, "doc.md"), []byte("keep"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(external, link); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Check(root); err == nil {
+				t.Error("check followed a link")
+			}
+			if _, err := Install(root); err == nil {
+				t.Error("install followed a link")
+			}
+			if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+				t.Error("partial install")
+			}
+			if strings.Contains(target, "/old/") {
+				if got, err := os.ReadFile(filepath.Join(external, "doc.md")); err != nil || string(got) != "keep" {
+					t.Error("external reference removed")
+				}
+			} else if _, err := os.Stat(filepath.Join(root, ".agents/skills/rdd-start/SKILL.md")); !os.IsNotExist(err) {
+				t.Error("external skill written")
+			}
+		})
+	}
+}
+
+func TestAgentMirrorUpgrade(t *testing.T) {
+	for _, link := range []string{"", "../.claude/skills", "../.claude/skills/"} {
+		root := t.TempDir()
+		if link != "" {
+			if err := os.Mkdir(filepath.Join(root, ".agents"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(link, filepath.Join(root, ".agents/skills")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Install(root); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{".agents/skills/", ".modernpath/rdd/skills/", ".claude/skills/"} {
+			if err := os.WriteFile(filepath.Join(root, p, "rdd-start/SKILL.md"), []byte("previous kit"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Install(root); err != nil {
+			t.Fatal(err)
+		}
+		if drift, err := Check(root); err != nil || len(drift) > 0 {
+			t.Fatalf("upgrade drift %v %v", drift, err)
+		}
+	}
+}
+
+func TestCopilotCannotAliasAbsentClaude(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".github"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../CLAUDE.md", filepath.Join(root, ".github/copilot-instructions.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(root); err == nil || !strings.Contains(err.Error(), "copilot-instructions.md") {
+		t.Errorf("expected actionable refusal for broken alias, got %v", err)
+	}
+	if drift, err := Check(root); err == nil && len(drift) == 0 {
+		t.Error("reported clean with missing instructions")
+	}
+	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Error("partial install")
+	}
+}
+
+func TestAgentMirrorAdoptsSharedClaudeTree(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".agents"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../.claude/skills", filepath.Join(root, ".agents/skills")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"rdd-start/SKILL.md", "rdd-epic-plan/references/retirement.md"} {
+		// A previous installation has the same bytes in its canonical tree.
+		for _, dir := range []string{".claude/skills", ".modernpath/rdd/skills"} {
+			file := filepath.Join(root, dir, name)
+			if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("previous kit"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	if drift, err := Check(root); err != nil || len(drift) != 0 {
+		t.Fatalf("upgrade drift %v %v", drift, err)
+	}
+}
+
+// A link in another kit tree can redirect an ordinary write or a retired
+// path into a customer skill. Validate those paths before touching the kit.
+func TestSkillAliasCannotReachCustomerFile(t *testing.T) {
+	for _, tc := range []struct{ link, dest, customer string }{
+		{".claude/skills/rdd-plan", "../../.agents/skills/customer", "customer"},
+		{".claude/skills", "../.agents/skills", "rdd-plan"},
+		{".claude/skills/rdd-start", "../../.agents/skills/customer", "customer"},
+		{".modernpath/rdd/skills/rdd-start", "../../../.agents/skills/customer", "customer"},
+	} {
+		t.Run(tc.link, func(t *testing.T) {
+			root := t.TempDir()
+			link := filepath.Join(root, tc.link)
+			skill := filepath.Join(root, ".agents/skills", tc.customer, "SKILL.md")
+			for _, file := range []string{link, skill} {
+				if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(skill, []byte("customer"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(tc.dest, link); err != nil {
+				t.Fatal(err)
+			}
+			drift, err := Check(root)
+			if tc.customer == "rdd-plan" {
+				// This is a safe alias, but the retired customer file still
+				// needs attention. Check reports its path and install refuses.
+				if err != nil || !slices.Contains(drift, ".claude/skills/rdd-plan/SKILL.md (retired managed target)") {
+					t.Errorf("missing retired skill drift %v %v", drift, err)
+				}
+			} else if err == nil {
+				t.Error("check missed redirected path")
+			}
+			if _, err := Install(root); err == nil || !strings.Contains(err.Error(), tc.link) {
+				t.Errorf("expected preflight to identify %s, got %v", tc.link, err)
+			}
+			if got, err := os.ReadFile(skill); err != nil || string(got) != "customer" {
+				t.Errorf("customer skill changed: %.30q, %v", got, err)
+			}
+			if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+				t.Error("partial install")
+			}
+		})
+	}
+}
+
+func TestDanglingAgentsLinkDoesNotCreateClaude(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink("CLAUDE.md", filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(root); err == nil || !strings.Contains(err.Error(), "AGENTS.md") {
+		t.Errorf("expected actionable error, got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "CLAUDE.md")); !os.IsNotExist(err) {
+		t.Error("install created CLAUDE.md")
+	}
+}
+
+// SR-5254: writing through a hard link also changes an unowned file's mode.
+func TestInstallSeparatesHardLinkedFiles(t *testing.T) {
+	generated := Generated{Target: ".modernpath/cli-reference.md", Body: []byte("current")}
+	for _, target := range []string{
+		".agents/skills/rdd-epic-plan/references/retirement.md",
+		".claude/skills/rdd-start/SKILL.md",
+		managedSkillReferencesFile, generated.Target, "AGENTS.md",
+	} {
+		t.Run(target, func(t *testing.T) {
+			root := t.TempDir()
+			if _, err := Install(root, generated); err != nil {
+				t.Fatal(err)
+			}
+			file, other := filepath.Join(root, target), filepath.Join(root, "notes.md")
+			before := []byte("my notes")
+			if target == managedSkillReferencesFile {
+				before = []byte("[]")
+			}
+			if err := os.WriteFile(file, before, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(file, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(file, other); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Install(root, generated); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(other)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.ReadFile(other); err != nil || !bytes.Equal(got, before) || info.Mode().Perm() != 0600 {
+				t.Errorf("changed customer file (%v, %v)", info.Mode(), err)
+			}
+			if drift, err := Check(root, generated); err != nil || len(drift) > 0 {
+				t.Errorf("drift %v %v", drift, err)
+			}
+		})
+	}
+}
+
+func TestInstructionCannotRedirectIntoKit(t *testing.T) {
+	for _, tc := range []struct{ entry, target string }{
+		{"AGENTS.md", ".agents/skills/rdd-start/SKILL.md"},
+		{".github/copilot-instructions.md", ".agents/skills/rdd-start/SKILL.md"},
+		{"CLAUDE.md", ".claude/skills/rdd-start/SKILL.md"},
+		{"AGENTS.md", ".claude/skills/rdd-plan/SKILL.md"},
+		{"AGENTS.md", ".modernpath/skill-references.json"},
+		{"AGENTS.md", "doc/generated.md"},
+		{"AGENTS.md", ".agents/skills/customer/SKILL.md"},
+	} {
+		t.Run(tc.entry+"/"+tc.target, func(t *testing.T) {
+			root := t.TempDir()
+			loc := filepath.Join(root, tc.entry)
+			if err := os.MkdirAll(filepath.Dir(loc), 0755); err != nil {
+				t.Fatal(err)
+			}
+			rel, err := filepath.Rel(filepath.Dir(loc), filepath.Join(root, tc.target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(rel, loc); err != nil {
+				t.Fatal(err)
+			}
+			g := Generated{Target: "doc/generated.md", Body: []byte("doc")}
+			if _, err := Check(root, g); err == nil {
+				t.Error("check missed conflicting target")
+			}
+			if _, err := Install(root, g); err == nil || !strings.Contains(err.Error(), tc.entry) {
+				t.Errorf("expected actionable refusal, got %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".modernpath")); !os.IsNotExist(err) {
+				t.Error("wrote part of kit")
+			}
+		})
+	}
+}
+
+func TestSharedMirrorRefusesUnownedSkills(t *testing.T) {
+	for _, name := range []string{"rdd-plan/SKILL.md", "rdd-start/SKILL.md", "rdd-epic-plan/references/retirement.md"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Mkdir(filepath.Join(root, ".agents"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../.claude/skills", filepath.Join(root, ".agents/skills")); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(root, ".claude/skills", name)
+			if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("customer"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Install(root); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("unowned skill accepted: %v", err)
+			}
+			if got, err := os.ReadFile(file); err != nil || string(got) != "customer" {
+				t.Error("customer file changed")
+			}
+			if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); !os.IsNotExist(err) {
+				t.Error("partial install")
+			}
+		})
+	}
+}
+
+func TestInstallRejectsInstructionAliasToSkillParent(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink(".agents/skills", filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateInstall(root); err == nil {
+		t.Error("preflight missed a directory that install creates")
+	}
+	if _, err := Install(root); err == nil {
+		t.Error("accepted a link to a skill directory")
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agents")); !os.IsNotExist(err) {
+		t.Error("partial install")
+	}
+}
+
+func TestInstructionCannotRedirectOutsideCheckout(t *testing.T) {
+	root := t.TempDir()
+	dest := filepath.Join(t.TempDir(), "shared.md")
+	if err := os.WriteFile(dest, []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dest, filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(root); err == nil || !strings.Contains(err.Error(), "AGENTS.md") {
+		t.Errorf("missing link diagnosis: %v", err)
+	}
+	if body, err := os.ReadFile(dest); err != nil || string(body) != "private" {
+		t.Error("changed an external instruction file")
+	}
+}
+
+func TestSharedSkillLayouts(t *testing.T) {
+	for _, tc := range []struct{ link, dest string }{
+		{".agents/skills", "./../.claude/skills/"},
+		{".claude/skills", "../.agents/skills"},
+		{".agents/skills/rdd-start", "../../.claude/skills/rdd-start"},
+		{".claude/skills/rdd-epic-plan", "../../.agents/skills/rdd-epic-plan"},
+		{".claude/skills/mp-knowledge-search", "../../.agents/skills/mp-knowledge-search"},
+		{".agents/skills", "absolute"},
+	} {
+		t.Run(tc.link, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.dest == "absolute" {
+				alias := filepath.Join(t.TempDir(), "checkout")
+				if err := os.Symlink(root, alias); err != nil {
+					t.Fatal(err)
+				}
+				tc.dest = filepath.Join(root, ".claude/skills")
+				root = alias
+			}
+			link := filepath.Join(root, tc.link)
+			if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(tc.dest, link); err != nil {
+				t.Fatal(err)
+			}
+			if drift, err := Check(root); err != nil || !slices.Contains(drift, ".agents/skills/rdd-start/SKILL.md") {
+				t.Fatalf("missing skill drift %v %v", drift, err)
+			}
+			if err := ValidateInstall(root); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Install(root); err != nil {
+				t.Fatal(err)
+			}
+			tool := ".agents/skills/mp-knowledge-search/SKILL.md"
+			for _, tree := range []string{".agents", ".claude"} {
+				if err := os.WriteFile(filepath.Join(root, tree, "skills/mp-knowledge-search/SKILL.md"), []byte("previous kit"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if drift, err := Check(root); err != nil || !slices.Contains(drift, tool) {
+				t.Fatalf("tool drift %v %v", drift, err)
+			}
+			if _, err := Install(root); err != nil {
+				t.Fatal(err)
+			}
+			if drift, err := Check(root); err != nil || len(drift) > 0 {
+				t.Fatalf("after upgrade %v %v", drift, err)
+			}
+			if target, err := os.Readlink(link); err != nil || target != tc.dest {
+				t.Fatalf("link changed %s %v", target, err)
+			}
+		})
+	}
+}
+
+func TestSharedLegacyToolOwnership(t *testing.T) {
+	for _, name := range []string{"mp-knowledge-search", "mp-process-cli"} {
+		for _, owned := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				root := t.TempDir()
+				if err := os.Mkdir(filepath.Join(root, ".claude"), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("../.agents/skills", filepath.Join(root, ".claude/skills")); err != nil {
+					t.Fatal(err)
+				}
+				skill := filepath.Join(root, ".agents/skills", name, "SKILL.md")
+				if err := os.MkdirAll(filepath.Dir(skill), 0755); err != nil {
+					t.Fatal(err)
+				}
+				body := "---\nname: " + name + "\n---\n# Old tool\n"
+				if owned {
+					body += "\n<!-- TOOL-OWNED. Installed by `modernpath install`. -->\n"
+				}
+				if err := os.WriteFile(skill, []byte(body), 0644); err != nil {
+					t.Fatal(err)
+				}
+				_, err := Install(root)
+				got, readErr := os.ReadFile(skill)
+				if !owned {
+					if err == nil || readErr != nil || string(got) != body {
+						t.Fatalf("customer skill was not protected: %v %v", err, readErr)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if name == "mp-process-cli" && !os.IsNotExist(readErr) {
+					t.Fatal("retired tool remains")
+				}
+				if name == "mp-knowledge-search" && (readErr != nil || string(got) == body) {
+					t.Fatal("old tool version remains")
+				}
+			})
+		}
+	}
+}
+
+func TestSharedToolUpgradeAfterJoiningMirrors(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	agent := filepath.Join(root, ".agents/skills")
+	if err := os.Rename(agent, agent+"-backup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../.claude/skills", agent); err != nil {
+		t.Fatal(err)
+	}
+	tool := filepath.Join(root, ".claude/skills/mp-knowledge-search/SKILL.md")
+	if err := os.WriteFile(tool, []byte("previous kit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	if drift, err := Check(root); err != nil || len(drift) != 0 {
+		t.Fatalf("tool upgrade: %v %v", drift, err)
+	}
+}
+
+func TestSeparateAgentToolConflictOnUpgrade(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	tool := filepath.Join(root, ".agents/skills/mp-knowledge-search/SKILL.md")
+	if err := os.WriteFile(tool, []byte("customer replacement"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(root); err == nil {
+		t.Fatal("overwrote an independent customer skill")
+	}
+	if got, err := os.ReadFile(tool); err != nil || string(got) != "customer replacement" {
+		t.Fatalf("changed customer file: %v", err)
+	}
+}
+
+func TestRetiringSkillChecksCustomerFileLinks(t *testing.T) {
+	const retired = ".claude/skills/rdd-plan/SKILL.md"
+	const peer = ".agents/skills/rdd-plan/SKILL.md"
+	for _, tc := range []struct {
+		name, destination string
+		shared            bool
+	}{
+		{"direct", retired, true},
+		{"indirect", "team/linked.md", true},
+		{"unrelated", "team/custom.md", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, name := range []string{retired, peer, tc.destination} {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target := filepath.Join(root, retired)
+			if err := os.WriteFile(target, []byte("customer"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			dest := filepath.Join(root, tc.destination)
+			if !tc.shared {
+				if err := os.WriteFile(dest, []byte("customer"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			} else if tc.destination != retired {
+				if err := os.Symlink(target, dest); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := filepath.Join(root, peer)
+			if err := os.Symlink(dest, link); err != nil {
+				t.Fatal(err)
+			}
+			if drift, err := Check(root); err != nil || !slices.Contains(drift, retired+" (retired managed target)") {
+				t.Fatalf("retirement drift = %v, %v", drift, err)
+			}
+			for _, run := range []func(string, ...Generated) (Result, error){Preview, Install} {
+				_, err := run(root)
+				if tc.shared {
+					if err == nil || !strings.Contains(err.Error(), peer) || !strings.Contains(err.Error(), retired) {
+						t.Errorf("expected refusal naming both paths, got %v", err)
+					}
+					if _, err := os.Stat(filepath.Join(root, ".modernpath")); !os.IsNotExist(err) {
+						t.Error("partial install")
+					}
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				if got, err := os.ReadFile(link); err != nil || string(got) != "customer" {
+					t.Errorf("customer file lost: %q, %v", got, err)
+				}
+				if got, err := os.Readlink(link); err != nil || got != dest {
+					t.Errorf("customer link changed: %q, %v", got, err)
+				}
+			}
+			if !tc.shared {
+				if _, err := os.Stat(target); !os.IsNotExist(err) {
+					t.Error("unrelated link blocked retirement")
+				}
+			}
+		})
+	}
+}
+
+func TestRetiringLinkedSkillPreservesTheDirectoryLink(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{".agents/skills/rdd-plan", ".modernpath/rdd/skills/rdd-plan"} {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("previous kit"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, ".claude/skills/rdd-plan")
+	if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../.agents/skills/rdd-plan", link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Readlink(link); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(link); err != nil || len(entries) != 0 {
+		t.Fatalf("expected a working link to an empty directory: %v %v", entries, err)
+	}
+	if drift, err := Check(root); err != nil || len(drift) > 0 {
+		t.Fatalf("after retirement: %v %v", drift, err)
+	}
+}
+
+func TestDanglingLinkWithMissingParentCannotRedirectInstall(t *testing.T) {
+	for name, target := range map[string]string{
+		"AGENTS.md":      "missing/../team.md",
+		".agents/skills": "../missing/../.claude/skills",
+		".claude/skills": "../missing/../.agents/skills/",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			link := filepath.Join(root, name)
+			if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "team.md"), []byte("original"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, link); err != nil {
+				t.Fatal(err)
+			}
+			if err := ValidateInstall(root); err == nil {
+				t.Error("preview accepted broken link")
+			}
+			if _, err := Check(root); err == nil {
+				t.Error("check accepted broken link")
+			}
+			if _, err := Install(root); err == nil {
+				t.Error("install accepted broken link")
+			}
+			if got, err := os.ReadFile(filepath.Join(root, "team.md")); err != nil || string(got) != "original" {
+				t.Error("overwrote user file")
+			}
+			if _, err := os.Stat(filepath.Join(root, ".modernpath/rdd")); !os.IsNotExist(err) {
+				t.Error("partial install")
+			}
+		})
+	}
 }

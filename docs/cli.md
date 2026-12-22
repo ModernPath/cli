@@ -235,6 +235,32 @@ instructions. `modernpath hooks install` configures the ModernPath integration
 for supported coding agents. Use `modernpath install --check` to inspect drift
 and `modernpath hooks status` to inspect hook configuration.
 
+Select the harness explicitly on a new checkout. The CLI detects project
+configuration folders, including the `.claude/` directory that the kit creates.
+For Pi, run `modernpath hooks install --pi` only after `modernpath install` and
+`modernpath install --check` succeed. The command refreshes the Pi extension and
+migrates the project skill path. Current hooks prefer the workspace CLI link
+and use `PATH` when the link is unavailable.
+
+Upgrade the CLI for all teammates and CI before committing the new reference
+manifest. Use the upgraded CLI for `modernpath hooks uninstall`. This removes
+ModernPath hooks from all four harnesses and removes the managed Pi pointers.
+The instruction files and installed skills remain discoverable.
+
+Installation uses regular files by default. Existing links can connect
+`.agents/skills/` and `.claude/skills/` or matching skill directories in
+either direction. The manifest tracks references and both copies of
+`mp-knowledge-search/SKILL.md`. Use a regular `.gitignore` so Git reads it.
+A connected subfolder can link its `AGENTS.md` to the Git root's `AGENTS.md`.
+
+On first install or upgrade, the CLI creates a regular `CLAUDE.md` if missing.
+Its managed block imports `@.modernpath/rdd/AGENTS.md` and `@AGENTS.md`.
+No symlink is required. If either file already links to the other, the CLI
+preserves the link and writes only the `AGENTS.md` block in the shared file.
+Run `modernpath install --dry-run --json` to see which instruction files the
+CLI will create (`created`), merge (`merged`) or leave to a shared owner
+(`aliased`). Repair any broken links the preview reports before installing.
+
 `modernpath prepare` reports the signed-in actor, bound System access, CLI
 version and release status, process-kit drift, local documentation export, live
 document edits and analysis status, then lists useful next commands. `--json`

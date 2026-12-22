@@ -53,18 +53,20 @@ func MergeManagedBlock(doc, block string) (string, error) {
 		return doc[:begin] + managed + doc[end+len(EndMarker):], nil
 	}
 
-	if strings.TrimSpace(doc) == "" {
+	if doc == "" {
 		return managed + "\n", nil
 	}
 
-	// Insert after the title (and the blank line following it) when there is
-	// one; otherwise the block leads the file.
-	lines := strings.SplitN(doc, "\n", 2)
-	if strings.HasPrefix(lines[0], "# ") && len(lines) == 2 {
-		rest := strings.TrimLeft(lines[1], "\n")
-		return lines[0] + "\n\n" + managed + "\n\n" + rest, nil
+	// Keep every byte of the title and its blank lines, including CRLF.
+	if title, rest, ok := strings.Cut(doc, "\n"); ok && strings.HasPrefix(title, "# ") {
+		body := strings.TrimLeft(rest, "\r\n")
+		prefix := doc[:len(doc)-len(body)]
+		if body == rest {
+			prefix += "\n"
+		}
+		return prefix + managed + "\n\n" + body, nil
 	}
-	return managed + "\n\n" + strings.TrimLeft(doc, "\n"), nil
+	return managed + "\n\n" + doc, nil
 }
 
 // HasManagedBlock reports whether doc already carries a well-formed managed

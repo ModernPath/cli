@@ -24,7 +24,9 @@ Product documents remain in their project repository; the authoritative delivery
 
 ## Distribution and maintenance
 
-The `modernpath` CLI bundles this package. Rebuild it and run `modernpath install` to refresh `.modernpath/rdd/` and the byte-identical agent-discovery copies in `.claude/skills/`. `modernpath install --check` compares installed files against the embedded source. These mirrors are distribution outputs, not separate places to maintain rules.
+The `modernpath` CLI bundles this package. Rebuild it and run `modernpath install` to refresh `.modernpath/rdd/` and the byte-identical agent-discovery copies in `.agents/skills/` and `.claude/skills/`. `modernpath install --check` compares installed files against the embedded source. These mirrors are distribution outputs, not separate places to maintain rules.
+
+Claude Code loads the delivery rules and project instructions through `@.modernpath/rdd/AGENTS.md` and `@AGENTS.md` in the root `CLAUDE.md`. The CLI creates a regular file if needed. When `CLAUDE.md` and `AGENTS.md` share a file through a link, the CLI keeps the link and writes only the `AGENTS.md` block.
 
 Follow [package maintenance](AGENTS.md#working-conventions-and-maintaining-this-package). Keep project-specific instructions outside managed blocks in root `AGENTS.md`.
 

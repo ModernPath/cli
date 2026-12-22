@@ -5,6 +5,39 @@
 - `autopilot list`, `get` and `check` recover and verify recorded grants in a
   fresh CLI session. They require a Core version serving the corresponding grant
   read routes. Confirm a discovered grant before resuming under it.
+- `modernpath install` writes matching skill copies to `.agents/skills/` and
+  `.claude/skills/`. It tracks references across both directories and
+  `.modernpath/rdd/skills/` in `.modernpath/skill-references.json`.
+  It creates or updates the managed blocks in `AGENTS.md`, `CLAUDE.md` and
+  `.github/copilot-instructions.md`. A missing `CLAUDE.md` becomes a regular
+  file that imports `@.modernpath/rdd/AGENTS.md` and `@AGENTS.md`. Existing
+  links between the two root files keep one `AGENTS.md` block. The JSON
+  preview lists created, merged and aliased instruction files.
+  Install and preview stop before writing if a new copy conflicts with a
+  custom skill or a link redirects the write outside the repository.
+  `modernpath hooks install --pi` now points `.pi/settings.json` at
+  `../.agents/skills`, migrating exact legacy `../.claude/skills` entries and
+  removing only exact managed entries on `modernpath hooks uninstall` so user
+  entries such as `~/.claude/skills` and `~/.agents/skills` stay untouched.
+  `modernpath init` and `modernpath install` now un-ignore
+  `!/.modernpath/skill-references.json`. **Upgrade note:** once
+  `.modernpath/skill-references.json` carries `.agents/skills/` entries, older
+  CLI versions refuse that manifest until upgraded; have every teammate upgrade
+  their CLI before committing the new install (Epic 576, UR-1010, SR-5254,
+  SR-5256, SR-5119).
+  Upgrade CI at the same time. Run `modernpath install --check` after installation
+  and before `modernpath hooks install --pi`. Pi keeps a working legacy setup
+  if the new mirror is incomplete. Current Pi extensions prefer the workspace
+  CLI. Use the new CLI for hook removal, which leaves installed skills intact.
+  Installation protects hard-linked copies and checks instruction links and
+  shared directories. It stops before deleting a retired skill if a customer
+  file link in the other skill directory still points to it.
+  Existing links between matching skill folders work in either direction.
+  The manifest also records both `mp-knowledge-search/SKILL.md` paths so
+  upgrades can refresh a shared copy. Hook settings and ignore files keep
+  their in-repository links. A service can share the Git root's `AGENTS.md`.
+  `prepare` reports kit check errors.
+
 - Process kit: retired `.modernpath/rdd/PROCESS.md`, ten fragmented phase
   skills (`rdd-discover`, `rdd-plan`, `rdd-cold-review`, `rdd-entry-review`,
   `rdd-build`, `rdd-verify`, `rdd-completion-review`, `rdd-deliver`,

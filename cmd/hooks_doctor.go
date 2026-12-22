@@ -15,20 +15,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// EPIC-CTX-001 (`USER:2026-08-11`): the hooks invoke `modernpath` by bare name,
-// so PATH decides which build runs. On the machine this was written, two copies
-// existed and the earlier one shadowed the newer — the deadline and the outcome
-// log were committed, tested and simply never executed. Nothing reported that,
-// because a stale binary exits cleanly (`RUN:2026-08-11`).
 var hooksDoctorCmd = &cobra.Command{
 	Use:   "doctor",
 	Short: "Report which modernpath the hooks will actually run",
 	Long: `Reports every modernpath on PATH, which one wins, and whether the hooks
 are wired to it.
 
-The hooks call the CLI by name. A second, older copy earlier in PATH silently
-downgrades every hook run while still exiting 0 — the failure this command
-exists to make visible.`,
+Current hooks prefer the workspace link. If the link is unavailable, the
+first modernpath on PATH wins. Reinstall older Pi hooks after upgrading the kit.`,
 	RunE: runHooksDoctor,
 }
 
@@ -380,6 +374,7 @@ func runHooksDoctor(cmd *cobra.Command, args []string) error {
 	if err := validateRecordSelection(cmd, allowed); err != nil {
 		return err
 	}
+	warnLegacyPiPath()
 	if machine, _ := cmd.Flags().GetBool("json"); machine {
 		selected, err := selectRecordFields(cmd, hooksDoctorReport(), allowed, allowed, []string{"initialized"})
 		if err != nil {

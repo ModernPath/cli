@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/modernpath/cli/internal/kit"
 )
 
 func selectPiOnly(t *testing.T) agentConfig {
@@ -90,7 +92,7 @@ func TestPiSkillsMergeIsIdempotent(t *testing.T) {
 	count := 0
 	for _, entry := range skills {
 		text, _ := entry.(string)
-		if strings.Contains(text, piSkillsMarker) {
+		if text == piSkillsPath {
 			count++
 		}
 	}
@@ -250,5 +252,418 @@ func TestPiUninstallRemovesGeneratedContextOnly(t *testing.T) {
 	}
 	if got := settingsText(t, agent.configPath); !strings.Contains(got, "mono") || !strings.Contains(got, "./mine") || strings.Contains(got, piSkillsPath) {
 		t.Fatalf("uninstall failed to preserve user settings: %s", got)
+	}
+}
+
+// SR-5256 (6dea179d): Pi uses ../.agents/skills and migrates exact legacy ../.claude/skills without duplicating or touching user entries.
+func TestPiInstallMigratesLegacyClaudeSkillsPointer(t *testing.T) {
+	if piSkillsPath != "../.agents/skills" {
+		t.Fatalf("Pi skills pointer must target ../.agents/skills, got path=%q", piSkillsPath)
+	}
+	chdirTemp(t)
+	agent := hookAgents["pi"]
+	if err := os.MkdirAll(filepath.Dir(agent.configPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := `{"theme":"mono","skills":["./mine","../.claude/skills"]}`
+	if err := os.WriteFile(agent.configPath, []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := installForAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+	if err := installForAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+	raw := settingsText(t, agent.configPath)
+	if !strings.Contains(raw, `"theme"`) || !strings.Contains(raw, "./mine") {
+		t.Fatalf("migration lost user settings: %s", raw)
+	}
+	if strings.Contains(raw, `"../.claude/skills"`) {
+		t.Fatalf("legacy ../.claude/skills pointer must be removed on upgrade: %s", raw)
+	}
+	var settings map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
+		t.Fatal(err)
+	}
+	skills, _ := settings["skills"].([]interface{})
+	count := 0
+	for _, entry := range skills {
+		if text, _ := entry.(string); text == "../.agents/skills" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected exactly one ../.agents/skills entry, got %d: %s", count, raw)
+	}
+}
+
+// SR-5256 (0003a345): hooks uninstall removes legacy-only ../.claude/skills entries too.
+func TestPiUninstallRemovesLegacyOnlyClaudeSkillsPointer(t *testing.T) {
+	chdirTemp(t)
+	agent := hookAgents["pi"]
+	if err := os.MkdirAll(filepath.Dir(agent.configPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := `{"theme":"mono","skills":["./mine","../.claude/skills"]}`
+	if err := os.WriteFile(agent.configPath, []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := uninstallPi(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("uninstallPi must report removing legacy Pi skills entry")
+	}
+	got := settingsText(t, agent.configPath)
+	if !strings.Contains(got, "mono") || !strings.Contains(got, "./mine") || strings.Contains(got, `"../.claude/skills"`) {
+		t.Fatalf("uninstall failed to remove legacy pointer while preserving user settings: %s", got)
+	}
+}
+
+// SR-5256 (6dea179d, 0003a345): exact matching preserves user skill entries that
+// happen to contain .claude/skills or .agents/skills substrings.
+func TestPiExactMatchPreservesUserSkillPathsContainingSubstrings(t *testing.T) {
+	t.Run("install preserves user substring entries and still adds managed entry", func(t *testing.T) {
+		chdirTemp(t)
+		agent := hookAgents["pi"]
+		if err := os.MkdirAll(filepath.Dir(agent.configPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		seed := `{"theme":"mono","skills":["~/.claude/skills","~/.agents/skills","~/extra/.agents/skills","../.claude/skills"]}`
+		if err := os.WriteFile(agent.configPath, []byte(seed), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := installForAgent(agent); err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]interface{}
+		if err := json.Unmarshal([]byte(settingsText(t, agent.configPath)), &settings); err != nil {
+			t.Fatal(err)
+		}
+		rawSkills, ok := settings["skills"].([]interface{})
+		if !ok {
+			t.Fatalf("skills key missing after uninstall: %v", settings)
+		}
+		got := make([]string, 0)
+		for _, entry := range rawSkills {
+			got = append(got, entry.(string))
+		}
+		want := []string{"~/.claude/skills", "~/.agents/skills", "~/extra/.agents/skills", "../.agents/skills"}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Fatalf("skills = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("uninstall removes only exact managed entries and preserves user substring entries", func(t *testing.T) {
+		chdirTemp(t)
+		agent := hookAgents["pi"]
+		if err := os.MkdirAll(filepath.Dir(agent.configPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		seed := `{"theme":"mono","skills":["~/.claude/skills","~/.agents/skills","../.agents/skills","../.claude/skills"]}`
+		if err := os.WriteFile(agent.configPath, []byte(seed), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		removed, err := uninstallPi(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(removed) == 0 {
+			t.Fatal("uninstallPi must report removing managed Pi skills entries")
+		}
+		var settings map[string]interface{}
+		if err := json.Unmarshal([]byte(settingsText(t, agent.configPath)), &settings); err != nil {
+			t.Fatal(err)
+		}
+		rawSkills, ok := settings["skills"].([]interface{})
+		if !ok {
+			t.Fatalf("skills key missing after uninstall: %v", settings)
+		}
+		got := make([]string, 0)
+		for _, entry := range rawSkills {
+			got = append(got, entry.(string))
+		}
+		want := []string{"~/.claude/skills", "~/.agents/skills"}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Fatalf("skills after uninstall = %v, want %v", got, want)
+		}
+
+		// A second uninstall when only user entries remain must remove nothing.
+		removedAgain, err := uninstallPi(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(removedAgain) != 0 {
+			t.Fatalf("uninstallPi must not touch user-only substring entries, removed=%v", removedAgain)
+		}
+	})
+}
+
+// A working legacy checkout must stay usable until the new kit is ready.
+func TestPiUpgradeOrder(t *testing.T) {
+	for _, broken := range []string{"absent", "partial", "conflict", "bad-manifest", "edited-reference"} {
+		t.Run(broken, func(t *testing.T) {
+			root := chdirTemp(t)
+			agent := hookAgents["pi"]
+			const seed = `{"theme":"dark","skills":["../.claude/skills","./mine"]}`
+			const extension = "// modernpath-managed\n// prior extension"
+			writeTestFile(t, root, agent.configPath, seed)
+			writeTestFile(t, root, piExtensionPath(agent), extension)
+			writeTestFile(t, root, ".claude/skills/rdd-start/SKILL.md", "legacy")
+			switch broken {
+			case "partial":
+				writeTestFile(t, root, ".agents/skills/company/SKILL.md", "mine")
+			case "conflict":
+				writeTestFile(t, root, ".agents/skills/rdd-start/SKILL.md", "mine")
+				if _, err := kit.Install(root); err == nil {
+					t.Fatal("expected kit conflict")
+				}
+			case "bad-manifest":
+				writeTestFile(t, root, ".modernpath/skill-references.json", "[")
+			case "edited-reference":
+				if _, err := kit.Install(root); err != nil {
+					t.Fatal(err)
+				}
+				writeTestFile(t, root, ".agents/skills/rdd-epic-plan/references/retirement.md", "edited")
+			}
+			if err := installForAgent(agent); err == nil || !strings.Contains(err.Error(), "modernpath install and modernpath install --check before modernpath hooks install --pi") {
+				t.Errorf("expected migration guidance: %v", err)
+			}
+			if settingsText(t, agent.configPath) != seed || settingsText(t, piExtensionPath(agent)) != extension {
+				t.Error("changed working Pi setup before migration was possible")
+			}
+			if broken == "bad-manifest" {
+				if err := os.Remove(".modernpath/skill-references.json"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if broken == "conflict" {
+				if err := os.Remove(".agents/skills/rdd-start/SKILL.md"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := kit.Install(root); err != nil {
+				t.Fatal(err)
+			}
+			if err := installForAgent(agent); err != nil {
+				t.Fatal(err)
+			}
+			got := settingsText(t, agent.configPath)
+			if strings.Contains(got, piLegacySkillsPath) || strings.Count(got, piSkillsPath) != 1 || !strings.Contains(got, "./mine") {
+				t.Errorf("unexpected migration %s", got)
+			}
+			if _, err := uninstallPi(agent); err != nil {
+				t.Fatal(err)
+			}
+			if drift, err := kit.Check(root); err != nil || len(drift) > 0 {
+				t.Errorf("hook removal broke native skills %v %v", drift, err)
+			}
+		})
+	}
+}
+
+func TestPiRejectsInvalidSkillListBeforeChangingExtension(t *testing.T) {
+	root := chdirTemp(t)
+	agent := hookAgents["pi"]
+	const seed = `{"skills":"./mine"}`
+	writeTestFile(t, root, agent.configPath, seed)
+	if err := installPi(agent); err == nil {
+		t.Error("replaced a non-array skills value")
+	}
+	if settingsText(t, agent.configPath) != seed {
+		t.Error("overwrote settings")
+	}
+	if _, err := os.Stat(piExtensionPath(agent)); !os.IsNotExist(err) {
+		t.Error("unexpected extension")
+	}
+}
+
+func TestPiUsesWorkspaceCLI(t *testing.T) {
+	root := chdirTemp(t)
+	extension := filepath.Join(root, ".pi/extensions/modernpath.mjs")
+	writeTestFile(t, root, ".pi/extensions/modernpath.mjs", piExtensionSource())
+	// Consume the request before exiting, as the real CLI does. Otherwise
+	// spawnSync can get EPIPE while writing the prompt to a fast stub.
+	const stub = `#!/bin/sh
+[ "$*" = "context --hook UserPromptSubmit" ] || exit 1
+read -r request || [ -n "$request" ] || exit 1
+echo '{"hookSpecificOutput":{"additionalContext":"%s"}}'
+`
+	for name, value := range map[string]string{hooksBinaryRel: "workspace", "bin/modernpath": "path"} {
+		writeTestFile(t, root, name, fmt.Sprintf(stub, value))
+		if err := os.Chmod(name, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const probe = `import register from "./modernpath.mjs";
+	let handler;
+	register({on(_, cb) {handler = cb}});
+	if (handler({prompt: "local test"})?.message.content !== process.argv[1]) process.exit(1);`
+	for _, want := range []string{"workspace", "path"} {
+		if want == "path" {
+			if err := os.Remove(hooksBinaryRel); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command(node, "--input-type=module", "-e", probe, want)
+		cmd.Dir = filepath.Dir(extension)
+		cmd.Env = []string{"PATH=" + filepath.Join(root, "bin")}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("Pi did not use %s CLI: %v %s", want, err, out)
+		}
+	}
+}
+
+func TestPiCommandKeepsOldSetupUntilInstallSucceeds(t *testing.T) {
+	root := chdirTemp(t)
+	initializeHooksRetirementWorkspace(t)
+	pi := hookAgents["pi"]
+	const seed = `{"skills":["../.claude/skills","./custom"]}`
+	writeTestFile(t, root, pi.configPath, seed)
+	writeTestFile(t, root, ".claude/skills/rdd-start/SKILL.md", "previous version")
+	// Representative of the older managed extension that invokes the PATH copy.
+	writeTestFile(t, root, piExtensionPath(pi), piManagedHeader+"\n"+`spawnSync("modernpath", ["context", "--hook", "UserPromptSubmit"])`)
+	if _, warn, err := runAskStreams(t, "hooks", "doctor"); err != nil || !strings.Contains(warn, "Pi extension uses PATH") {
+		t.Errorf("stale Pi extension was not diagnosed: %v", err)
+	}
+	if stdout, _, err := runAskStreams(t, "hooks", "install", "--pi", "--json"); err == nil || !strings.Contains(stdout, "modernpath install") {
+		t.Errorf("premature hook migration: %v %s", err, stdout)
+	}
+	if settingsText(t, pi.configPath) != seed {
+		t.Fatal("dropped working settings")
+	}
+	if _, _, err := runAskStreams(t, "install"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runAskStreams(t, "hooks", "install", "--pi", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsText(t, pi.configPath); strings.Contains(got, piLegacySkillsPath) || !strings.Contains(got, piSkillsPath) {
+		t.Fatal(got)
+	}
+	if _, _, err := runAskStreams(t, "hooks", "uninstall", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsText(t, pi.configPath); strings.Contains(got, piSkillsPath) || !strings.Contains(got, "./custom") {
+		t.Fatal(got)
+	}
+	if _, _, err := runAskStreams(t, "install", "--check"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPiSettingsKeepUnownedFiles(t *testing.T) {
+	root := chdirTemp(t)
+	pi := hookAgents["pi"]
+	const seed = `{"skills":["./team"]}`
+	writeTestFile(t, root, pi.configPath, seed)
+	if err := os.Link(pi.configPath, "saved-settings"); err != nil {
+		t.Fatal(err)
+	}
+	if err := installPi(pi); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsText(t, "saved-settings"); got != seed {
+		t.Error("a hard-linked settings backup was changed")
+	}
+	writeTestFile(t, root, pi.configPath, "{")
+	if _, err := uninstallPi(pi); err == nil {
+		t.Fatal("expected invalid settings error")
+	}
+	if _, err := os.Stat(piExtensionPath(pi)); err != nil {
+		t.Error("uninstall removed extension despite unreadable settings")
+	}
+}
+
+func TestPiInstallRespectsCustomerExtension(t *testing.T) {
+	root := chdirTemp(t)
+	pi := hookAgents["pi"]
+	const mine = "// project-owned"
+	writeTestFile(t, root, piExtensionPath(pi), mine)
+	if err := installPi(pi); err == nil {
+		t.Error("overwrote a custom extension")
+	}
+	if err := writePiExtension(pi, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := settingsText(t, piExtensionPath(pi)); got != mine {
+		t.Fatal("changed customer extension")
+	}
+}
+
+func TestPiChecksOwnershipBeforeCleanup(t *testing.T) {
+	root := chdirTemp(t)
+	pi := hookAgents["pi"]
+	for _, prefix := range []string{"// project-owned\n", "// modernpath-managed-custom\n"} {
+		source := prefix + piExtensionSource()
+		writeTestFile(t, root, piExtensionPath(pi), source)
+		if err := installPi(pi); err == nil {
+			t.Error("overwrote a custom extension")
+		}
+		if _, err := uninstallPi(pi); err != nil {
+			t.Fatal(err)
+		}
+		if body, err := os.ReadFile(piExtensionPath(pi)); err != nil || string(body) != source {
+			t.Error("changed a customer extension that mentions the managed header")
+		}
+	}
+}
+
+func TestPiWarnsAboutClaudeOnlySkills(t *testing.T) {
+	root := chdirTemp(t)
+	initializeHooksRetirementWorkspace(t)
+	if _, err := kit.Install(root); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, root, ".claude/skills/team/SKILL.md", "team skill")
+	writeTestFile(t, root, hookAgents["pi"].configPath, `{"skills":["../.claude/skills"]}`)
+	out, warn, err := runAskStreams(t, "hooks", "install", "--pi", "--json")
+	if err != nil || !json.Valid([]byte(out)) || !strings.Contains(warn, "../.claude/skills/team") {
+		t.Errorf("missing Pi custom path guidance: %v %s", err, warn)
+	}
+	if got := settingsText(t, ".claude/skills/team/SKILL.md"); got != "team skill" {
+		t.Fatal("changed customer skill")
+	}
+}
+
+func TestLinkedHarnessSettings(t *testing.T) {
+	for _, name := range []string{"pi", "codex", "claude", "cursor"} {
+		t.Run(name, func(t *testing.T) {
+			root := chdirTemp(t)
+			initializeHooksRetirementWorkspace(t)
+			agent := hookAgents[name]
+			const real = "team/settings.json"
+			writeTestFile(t, root, real, `{"theme":"custom"}`)
+			if err := os.Chmod(real, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(agent.configPath), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../"+real, agent.configPath); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"hooks", "install", "--" + name, "--json"}, {"hooks", "uninstall", "--json"}} {
+				if out, stderr, err := runAskStreams(t, args...); err != nil {
+					t.Fatalf("%v %v %s %s", args, err, out, stderr)
+				}
+				if dst, err := os.Readlink(agent.configPath); err != nil || dst != "../"+real {
+					t.Fatalf("lost link %v %s", err, dst)
+				}
+				if info, err := os.Stat(real); err != nil || info.Mode().Perm() != 0600 {
+					t.Fatal("lost file mode")
+				}
+				body := settingsText(t, real)
+				if !strings.Contains(body, "custom") || strings.Contains(body, "modernpath") != (args[1] == "install" && name != "pi") || strings.Contains(body, piSkillsPath) != (args[1] == "install" && name == "pi") {
+					t.Fatalf("%v: %s", args, body)
+				}
+			}
+		})
 	}
 }

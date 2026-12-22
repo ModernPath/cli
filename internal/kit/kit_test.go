@@ -140,3 +140,22 @@ func TestKnowledgeAssetsStateOneLocalFirstOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeManagedBlockPreservesFirstMergeWhitespace(t *testing.T) {
+	managed := BeginMarker + "\nprocess\n" + EndMarker
+	for _, tc := range []struct{ doc, want string }{
+		{"", managed + "\n"},
+		{" \t\r\n", managed + "\n\n \t\r\n"},
+		{"\n\nTeam\n", managed + "\n\n\n\nTeam\n"},
+		{"# Team\n\n\nText", "# Team\n\n\n" + managed + "\n\nText"},
+		{"# Team\r\n\r\nText\r\n", "# Team\r\n\r\n" + managed + "\n\nText\r\n"},
+	} {
+		got, err := MergeManagedBlock(tc.doc, "process")
+		if err != nil || got != tc.want {
+			t.Errorf("%q: got %q, want %q (%v)", tc.doc, got, tc.want, err)
+		}
+		if again, err := MergeManagedBlock(got, "process"); err != nil || again != got {
+			t.Errorf("repeat changed %q: %v", tc.doc, err)
+		}
+	}
+}

@@ -57,6 +57,7 @@ type prepareReport struct {
 	LatestCLI                 string            `json:"latest_cli"`
 	CLIRelease                *cliReleaseReport `json:"cli_release,omitempty"`
 	Kit                       string            `json:"kit"`
+	KitError                  string            `json:"kit_error,omitempty"`
 	KitDifferences            []string          `json:"kit_differences,omitempty"`
 	DocsState                 string            `json:"docs_state"`
 	DocsMetadata              string            `json:"docs_metadata"`
@@ -198,6 +199,7 @@ func runPrepare(cmd *cobra.Command, _ []string) error {
 			report.NextSteps = append(report.NextSteps, kitInstallSteps(release, root)...)
 		}
 	} else {
+		report.KitError = err.Error()
 		report.NextSteps = append(report.NextSteps, "modernpath install --check")
 	}
 	if needsUpgrade && report.Kit == "matches" {
@@ -479,6 +481,9 @@ func writePrepare(cmd *cobra.Command, report prepareReport) error {
 		kitText = "not installed"
 	}
 	fmt.Fprintf(out, "CLI: %s (%s)\nKit: %s\n", report.CLIVersion, cliReleaseText(report.CLIRelease), kitText)
+	if report.KitError != "" {
+		fmt.Fprintf(out, "Kit check failed: %s\n", report.KitError)
+	}
 	fmt.Fprintf(out, "Docs: %s (local sync: %s; export: %s)\n", report.DocsState, orDash(report.DocsSyncAt), orDash(report.ExportGeneratedAt))
 	if report.DocsDetail != "" {
 		fmt.Fprintln(out, report.DocsDetail)

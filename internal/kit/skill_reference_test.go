@@ -136,6 +136,10 @@ func TestSkillReferencesAreSingleLevel(t *testing.T) {
 		if !ok || !validManagedSkillReference(target) {
 			t.Errorf("%s -> %q is not a valid single-level skill reference path", p, target)
 		}
+		agentTarget, ok := AgentSkillTargetForAsset(p)
+		if !ok || !validManagedSkillReference(agentTarget) {
+			t.Errorf("%s -> %q is not a valid single-level agent skill reference path", p, agentTarget)
+		}
 		claudeTarget, ok := ClaudeSkillTargetForAsset(p)
 		if !ok || !validManagedSkillReference(claudeTarget) {
 			t.Errorf("%s -> %q is not a valid single-level Claude skill reference path", p, claudeTarget)
@@ -206,10 +210,7 @@ func TestNoRetiredTargetIsALiveTarget(t *testing.T) {
 	}
 	live := map[string]bool{}
 	for _, asset := range assetPaths {
-		if target, ok := TargetForAsset(asset); ok {
-			live[target] = true
-		}
-		if target, ok := ClaudeSkillTargetForAsset(asset); ok {
+		for _, target := range TargetsForAsset(asset) {
 			live[target] = true
 		}
 	}
@@ -222,6 +223,9 @@ func TestNoRetiredTargetIsALiveTarget(t *testing.T) {
 	// vacuous and should be re-pointed at whatever collision replaced it.
 	overlap := 0
 	for _, target := range retiredInstallTargets {
+		if strings.HasPrefix(target, ".agents/skills/") {
+			t.Errorf("shared skill retirement requires manifest ownership: %s", target)
+		}
 		if live[target] {
 			overlap++
 		}

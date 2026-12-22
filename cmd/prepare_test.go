@@ -342,10 +342,7 @@ func TestPrepareTellsAKitThatIsNotInstalled(t *testing.T) {
 	}
 	kitTargets := map[string]bool{}
 	for _, asset := range assets {
-		if target, ok := kit.TargetForAsset(asset); ok {
-			kitTargets[target] = true
-		}
-		if target, ok := kit.ClaudeSkillTargetForAsset(asset); ok {
+		for _, target := range kit.TargetsForAsset(asset) {
 			kitTargets[target] = true
 		}
 	}
@@ -446,6 +443,8 @@ func TestPrepareTellsAKitThatIsNotInstalled(t *testing.T) {
 		".modernpath/skill-references.json",
 		".modernpath/rdd/PROCESS.md",
 		".modernpath/rdd/skills/rdd-start/SKILL.md",
+		".agents/skills/rdd-start/SKILL.md",
+		".agents/skills/mp-knowledge-search/SKILL.md",
 		".claude/skills/rdd-start/SKILL.md",
 		".claude/skills/mp-knowledge-search/SKILL.md",
 		".claude/agents/rdd-cold-reviewer.md",
@@ -616,5 +615,16 @@ func TestPrepareNamesAnotherSystemsLocalExport(t *testing.T) {
 				t.Fatalf("the live document check still runs: %v", *paths)
 			}
 		})
+	}
+}
+
+func TestPrepareExplainsKitFailure(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := chdirTemp(t)
+	writeJSON(t, root, ".modernpath/config.json", map[string]any{"api_url": "http://127.0.0.1:1"})
+	writeTestFile(t, root, ".modernpath/skill-references.json", "{")
+	text, report, err := preparedReport(t)
+	if err == nil || !strings.Contains(text, "parse .modernpath/skill-references.json") || !strings.Contains(fmt.Sprint(report["kit_error"]), "parse .modernpath/skill-references.json") {
+		t.Fatalf("no check diagnostic: %s %v", text, report)
 	}
 }

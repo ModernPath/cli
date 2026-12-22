@@ -207,7 +207,9 @@ var retiredInstallTargets = []string{
 // The order is precedence for when two targets are one file (see MergeAliases):
 // AGENTS.md comes first because its block is plain-text pointers every agent
 // follows, while the CLAUDE.md block is @-imports only Claude Code resolves.
-var mergeTargets = []struct{ asset, target string }{
+var mergeTargets = []struct {
+	asset, target string
+}{
 	{"assets/agents-block.md", "AGENTS.md"},
 	{"assets/CLAUDE.md", "CLAUDE.md"},
 	{"assets/copilot-instructions.md", ".github/copilot-instructions.md"},
@@ -227,7 +229,32 @@ func MergeAliases(root string) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if owner, ok := owners[real]; ok {
+		owner := owners[real]
+		if m.target == "CLAUDE.md" {
+			// A link to a new AGENTS.md will work after install. A reverse
+			// link or two links to a missing third file must be repaired.
+			if _, err := os.Stat(real); os.IsNotExist(err) {
+				name := m.target
+				if owner == "AGENTS.md" {
+					name = owner
+				}
+				if _, err := os.Lstat(filepath.Join(root, name)); err == nil {
+					return nil, fmt.Errorf("%s points to a missing file: repair the link before installing", name)
+				} else if !os.IsNotExist(err) {
+					return nil, err
+				}
+			} else if err != nil {
+				return nil, err
+			}
+		}
+		if owner != "" {
+			if owner == "CLAUDE.md" {
+				if _, err := os.Stat(real); os.IsNotExist(err) {
+					return nil, fmt.Errorf("%s shares a missing CLAUDE.md destination: repair the link before installing", m.target)
+				} else if err != nil {
+					return nil, err
+				}
+			}
 			aliases[m.target] = owner
 			continue
 		}
@@ -236,10 +263,39 @@ func MergeAliases(root string) (map[string]string, error) {
 	return aliases, nil
 }
 
+// A shared file must have the same managed block in both installations.
+// When the two instructions alias each other AGENTS.md owns the block,
+// whichever filename physically holds it.
+func validateSharedInstruction(base, top, target, dest string) error {
+	if info, err := os.Stat(dest); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("%s must link to an existing instruction file at the Git root", target)
+	}
+	serviceAgents, err := resolveTarget(base, "AGENTS.md")
+	if err != nil {
+		return err
+	}
+	rootAgents, err := resolveTarget(top, "AGENTS.md")
+	if err != nil {
+		return err
+	}
+	if (serviceAgents == dest) != (rootAgents == dest) {
+		return fmt.Errorf("%s conflicts with the managed instructions in %s at the Git root: link AGENTS.md to AGENTS.md or keep the files separate", target, filepath.Base(dest))
+	}
+	return nil
+}
+
 // resolveTarget returns the file a target's writes land in. A symlink whose
 // destination does not exist yet still resolves to that destination, because
 // WriteFile will create it there.
 func resolveTarget(root, target string) (string, error) {
+	dest, err := resolvePath(root, target, false)
+	if err != nil {
+		return "", fmt.Errorf("repair the instruction link for %s: %w", target, err)
+	}
+	return dest, nil
+}
+
+func resolvePath(root, target string, directory bool) (string, error) {
 	p := filepath.Join(root, target)
 	for range 40 {
 		real, err := filepath.EvalSymlinks(p)
@@ -251,16 +307,24 @@ func resolveTarget(root, target string) (string, error) {
 		}
 		info, err := os.Lstat(p)
 		if os.IsNotExist(err) {
-			// Nothing at p. Resolve its directory so a missing file compares
-			// equal to the same file reached through a link.
-			dir, err := filepath.EvalSymlinks(filepath.Dir(p))
-			if os.IsNotExist(err) {
-				return filepath.Clean(p), nil
+			// A missing tail may still be reached through a linked parent.
+			// Resolve that parent before comparing future destinations.
+			for parent := filepath.Dir(p); ; parent = filepath.Dir(parent) {
+				dir, err := filepath.EvalSymlinks(parent)
+				if err == nil {
+					tail, err := filepath.Rel(parent, p)
+					if err != nil {
+						return "", err
+					}
+					return filepath.Join(dir, tail), nil
+				}
+				if !os.IsNotExist(err) || filepath.Dir(parent) == parent {
+					return "", fmt.Errorf("resolve %s: %w", target, err)
+				}
+				if info, err := os.Lstat(parent); err == nil && info.Mode()&os.ModeSymlink != 0 {
+					return "", fmt.Errorf("resolve %s: repair the broken link at %s", target, parent)
+				}
 			}
-			if err != nil {
-				return "", fmt.Errorf("resolve %s: %w", target, err)
-			}
-			return filepath.Join(dir, filepath.Base(p)), nil
 		}
 		if err != nil {
 			return "", fmt.Errorf("resolve %s: %w", target, err)
@@ -272,10 +336,27 @@ func resolveTarget(root, target string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("resolve %s: %w", target, err)
 		}
+		// Join would collapse missing/.. and could turn an unreadable link
+		// into a write to an unrelated existing file. Resolve the traversal
+		// first. Only the tail after the last .. may be created by install.
 		if !filepath.IsAbs(link) {
-			link = filepath.Join(filepath.Dir(p), link)
+			link = filepath.Dir(p) + string(filepath.Separator) + link
 		}
-		p = link
+		// Cleaning AGENTS.md/ or AGENTS.md/. would hide a broken file
+		// link. Directory aliases between the skill trees allow both.
+		raw := filepath.ToSlash(link)
+		if !directory && (strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, "/.") || strings.HasSuffix(raw, "/..")) {
+			return "", fmt.Errorf("%s requires a directory at %s", target, link)
+		}
+		raw += "/"
+		if i := strings.LastIndex(raw, "/../"); i >= 0 {
+			parent, err := filepath.EvalSymlinks(filepath.FromSlash(raw[:i+3]))
+			if err != nil {
+				return "", fmt.Errorf("resolve %s: repair the broken link at %s: %w", target, p, err)
+			}
+			link = filepath.Join(parent, filepath.FromSlash(raw[i+4:]))
+		}
+		p = filepath.Clean(link)
 	}
 	return "", fmt.Errorf("resolve %s: too many levels of symbolic links", target)
 }
@@ -311,28 +392,29 @@ type Result struct {
 }
 
 type installPlan struct {
-	result             Result
-	previousReferences []string
-	merged             map[string][]byte
-	created            map[string]bool
+	result Result
+	files  fileInventory
+	merged map[string][]byte
 }
 
 // ValidateInstall checks the reference manifest and all instruction merges
 // without writing files. Call it before external setup such as store activation.
 // Install repeats these checks before writing in case the local files changed.
-func ValidateInstall(root string) error {
-	_, err := prepareInstall(root)
+func ValidateInstall(root string, generated ...Generated) error {
+	_, err := prepareInstall(root, generated...)
 	return err
 }
 
-func prepareInstall(root string) (installPlan, error) {
+func prepareInstall(root string, generated ...Generated) (installPlan, error) {
 	var plan installPlan
-	previousReferences, err := readManagedSkillReferences(root)
+	files, err := inventory(root)
 	if err != nil {
 		return plan, err
 	}
-
-	plan.previousReferences = previousReferences
+	if err := files.validate(root, generated, true); err != nil {
+		return plan, err
+	}
+	plan.files = files
 
 	// Plan every merge BEFORE writing anything. A half-installed repository
 	// whose instructions were mangled is far worse than one never touched, and
@@ -344,7 +426,6 @@ func prepareInstall(root string) (installPlan, error) {
 	}
 	plan.result.Aliased = aliases
 	plan.merged = map[string][]byte{}
-	plan.created = map[string]bool{}
 	for _, m := range mergeTargets {
 		asset, target := m.asset, m.target
 		if _, aliased := aliases[target]; aliased {
@@ -369,7 +450,11 @@ func prepareInstall(root string) (installPlan, error) {
 			return plan, fmt.Errorf("%s: %w", target, err)
 		}
 		plan.merged[target] = []byte(merged)
-		plan.created[target] = created
+		if created {
+			plan.result.Created = append(plan.result.Created, target)
+		} else {
+			plan.result.Merged = append(plan.result.Merged, target)
+		}
 		if target == "AGENTS.md" {
 			plan.result.AgentsCreated, plan.result.AgentsMerged = created, !created
 		}
@@ -382,26 +467,15 @@ func prepareInstall(root string) (installPlan, error) {
 // planning every managed instruction merge. A local validation error leaves
 // the repository untouched.
 func Install(root string, generated ...Generated) (Result, error) {
-	plan, err := prepareInstall(root)
+	plan, err := prepareInstall(root, generated...)
 	if err != nil {
 		return plan.result, err
 	}
 	res := plan.result
-	previousReferences, planned, createdTargets := plan.previousReferences, plan.merged, plan.created
-
-	assetPaths, err := ListAssets()
-	if err != nil {
-		return res, fmt.Errorf("list embedded assets: %w", err)
-	}
+	assetPaths := plan.files.assets
 	currentReferences := managedSkillReferenceTargets(assetPaths)
 	for _, asset := range assetPaths {
-		targets := make([]string, 0, 2)
-		if target, owned := TargetForAsset(asset); owned {
-			targets = append(targets, target)
-		}
-		if target, owned := ClaudeSkillTargetForAsset(asset); owned {
-			targets = append(targets, target)
-		}
+		targets := TargetsForAsset(asset)
 		if len(targets) == 0 {
 			continue
 		}
@@ -409,8 +483,13 @@ func Install(root string, generated ...Generated) (Result, error) {
 		if err != nil {
 			return res, fmt.Errorf("read embedded %s: %w", asset, err)
 		}
+		written := map[string]bool{}
 		for _, target := range targets {
-			dest := filepath.Join(root, target)
+			dest := filepath.Join(root, plan.files.destinations[target])
+			if written[dest] {
+				res.Written = append(res.Written, target)
+				continue
+			}
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 				return res, fmt.Errorf("create %s: %w", filepath.Dir(target), err)
 			}
@@ -418,14 +497,10 @@ func Install(root string, generated ...Generated) (Result, error) {
 			if strings.HasSuffix(target, ".sh") || strings.HasSuffix(target, ".mjs") {
 				mode = 0o755
 			}
-			if err := os.WriteFile(dest, body, mode); err != nil {
+			if err := replaceFile(dest, body, mode); err != nil {
 				return res, fmt.Errorf("write %s: %w", target, err)
 			}
-			// WriteFile applies mode only on creation; converge pre-existing
-			// files (a 0644 copy from an older layout) to the intended mode.
-			if err := os.Chmod(dest, mode); err != nil {
-				return res, fmt.Errorf("chmod %s: %w", target, err)
-			}
+			written[dest] = true
 			res.Written = append(res.Written, target)
 		}
 	}
@@ -435,36 +510,32 @@ func Install(root string, generated ...Generated) (Result, error) {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return res, fmt.Errorf("create %s: %w", filepath.Dir(g.Target), err)
 		}
-		if err := os.WriteFile(dest, g.Body, 0o644); err != nil {
+		if err := replaceFile(dest, g.Body, 0o644); err != nil {
 			return res, fmt.Errorf("write %s: %w", g.Target, err)
 		}
 		res.Written = append(res.Written, g.Target)
 	}
 
-	for target, body := range planned {
-		dest := filepath.Join(root, target)
+	for target, body := range plan.merged {
+		// Keep the project's instruction symlink intact.
+		dest, err := resolveTarget(root, target)
+		if err != nil {
+			return res, err
+		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return res, fmt.Errorf("create %s: %w", filepath.Dir(target), err)
 		}
-		if err := os.WriteFile(dest, body, 0o644); err != nil {
+		if err := WriteProjectFile(dest, body); err != nil {
 			return res, fmt.Errorf("write %s: %w", target, err)
-		}
-		if createdTargets[target] {
-			res.Created = append(res.Created, target)
-		} else {
-			res.Merged = append(res.Merged, target)
 		}
 	}
 
 	// Retire only known tool-owned files after their replacements and all
 	// managed entry points have been written. Unknown client files are left
 	// alone in both .claude/rdd and .modernpath/rdd.
-	retired, err := RetiredTargets()
-	if err != nil {
-		return res, fmt.Errorf("list retired process files: %w", err)
-	}
-	for _, target := range retired {
-		err := os.Remove(filepath.Join(root, target))
+	for _, target := range plan.files.retired {
+		dest := plan.files.destinations[target]
+		err := os.Remove(filepath.Join(root, dest))
 		switch {
 		case err == nil:
 			res.Removed = append(res.Removed, target)
@@ -472,28 +543,8 @@ func Install(root string, generated ...Generated) (Result, error) {
 		default:
 			return res, fmt.Errorf("remove retired %s: %w", target, err)
 		}
-		if err := pruneEmptyParents(root, target); err != nil {
+		if err := pruneEmptyParents(root, dest); err != nil {
 			return res, fmt.Errorf("remove empty directories for retired %s: %w", target, err)
-		}
-	}
-	current := make(map[string]struct{}, len(currentReferences))
-	for _, target := range currentReferences {
-		current[target] = struct{}{}
-	}
-	for _, target := range previousReferences {
-		if _, live := current[target]; live {
-			continue
-		}
-		err := os.Remove(filepath.Join(root, target))
-		switch {
-		case err == nil:
-			res.Removed = append(res.Removed, target)
-		case os.IsNotExist(err):
-		default:
-			return res, fmt.Errorf("remove retired managed reference %s: %w", target, err)
-		}
-		if err := pruneEmptyParents(root, target); err != nil {
-			return res, fmt.Errorf("remove empty directories for retired reference %s: %w", target, err)
 		}
 	}
 	manifest, err := json.MarshalIndent(currentReferences, "", "  ")
@@ -505,7 +556,7 @@ func Install(root string, generated ...Generated) (Result, error) {
 	if err := os.MkdirAll(filepath.Dir(manifestPath), 0o755); err != nil {
 		return res, fmt.Errorf("create %s: %w", filepath.Dir(managedSkillReferencesFile), err)
 	}
-	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
+	if err := replaceFile(manifestPath, manifest, 0o644); err != nil {
 		return res, fmt.Errorf("write %s: %w", managedSkillReferencesFile, err)
 	}
 	res.Written = append(res.Written, managedSkillReferencesFile)
@@ -513,9 +564,45 @@ func Install(root string, generated ...Generated) (Result, error) {
 	return res, nil
 }
 
+// WriteProjectFile preserves the permissions of a file shared with the
+// project. Callers that support symlinks pass the validated destination.
+func WriteProjectFile(dest string, body []byte) error {
+	mode := os.FileMode(0644)
+	if info, err := os.Lstat(dest); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("expected a regular file at %s", dest)
+		}
+		mode = info.Mode().Perm()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return replaceFile(dest, body, mode)
+}
+
+// Write and set the mode on a new inode. Truncating or chmodding the old
+// file would also change any hard-linked customer copy.
+func replaceFile(dest string, body []byte, mode os.FileMode) error {
+	temp, err := os.CreateTemp(filepath.Dir(dest), ".modernpath-write-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name())
+	_, err = temp.Write(body)
+	if err == nil {
+		err = temp.Chmod(mode)
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(temp.Name(), dest)
+}
+
 func pruneEmptyParents(root, target string) error {
-	stop := filepath.Clean(root)
-	for dir := filepath.Dir(filepath.Join(stop, target)); dir != stop; dir = filepath.Dir(dir) {
+	for rel := path.Dir(target); rel != "."; rel = path.Dir(rel) {
+		dir := filepath.Join(root, rel)
 		entries, err := os.ReadDir(dir)
 		if os.IsNotExist(err) {
 			continue
@@ -525,6 +612,13 @@ func pruneEmptyParents(root, target string) error {
 		}
 		if len(entries) != 0 {
 			return nil
+		}
+		// The kit owns the retired file. Leave the directory in place
+		// when pruning it would break the project's link in the other tree.
+		if peer, ok := mirrorPeer(rel); ok {
+			if info, err := os.Lstat(filepath.Join(root, peer)); err == nil && info.Mode()&os.ModeSymlink != 0 {
+				return nil
+			}
 		}
 		if err := os.Remove(dir); err != nil && !os.IsNotExist(err) {
 			return err
@@ -549,11 +643,7 @@ func TargetForAsset(asset string) (string, bool) {
 }
 
 // ClaudeSkillTargetForAsset returns the .claude/skills destination for a
-// process-package skill, and whether the asset is one. Package skills install
-// twice on purpose: the canonical copy under .modernpath/rdd/skills (the
-// tool-neutral path every harness reads) and a byte-identical copy under
-// .claude/skills, which is the only location Claude Code discovers skills
-// from. Check compares both, so the copies cannot drift silently.
+// process-package skill. Check compares all mirrors with the embedded asset.
 func ClaudeSkillTargetForAsset(asset string) (string, bool) {
 	clean := strings.TrimPrefix(asset, "./")
 	relative, ok := strings.CutPrefix(clean, "assets/rdd/skills/")
@@ -570,21 +660,379 @@ func ClaudeSkillTargetForAsset(asset string) (string, bool) {
 	return path.Join(".claude/skills", name, file), true
 }
 
-// managedSkillReferenceTargets returns only package-owned Markdown references
-// in the two skill installation trees. Those are the only files tracked by
-// the upgrade manifest; client additions beside them remain unowned.
+// AgentSkillTargetForAsset returns the .agents/skills destination for any
+// CLI-managed skill (RDD skills with references/*.md and tooling skills under
+// assets/skills/). SR-5254 (bc7f8dfb): standard Agent Skills harnesses (Codex,
+// Pi, Cursor, Antigravity) discover skills under .agents/skills/.
+func AgentSkillTargetForAsset(asset string) (string, bool) {
+	clean := strings.TrimPrefix(asset, "./")
+	if relative, ok := strings.CutPrefix(clean, "assets/rdd/skills/"); ok {
+		name, file, ok := strings.Cut(relative, "/")
+		if !ok || name == "" {
+			return "", false
+		}
+		if file != "SKILL.md" && !(strings.HasPrefix(file, "references/") && strings.HasSuffix(file, ".md")) {
+			return "", false
+		}
+		return path.Join(".agents/skills", name, file), true
+	}
+	if relative, ok := strings.CutPrefix(clean, "assets/skills/"); ok {
+		name, file, ok := strings.Cut(relative, "/")
+		if !ok || name == "" {
+			return "", false
+		}
+		if file != "SKILL.md" && !(strings.HasPrefix(file, "references/") && strings.HasSuffix(file, ".md")) {
+			return "", false
+		}
+		return path.Join(".agents/skills", name, file), true
+	}
+	return "", false
+}
+
+// TargetsForAsset returns every kit-owned destination path for an embedded
+// asset across canonical .modernpath/rdd/, .agents/skills/, and .claude/skills/.
+func TargetsForAsset(asset string) []string {
+	targets := make([]string, 0, 3)
+	seen := make(map[string]struct{}, 3)
+	add := func(target string, ok bool) {
+		if !ok {
+			return
+		}
+		if _, dup := seen[target]; dup {
+			return
+		}
+		seen[target] = struct{}{}
+		targets = append(targets, target)
+	}
+	add(TargetForAsset(asset))
+	// Populate the Claude tree first if the two mirrors share it.
+	add(ClaudeSkillTargetForAsset(asset))
+	add(AgentSkillTargetForAsset(asset))
+	return targets
+}
+
+// Allow only a discovery tree or an individual skill directory to alias
+// its exact counterpart. Validate the physical path independently, including
+// the tail a fresh install will create. File and reference links stay forbidden.
+func mirrorDestination(root, target string) (string, error) {
+	return validateDestination(root, target, true)
+}
+
+func validateDestination(root, target string, allowAlias bool) (string, error) {
+	var rel string
+	for _, part := range strings.Split(target, "/") {
+		rel = path.Join(rel, part)
+		info, err := os.Lstat(filepath.Join(root, rel))
+		if os.IsNotExist(err) {
+			return target, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if allowAlias && rel != target {
+				if peer, ok := mirrorPeer(rel); ok && strings.Count(rel, "/") <= 2 {
+					base, err := filepath.EvalSymlinks(root)
+					if err != nil {
+						return "", err
+					}
+					resolved, err := resolvePath(base, rel, true)
+					if err != nil {
+						return "", err
+					}
+					if resolved == filepath.Join(base, peer) {
+						return validateDestination(base, peer+strings.TrimPrefix(target, rel), false)
+					}
+				}
+			}
+			return "", fmt.Errorf("unsafe symlink %s for %s: move the link and retry", rel, target)
+		}
+		if (rel == target && !info.Mode().IsRegular()) || (rel != target && !info.IsDir()) {
+			return "", fmt.Errorf("unexpected file type at %s for %s", rel, target)
+		}
+	}
+	return target, nil
+}
+
+func mirrorPeer(target string) (string, bool) {
+	dir, rest, ok := strings.Cut(target, "/")
+	if !ok || (rest != "skills" && !strings.HasPrefix(rest, "skills/")) {
+		return "", false
+	}
+	switch dir {
+	case ".claude":
+		return ".agents/" + rest, true
+	case ".agents":
+		return ".claude/" + rest, true
+	}
+	return "", false
+}
+
+type fileInventory struct {
+	assets, previous, retired []string
+	destinations              map[string]string
+}
+
+func inventory(root string) (fileInventory, error) {
+	if _, err := mirrorDestination(root, managedSkillReferencesFile); err != nil {
+		return fileInventory{}, err
+	}
+	previous, err := readManagedSkillReferences(root)
+	if err != nil {
+		return fileInventory{}, err
+	}
+	paths, err := ListAssets()
+	if err != nil {
+		return fileInventory{}, err
+	}
+	return fileInventory{assets: paths, previous: previous, retired: retiredTargets(paths, previous)}, nil
+}
+
+// Preview uses the same preflight as Install. Removed lists retirement
+// candidates, including references from the previous installation.
+func Preview(root string, generated ...Generated) (Result, error) {
+	plan, err := prepareInstall(root, generated...)
+	if err != nil {
+		return Result{}, fmt.Errorf("install preflight failed: %w", err)
+	}
+	result := plan.result
+	result.Written = []string{managedSkillReferencesFile}
+	for _, asset := range plan.files.assets {
+		result.Written = append(result.Written, TargetsForAsset(asset)...)
+	}
+	sort.Strings(result.Written)
+	result.Removed = plan.files.retired
+	return result, nil
+}
+
+// An instruction symlink is allowed to share another instruction file, but
+// never a skill, a generated file or a path that cleanup is about to remove.
+func (files fileInventory) validateInstructions(root string, generated []Generated) error {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
+	base, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	// Include parent directories that may only come into existence during
+	// this install. Compare case-insensitively on common folding filesystems.
+	reserved := map[string]bool{".gitignore": true}
+	reserve := func(target string) {
+		for t := strings.ToLower(target); t != "." && t != "/"; t = path.Dir(t) {
+			if reserved[t] {
+				break
+			}
+			reserved[t] = true
+		}
+	}
+	reserve(managedSkillReferencesFile)
+	for _, g := range generated {
+		reserve(g.Target)
+	}
+	for _, target := range files.retired {
+		reserve(target)
+	}
+	for _, asset := range files.assets {
+		for _, target := range TargetsForAsset(asset) {
+			reserve(target)
+		}
+	}
+	for _, m := range mergeTargets {
+		dest, err := resolveTarget(root, m.target)
+		if err != nil {
+			return err
+		}
+		if info, err := os.Stat(dest); err == nil && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s must be a regular file: repair the instruction file or link before installing", m.target)
+		} else if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("stat %s: %w", m.target, err)
+		}
+		rel, err := filepath.Rel(base, dest)
+		if err != nil {
+			return err
+		}
+		linked := dest != filepath.Join(base, m.target)
+		boundary := base
+		if linked {
+			boundary = worktreeRoot(base)
+		}
+		if !filepath.IsLocal(rel) {
+			// A service may share its repository's root instructions. Only
+			// permit known instruction destinations outside the service.
+			if (m.target != "AGENTS.md" && m.target != "CLAUDE.md") ||
+				(dest != filepath.Join(boundary, "AGENTS.md") && dest != filepath.Join(boundary, "CLAUDE.md")) {
+				return fmt.Errorf("%s points outside the connected folder: link to the Git worktree's root instructions or move the file into the connected folder", m.target)
+			}
+			if err := validateSharedInstruction(base, boundary, m.target, dest); err != nil {
+				return err
+			}
+		}
+		rel = filepath.ToSlash(rel)
+		key := strings.ToLower(rel)
+		if reserved[key] || protectedProjectDirectory("/"+key+"/") || path.Base(key) == ".gitignore" {
+			return fmt.Errorf("%s points to %s: move the instruction link outside the protected files before installing", m.target, rel)
+		}
+		if err := checkProjectFileAliases(base, boundary, m.target, dest, HarnessFiles()); err != nil {
+			return err
+		}
+		if linked {
+			data, err := os.ReadFile(dest)
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			if LooksLikeHarnessConfig(data) {
+				return fmt.Errorf("%s points to harness settings or an extension at %s: keep the files separate", m.target, rel)
+			}
+		}
+	}
+	return nil
+}
+
+func (files *fileInventory) validate(root string, generated []Generated, installing bool) error {
+	if err := files.validateInstructions(root, generated); err != nil {
+		return err
+	}
+	for _, g := range generated {
+		if _, err := mirrorDestination(root, g.Target); err != nil {
+			return err
+		}
+	}
+	owned := make(map[string]bool)
+	upgrading := false
+	for _, target := range files.previous {
+		owned[target] = true
+		upgrading = upgrading || strings.HasPrefix(target, ".agents/skills/")
+	}
+	files.destinations = make(map[string]string)
+	for _, target := range files.retired {
+		dest, err := mirrorDestination(root, target)
+		if err != nil {
+			return fmt.Errorf("cannot remove retired %s: %w", target, err)
+		}
+		files.destinations[target] = dest
+		if !installing || owned[dest] || !strings.HasPrefix(target, ".claude/skills/") {
+			continue
+		}
+		// A former Claude-only skill may now be visible through either
+		// mirror. A retired name alone cannot establish ownership there.
+		peer, _ := mirrorPeer(target)
+		other, err := mirrorDestination(root, peer)
+		if err != nil {
+			// A customer file link is not a supported directory mirror,
+			// but retiring its target would still break the customer's skill.
+			candidate, statErr := os.Stat(filepath.Join(root, dest))
+			if os.IsNotExist(statErr) {
+				continue
+			}
+			if statErr != nil {
+				return statErr
+			}
+			linked, linkErr := os.Stat(filepath.Join(root, peer))
+			if os.IsNotExist(linkErr) || (linkErr == nil && !os.SameFile(candidate, linked)) {
+				continue
+			}
+			return fmt.Errorf("cannot remove %s: %w", target, err)
+		}
+		if other != dest {
+			continue
+		}
+		got, err := os.ReadFile(filepath.Join(root, dest))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		canonical := strings.Replace(target, ".claude/skills/", ".modernpath/rdd/skills/", 1)
+		if !matchesPrevious(root, canonical, got) && !legacyToolSkill(target, got) {
+			return fmt.Errorf("cannot remove %s from the shared skill directory: move the conflicting file before installing", target)
+		}
+	}
+	for _, asset := range files.assets {
+		for _, target := range TargetsForAsset(asset) {
+			dest, err := mirrorDestination(root, target)
+			if err != nil {
+				return err
+			}
+			files.destinations[target] = dest
+			if !installing || !strings.HasPrefix(target, ".agents/skills/") {
+				continue
+			}
+			peer, _ := mirrorPeer(target)
+			shared := dest == files.destinations[peer]
+			// A separate tooling copy must still match its Claude counterpart.
+			// A shared one has no independent copy to compare on upgrade.
+			if owned[dest] && (path.Base(target) != "SKILL.md" || shared && owned[peer] && owned[target]) {
+				continue
+			}
+			if err := checkAgentConflict(root, asset, target, shared, upgrading); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// These pre-inventory tools carried an explicit ownership marker. Match
+// both their declared skill name and marker, never a customer's filename alone.
+func legacyToolSkill(target string, body []byte) bool {
+	name := path.Base(path.Dir(target))
+	if path.Base(target) != "SKILL.md" || (name != "mp-knowledge-search" && name != "mp-process-cli") {
+		return false
+	}
+	text := strings.ReplaceAll(string(body), "\r\n", "\n")
+	return strings.HasPrefix(text, "---\nname: "+name+"\n") && strings.Contains(text, "\n<!-- TOOL-OWNED. Installed by `modernpath install`. -->\n")
+}
+
+func matchesPrevious(root, canonical string, got []byte) bool {
+	if _, err := mirrorDestination(root, canonical); err != nil {
+		return false
+	}
+	old, err := os.ReadFile(filepath.Join(root, canonical))
+	return err == nil && bytes.Equal(got, old)
+}
+
+// For paths missing from the inventory, verify the previous installation
+// before refreshing its canonical copy.
+func checkAgentConflict(root, asset, target string, shared, upgrading bool) error {
+	got, err := os.ReadFile(filepath.Join(root, target))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	want, err := assets.ReadFile(asset)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(got, want) || (shared && legacyToolSkill(target, got)) {
+		return nil
+	}
+	if shared || (upgrading && path.Base(target) == "SKILL.md") {
+		canonical, _ := TargetForAsset(asset)
+		// For tooling skills the Claude copy is itself the canonical
+		// destination, so it cannot prove ownership of a shared copy.
+		if (!shared || strings.HasPrefix(canonical, ".modernpath/")) && matchesPrevious(root, canonical, got) {
+			return nil
+		}
+	}
+	return fmt.Errorf("cannot replace %s: move the conflicting file outside the managed skill paths and retry", target)
+}
+
+// Track references and the tooling skill without a separate canonical
+// copy. RDD skills can prove ownership against .modernpath/rdd/skills/.
 func managedSkillReferenceTargets(assetPaths []string) []string {
 	targets := map[string]struct{}{}
 	for _, asset := range assetPaths {
 		clean := strings.TrimPrefix(asset, "./")
 		relative, ok := strings.CutPrefix(clean, "assets/rdd/skills/")
-		if !ok || !strings.Contains(relative, "/references/") || !strings.HasSuffix(relative, ".md") {
+		if clean != "assets/skills/mp-knowledge-search/SKILL.md" && (!ok || !strings.Contains(relative, "/references/") || !strings.HasSuffix(relative, ".md")) {
 			continue
 		}
-		if target, ok := TargetForAsset(clean); ok {
-			targets[target] = struct{}{}
-		}
-		if target, ok := ClaudeSkillTargetForAsset(clean); ok {
+		for _, target := range TargetsForAsset(clean) {
 			targets[target] = struct{}{}
 		}
 	}
@@ -618,11 +1066,15 @@ func readManagedSkillReferences(root string) ([]string, error) {
 }
 
 func validManagedSkillReference(target string) bool {
+	// Never accept arbitrary SKILL.md paths as removal authority.
+	if target == ".agents/skills/mp-knowledge-search/SKILL.md" || target == ".claude/skills/mp-knowledge-search/SKILL.md" {
+		return true
+	}
 	clean := path.Clean(target)
 	if clean != target || strings.HasPrefix(target, "/") || strings.Contains(target, "\\") {
 		return false
 	}
-	for _, prefix := range []string{".modernpath/rdd/skills/", ".claude/skills/"} {
+	for _, prefix := range []string{".modernpath/rdd/skills/", ".agents/skills/", ".claude/skills/"} {
 		relative, ok := strings.CutPrefix(target, prefix)
 		if !ok {
 			continue
@@ -654,7 +1106,14 @@ func RetiredTargets() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return retiredTargets(assetPaths, nil), nil
+}
+
+func retiredTargets(assetPaths, previous []string) []string {
 	targets := make(map[string]struct{})
+	for _, target := range previous {
+		targets[target] = struct{}{}
+	}
 	for _, asset := range assetPaths {
 		if target, ok := LegacyTargetForAsset(asset); ok {
 			targets[target] = struct{}{}
@@ -668,10 +1127,7 @@ func RetiredTargets() ([]string, error) {
 	// file this very install just produced — silently, and reported as success.
 	// A live target always wins over a retired one.
 	for _, asset := range assetPaths {
-		if target, ok := TargetForAsset(asset); ok {
-			delete(targets, target)
-		}
-		if target, ok := ClaudeSkillTargetForAsset(asset); ok {
+		for _, target := range TargetsForAsset(asset) {
 			delete(targets, target)
 		}
 	}
@@ -683,7 +1139,7 @@ func RetiredTargets() ([]string, error) {
 		out = append(out, target)
 	}
 	sort.Strings(out)
-	return out, nil
+	return out
 }
 
 // MergeTargets lists the files a client may co-own, which are merged rather
@@ -728,12 +1184,7 @@ func Installed(root string, generated ...Generated) (bool, error) {
 		return false, fmt.Errorf("list embedded assets: %w", err)
 	}
 	for _, asset := range assetPaths {
-		if target, owned := TargetForAsset(asset); owned {
-			targets = append(targets, target)
-		}
-		if target, owned := ClaudeSkillTargetForAsset(asset); owned {
-			targets = append(targets, target)
-		}
+		targets = append(targets, TargetsForAsset(asset)...)
 	}
 	retired, err := RetiredTargets()
 	if err != nil {
@@ -758,6 +1209,13 @@ func Installed(root string, generated ...Generated) (bool, error) {
 // Check compares only the kit-namespaced files. Files a client co-owns are
 // deliberately excluded: their content is supposed to differ.
 func Check(root string, generated ...Generated) ([]string, error) {
+	files, err := inventory(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := files.validate(root, generated, false); err != nil {
+		return nil, err
+	}
 	var drift []string
 	for _, g := range generated {
 		got, err := os.ReadFile(filepath.Join(root, g.Target))
@@ -769,15 +1227,8 @@ func Check(root string, generated ...Generated) ([]string, error) {
 			return nil, fmt.Errorf("read %s: %w", g.Target, err)
 		}
 	}
-	assetPaths, err := ListAssets()
-	if err != nil {
-		return nil, fmt.Errorf("list embedded assets: %w", err)
-	}
-	retired, err := RetiredTargets()
-	if err != nil {
-		return nil, err
-	}
-	for _, target := range retired {
+	assetPaths := files.assets
+	for _, target := range files.retired {
 		if _, err := os.Stat(filepath.Join(root, target)); err == nil {
 			drift = append(drift, target+" (retired managed target)")
 		} else if !os.IsNotExist(err) {
@@ -797,32 +1248,8 @@ func Check(root string, generated ...Generated) ([]string, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("read %s: %w", managedSkillReferencesFile, err)
 	}
-	previousReferences, err := readManagedSkillReferences(root)
-	if err != nil {
-		return nil, err
-	}
-	current := make(map[string]struct{}, len(currentReferences))
-	for _, target := range currentReferences {
-		current[target] = struct{}{}
-	}
-	for _, target := range previousReferences {
-		if _, live := current[target]; live {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(root, target)); err == nil {
-			drift = append(drift, target+" (retired managed target)")
-		} else if !os.IsNotExist(err) {
-			return nil, fmt.Errorf("stat %s: %w", target, err)
-		}
-	}
 	for _, asset := range assetPaths {
-		targets := make([]string, 0, 2)
-		if target, owned := TargetForAsset(asset); owned {
-			targets = append(targets, target)
-		}
-		if target, owned := ClaudeSkillTargetForAsset(asset); owned {
-			targets = append(targets, target)
-		}
+		targets := TargetsForAsset(asset)
 		if len(targets) == 0 {
 			continue
 		}

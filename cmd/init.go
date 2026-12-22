@@ -15,6 +15,7 @@ import (
 	"github.com/manifoldco/promptui"
 	"github.com/modernpath/cli/internal/api"
 	"github.com/modernpath/cli/internal/config"
+	"github.com/modernpath/cli/internal/kit"
 	"github.com/spf13/cobra"
 )
 
@@ -499,6 +500,7 @@ const modernpathGitignoreBlock = `# ModernPath CLI local data (process package i
 !/.modernpath/rdd/
 !/.modernpath/rdd/**
 !/.modernpath/cli-reference.md
+!/.modernpath/skill-references.json
 `
 
 // addToGitignore ignores ModernPath credentials and machine state while
@@ -507,33 +509,53 @@ const modernpathGitignoreBlock = `# ModernPath CLI local data (process package i
 // rewritten where its first line sits, so the entries around it keep their
 // order and a current file is left unchanged.
 func addToGitignore(projectDir string) error {
-	gitignorePath := filepath.Join(projectDir, ".gitignore")
+	name := filepath.Join(projectDir, ".gitignore")
+	protected := append(kit.MergeTargets(), kit.HarnessFiles()...)
+	gitignorePath, err := kit.ProjectFileDestination(projectDir, name, protected...)
+	if err != nil {
+		return err
+	}
 
+	if info, err := os.Lstat(name); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		printWarning("Git ignores a linked .gitignore. Use a regular .gitignore so Git applies the rules before you commit.")
+	}
 	existingContent := ""
 	if data, err := os.ReadFile(gitignorePath); err == nil {
 		existingContent = string(data)
+		// An unrelated sibling can also link to this file under a custom
+		// name. Never append ignore rules to settings or managed content.
+		if kit.LooksLikeHarnessConfig(data) || strings.Contains(existingContent, kit.BeginMarker) {
+			return fmt.Errorf("%s contains settings or managed instructions: use a separate ignore file", name)
+		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
 
 	controlled := map[string]bool{
 		"# ModernPath CLI local data (process package is versioned)": true,
-		".modernpath":                    true,
-		"/.modernpath":                   true,
-		".modernpath/":                   true,
-		"/.modernpath/":                  true,
-		".modernpath/*":                  true,
-		"/.modernpath/*":                 true,
-		"!.modernpath/rdd/":              true,
-		"!/.modernpath/rdd/":             true,
-		"!.modernpath/rdd/**":            true,
-		"!/.modernpath/rdd/**":           true,
-		"!.modernpath/cli-reference.md":  true,
-		"!/.modernpath/cli-reference.md": true,
+		".modernpath":                         true,
+		"/.modernpath":                        true,
+		".modernpath/":                        true,
+		"/.modernpath/":                       true,
+		".modernpath/*":                       true,
+		"/.modernpath/*":                      true,
+		"!.modernpath/rdd/":                   true,
+		"!/.modernpath/rdd/":                  true,
+		"!.modernpath/rdd/**":                 true,
+		"!/.modernpath/rdd/**":                true,
+		"!.modernpath/cli-reference.md":       true,
+		"!/.modernpath/cli-reference.md":      true,
+		"!.modernpath/skill-references.json":  true,
+		"!/.modernpath/skill-references.json": true,
 	}
 	kept := make([]string, 0)
 	at := -1
 	for _, line := range strings.Split(existingContent, "\n") {
+		// Git cannot re-include files beneath an ignored parent. Preserve
+		// the recursive exclusion for nested workspaces only.
+		if strings.TrimSpace(line) == "**/.modernpath/" {
+			line = "/*/**/.modernpath/"
+		}
 		if !controlled[strings.TrimSpace(line)] {
 			kept = append(kept, line)
 		} else if at < 0 {
@@ -548,7 +570,7 @@ func addToGitignore(projectDir string) error {
 		if !strings.HasSuffix(content, "\n") {
 			content += "\n"
 		}
-		return os.WriteFile(gitignorePath, []byte(content), 0o644)
+		return kit.WriteProjectFile(gitignorePath, []byte(content))
 	}
 
 	content := strings.TrimRight(strings.Join(kept, "\n"), "\n")
@@ -556,7 +578,7 @@ func addToGitignore(projectDir string) error {
 		content += "\n\n"
 	}
 	content += modernpathGitignoreBlock
-	return os.WriteFile(gitignorePath, []byte(content), 0o644)
+	return kit.WriteProjectFile(gitignorePath, []byte(content))
 }
 
 // extractZipIntoWorkspace extracts a system export into the BOUND workspace —

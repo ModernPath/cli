@@ -681,7 +681,10 @@ func uninstallContextFamily(agent agentConfig) (bool, error) {
 // ran — the same defect EPIC-SYNC-009 fixed for Claude Code and left in place
 // here (`RUN:2026-08-12`, found in a client repo).
 func writeCursorConfig(agent agentConfig) error {
-	config := readJSONObject(agent.configPath)
+	config, err := readSettingsForMerge(agent.configPath)
+	if err != nil {
+		return err
+	}
 	config["version"] = 1
 
 	hooks, _ := config["hooks"].(map[string]interface{})
@@ -703,20 +706,6 @@ func writeCursorConfig(agent agentConfig) error {
 	hooks[agent.eventName] = kept
 	config["hooks"] = hooks
 	return writeSettingsFile(agent.configPath, config)
-}
-
-// readJSONObject reads a JSON object, returning an empty one when the file is
-// absent or unreadable. A malformed file is NOT silently replaced — callers
-// merge into what they get, so the worst case is an added key, not a lost file.
-func readJSONObject(path string) map[string]interface{} {
-	var obj map[string]interface{}
-	if data, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(data, &obj)
-	}
-	if obj == nil {
-		obj = map[string]interface{}{}
-	}
-	return obj
 }
 
 // dropLegacyEntries removes entries referencing a script this version no longer
