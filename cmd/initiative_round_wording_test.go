@@ -102,7 +102,7 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 		return
 	}
 	// The vocabulary is the copy of the brand repository's terminology.md.
-	vocabulary := filepath.Join("..", "company-brand-brain", "terminology.md")
+	vocabulary := "terminology.md"
 	for _, name := range []string{
 		filepath.Join("adr", "0006-initiative-and-modernization-release.md"),
 		vocabulary,

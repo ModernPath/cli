@@ -309,7 +309,7 @@ func TestRulebookRecordsDescribeTheTableTheRoutesAndTheTerm(t *testing.T) {
 			t.Errorf("docs/features/engineering-constraints.md lacks %q", want)
 		}
 	}
-	terms := read("company-brand-brain", "terminology.md")
+	terms := read("docs", "terminology.md")
 	workspaceRow, rulebookRow := -1, -1
 	for i, line := range strings.Split(terms, "\n") {
 		switch {
@@ -325,7 +325,7 @@ func TestRulebookRecordsDescribeTheTableTheRoutesAndTheTerm(t *testing.T) {
 		}
 	}
 	if rulebookRow < 0 {
-		t.Fatal("company-brand-brain/terminology.md has no row Rulebook")
+		t.Fatal("docs/terminology.md has no row Rulebook")
 	}
 	if rulebookRow != workspaceRow+1 {
 		t.Errorf("the row Rulebook (line %d) does not follow the row Workspace constraint (line %d)", rulebookRow+1, workspaceRow+1)
