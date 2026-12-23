@@ -34,8 +34,6 @@ var scanCmd = &cobra.Command{
 
 Available Agents:
   antivibe    - Detect vibe coding issues (security, complexity, duplication)
-  clean_arch  - Clean Architecture analysis (dependencies, SOLID, layers)
-  ddd         - Domain-Driven Design analysis (bounded contexts, aggregates)
 
 By default, runs the AntiVibe scanner. Use --agents to select specific agents.
 
@@ -47,8 +45,6 @@ Modes:
 Examples:
   modernpath scan                           # AntiVibe scan (default)
   modernpath scan --agents=antivibe         # Explicitly run AntiVibe only
-  modernpath scan --agents=clean_arch       # Clean Architecture analysis
-  modernpath scan --agents=antivibe,ddd     # Run multiple agents
   modernpath scan --list-agents             # List available agents
   modernpath scan --mode=changes            # Scan uncommitted changes only
   modernpath scan --staged                  # Scan staged changes only
@@ -58,7 +54,7 @@ Examples:
 }
 
 func init() {
-	scanCmd.Flags().StringSliceVar(&scanAgents, "agents", []string{"antivibe"}, "Agents to run (comma-separated): antivibe, clean_arch, ddd")
+	scanCmd.Flags().StringSliceVar(&scanAgents, "agents", []string{"antivibe"}, "Comma-separated agents to run")
 	scanCmd.Flags().BoolVar(&scanListAgents, "list-agents", false, "List available agents and exit")
 	scanCmd.Flags().StringVar(&scanMode, "mode", "full", "Scan mode: full, changes, or staged")
 	scanCmd.Flags().BoolVar(&scanStaged, "staged", false, "Shortcut for --mode=staged")
@@ -161,18 +157,9 @@ func runScan(cmd *cobra.Command, args []string) error {
 	// Determine header based on agents
 	headerIcon := "🔍"
 	headerText := "Architecture Scan"
-	if len(scanAgents) == 1 {
-		switch scanAgents[0] {
-		case "antivibe":
-			headerIcon = "🔮"
-			headerText = "AntiVibe Scanner"
-		case "clean_arch":
-			headerIcon = "🧹"
-			headerText = "Clean Architecture Analysis"
-		case "ddd":
-			headerIcon = "🏛️"
-			headerText = "DDD Analysis"
-		}
+	if len(scanAgents) == 1 && scanAgents[0] == "antivibe" {
+		headerIcon = "🔮"
+		headerText = "AntiVibe Scanner"
 	}
 
 	// Print header
@@ -373,15 +360,10 @@ func displayScanResults(resp ScanResponse, bold *color.Color) {
 	if len(data.Summary.ByAgent) > 1 {
 		fmt.Println()
 		fmt.Println("By Agent:")
-		agentEmoji := map[string]string{
-			"antivibe":   "🔮",
-			"clean_arch": "🧹",
-			"ddd":        "🏛️",
-		}
 		for agent, count := range data.Summary.ByAgent {
-			emoji := agentEmoji[agent]
-			if emoji == "" {
-				emoji = "🔍"
+			emoji := "🔍"
+			if agent == "antivibe" {
+				emoji = "🔮"
 			}
 			fmt.Printf("  %s %-15s %d\n", emoji, agent+":", count)
 		}
@@ -631,8 +613,7 @@ func listAvailableAgents(bold *color.Color) error {
 	}
 
 	fmt.Println("Usage:")
-	fmt.Printf("  modernpath scan --agents=%s           # Run single agent\n", color.CyanString("antivibe"))
-	fmt.Printf("  modernpath scan --agents=%s  # Run multiple agents\n", color.CyanString("antivibe,clean_arch"))
+	fmt.Printf("  modernpath scan --agents=%s\n", color.CyanString("antivibe"))
 	fmt.Println()
 
 	return nil
@@ -646,20 +627,6 @@ func scanAgentList() []AgentInfo {
 			Name:        "AntiVibe Scanner",
 			Description: "Detect vibe coding issues from rapid AI-assisted development",
 			Expertise:   []string{"Security vulnerabilities", "Missing error handling", "God modules", "Code duplication", "Vibe Debt scoring"},
-		},
-		{
-			Type:        "clean_arch",
-			Icon:        "🧹",
-			Name:        "Clean Architecture Expert",
-			Description: "Analyze codebase through Clean Architecture principles",
-			Expertise:   []string{"Dependency Rule validation", "SOLID principles", "Layer separation", "Circular dependencies"},
-		},
-		{
-			Type:        "ddd",
-			Icon:        "🏛️",
-			Name:        "DDD Architect",
-			Description: "Domain-Driven Design analysis and recommendations",
-			Expertise:   []string{"Bounded contexts", "Aggregates", "Domain events", "Ubiquitous language"},
 		},
 	}
 }

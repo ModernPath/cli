@@ -43,7 +43,7 @@ func TestScanListAgentsJSONIsOnlyTheResult(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &rows); err != nil {
 		t.Fatalf("agent listing stdout must be JSON only, got %q: %v", stdout, err)
 	}
-	if len(rows) != 3 || rows[0]["type"] != "antivibe" {
+	if len(rows) != 1 || rows[0]["type"] != "antivibe" {
 		t.Fatalf("unexpected agent list: %#v", rows)
 	}
 	if stderr != "" {
