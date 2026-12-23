@@ -467,7 +467,7 @@ func TestAFixAfterAFailedImplementationReviewIsRecordedAgain(t *testing.T) {
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-complete"), []string{
 		"The implementation review reads the build as recorded: its review bundle shows each criterion's stored outcomes.",
 		"So a fix after a failed implementation review means that the build and its evidence are recorded again at the new head before the next review, and that any required end-to-end or user-flow `TestCase` runs again at that head.",
-		"Fetch and retain the authoritative implementation review bundle (`epics gates review-bundle <id> --phase implementation --json`) after current results are recorded (also after a fix).",
+		"Fetch and retain the authoritative implementation review bundle (`epics gates review-bundle <id> --phase completion-review --json`) after current results are recorded (also after a fix).",
 	}, nil)
 }
 

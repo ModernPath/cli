@@ -2,7 +2,9 @@ package zitadel
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
 	"golang.org/x/oauth2"
 )
@@ -28,6 +30,26 @@ func Refresh(ctx context.Context, profile Profile, refreshToken string) (*Token,
 		return nil, fmt.Errorf("token refresh at %s: %w", profile.Issuer, err)
 	}
 	return tokenFrom(tok, FlowRefresh), nil
+}
+
+// RefreshRefused reports whether a Refresh error is the identity provider
+// refusing the refresh token (a 4xx OAuth answer such as invalid_grant), which
+// only a new sign-in fixes, rather than a network or server failure that a
+// later retry may not meet (SR-5340). 408 and 429 are temporary, not a
+// refusal, so they count as server failures.
+func RefreshRefused(err error) bool {
+	var re *oauth2.RetrieveError
+	if !errors.As(err, &re) {
+		return false
+	}
+	if re.Response != nil {
+		code := re.Response.StatusCode
+		if code == http.StatusRequestTimeout || code == http.StatusTooManyRequests {
+			return false
+		}
+		return code >= 400 && code < 500
+	}
+	return re.ErrorCode != ""
 }
 
 // ProfileForIssuer returns the baked-in profile whose issuer is issuer, so a

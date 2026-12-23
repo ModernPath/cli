@@ -18,7 +18,7 @@ func init() { rootCmd.AddCommand(newAutopilotCommand(cliEnvLoad)) }
 
 func newAutopilotCommand(load func() (*cliEnv, error)) *cobra.Command {
 	group := &cobra.Command{Use: "autopilot", Short: "Record, read and check explicit autopilot grants", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
-	create := &cobra.Command{Use: "create", Short: "Record the human's explicit grant", Long: autopilotHelp, Args: cobra.NoArgs,
+	create := &cobra.Command{Use: "create", SilenceUsage: true, Short: "Record the human's explicit grant", Long: autopilotHelp, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			file, _ := cmd.Flags().GetString("file")
 			payload, err := readObjectInput(cmd, file)
@@ -34,6 +34,11 @@ func newAutopilotCommand(load func() (*cliEnv, error)) *cobra.Command {
 			}
 			if env.SystemID <= 0 {
 				return fmt.Errorf("Grant creation requires a bound System")
+			}
+			// SR-6bd4f9d1 (Epic 618): a grant that cannot be read back is never
+			// recorded; the first page of the list is read before the create.
+			if err := readGrantsBack(env); err != nil {
+				return err
 			}
 			payload["system_id"] = env.SystemID
 			status, body, err := env.write("POST", autopilotGrantsPath, payload)
@@ -55,6 +60,39 @@ func newAutopilotCommand(load func() (*cliEnv, error)) *cobra.Command {
 	create.Flags().Bool("json", false, "Print the saved grant receipt as JSON")
 	group.AddCommand(create, newAutopilotList(load), newAutopilotRead(load, false), newAutopilotRead(load, true))
 	return group
+}
+
+// grantsUnreadableRefusal is autopilot create's refusal when the grant list
+// cannot be read (SR-6bd4f9d1, criterion 15c2e2fe).
+const grantsUnreadableRefusal = "This server cannot read autopilot grants back, so the grant could not be checked. Nothing was recorded. Update Core first."
+
+// autopilotFirstPage is the query of the first page autopilot list reads;
+// prepare's grant probe sends it too.
+const autopilotFirstPageLimit = 50
+
+func autopilotFirstPage(systemID int) string {
+	return url.Values{"limit": {strconv.Itoa(autopilotFirstPageLimit)}, "offset": {"0"}, "system_id": {strconv.Itoa(systemID)}}.Encode()
+}
+
+// readGrantsBack reads the first page of the grant list. A route-not-found
+// answer is the refusal alone; any other failure is the refusal and then
+// what went wrong.
+func readGrantsBack(env *cliEnv) error {
+	status, body, err := env.get(autopilotGrantsPath + "?" + autopilotFirstPage(env.SystemID))
+	if err == nil {
+		if isRouteNotFound(status, body) {
+			return fmt.Errorf("%s", grantsUnreadableRefusal)
+		}
+		var data map[string]any
+		if data, err = autopilotData(status, body); err == nil {
+			// SR-5333 bb19e4b8: the page autopilot list would refuse is refused here.
+			err = validateGrantPage(data, env.SystemID, autopilotFirstPageLimit, 0)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("%s\n%w", grantsUnreadableRefusal, err)
+	}
+	return nil
 }
 
 func validateAutopilotTerms(p map[string]any) error {
@@ -119,6 +157,9 @@ modernpath autopilot create --file grant.json --json
 Input requires epic_ids, expires_at (RFC3339 with timezone), exclusions ([] if
 none), and source (the human's own words prefixed USER:). The server returns
 the saved grant with its identity, signed-in grantor and recording time.
+Before it sends the grant, create reads the first page of the grant list. When
+that read fails, create records nothing and exits non-zero: a grant the server
+cannot read back can never be checked.
 A grant does not approve implementation, completion, merge, deployment or release.`
 
 // SR-4971: resume with recorded grant terms and a server-clock Epic check.
@@ -138,23 +179,8 @@ func newAutopilotList(load func() (*cliEnv, error)) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			items, ok := data["items"].([]any)
-			if !ok || len(items) > limit {
-				return fmt.Errorf("autopilot response has an invalid grant page")
-			}
-			next, present := data["next_offset"]
-			nextOffset, numeric := numberAsInt(next)
-			if !present || (next != nil && (!numeric || len(items) != limit || nextOffset != offset+int64(limit))) {
-				return fmt.Errorf("autopilot response has an invalid next_offset")
-			}
-			for _, item := range items {
-				grant, ok := item.(map[string]any)
-				if !ok {
-					return fmt.Errorf("autopilot list contains an invalid grant")
-				}
-				if err := validateGrantSummary(grant, systemID); err != nil {
-					return err
-				}
+			if err := validateGrantPage(data, systemID, limit, offset); err != nil {
+				return err
 			}
 			return writeCommandJSON(cmd, data)
 		},
@@ -163,6 +189,31 @@ func newAutopilotList(load func() (*cliEnv, error)) *cobra.Command {
 	cmd.Flags().Int64Var(&offset, "offset", 0, "Continue with next_offset")
 	cmd.Flags().Bool("json", false, "Print grants and next_offset as JSON (default)")
 	return cmd
+}
+
+// validateGrantPage checks one page of the grant list read with limit and
+// offset. autopilot list and autopilot create's read-back share it, so create
+// accepts exactly the pages list accepts (SR-5333 bb19e4b8).
+func validateGrantPage(data map[string]any, systemID, limit int, offset int64) error {
+	items, ok := data["items"].([]any)
+	if !ok || len(items) > limit {
+		return fmt.Errorf("autopilot response has an invalid grant page")
+	}
+	next, present := data["next_offset"]
+	nextOffset, numeric := numberAsInt(next)
+	if !present || (next != nil && (!numeric || len(items) != limit || nextOffset != offset+int64(limit))) {
+		return fmt.Errorf("autopilot response has an invalid next_offset")
+	}
+	for _, item := range items {
+		grant, ok := item.(map[string]any)
+		if !ok {
+			return fmt.Errorf("autopilot list contains an invalid grant")
+		}
+		if err := validateGrantSummary(grant, systemID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func newAutopilotRead(load func() (*cliEnv, error), check bool) *cobra.Command {
@@ -237,10 +288,12 @@ func readAutopilotGrant(load func() (*cliEnv, error), path string, params url.Va
 		return nil, 0, err
 	}
 	data, err := autopilotData(status, body)
-	if status == http.StatusNotFound && err != nil {
+	// SR-42b8c3af (Epic 618): a route-not-found 404 already says so.
+	if status == http.StatusNotFound && err != nil && !isRouteNotFound(status, body) {
 		problem, _ := body["error"].(map[string]any)
 		if code, _ := problem["code"].(string); code == "" {
-			err = fmt.Errorf("%w\\nVerify that the Core version supports autopilot grant reads.", err)
+			// SR-4971-1: a real line break before the Core-version hint.
+			err = fmt.Errorf("%w\nVerify that the Core version supports autopilot grant reads.", err)
 		}
 	}
 	return data, env.SystemID, err

@@ -268,7 +268,12 @@ emits the same bounded report. The command exits non-zero when authentication,
 System access, kit compatibility or the document check needs attention, or when
 a newer CLI release exists; JSON still contains the report.
 It checks the stored credential locally and verifies it with one System read.
-It does not automatically refresh an expiring credential. On a released build,
+When the stored access token has expired, `prepare` first renews it once with
+the stored refresh token, as every other command does, saves it and continues.
+When the identity provider refuses the refresh, or no refresh token is stored,
+the session is `unavailable` and the `Next:` line is the sign-in command. When
+the refresh fails for a network or server reason, the session is `unknown` and
+the `Next:` line is `modernpath auth status`. On a released build,
 it looks up the latest published CLI release on every run through a public
 GitHub GET, as [Update check](#update-check) describes, and waits up to 3
 seconds for the answer while it runs its other checks. Local builds do not
@@ -281,6 +286,18 @@ newer edit cannot prove that the export is current: documents may have been
 deleted or other exported data may have changed. `prepare` does not sign in,
 change the System binding, sync, install, upgrade or start analysis. It does
 not select an Epic or grant delivery approval.
+
+When the bound System is reachable, `prepare` also reads each server feature
+the delivery loop relies on, once, with the same two-second timeout: the first
+page of the autopilot grant list and the Epic briefing of Epic id 2147483647,
+which no Epic has. The `Server features:` line and the `server_features` object
+of `--json` (`autopilot_grant_reads`, `epic_briefing`) name each feature
+`present` (the route answered, with a record or with its own refusal),
+`missing` (the server has no such route) or `unknown` (the read failed, timed
+out, was limited or got any other answer, or the System is not reachable). A
+missing feature reads `<feature> missing (the server is older than this CLI;
+update Core before relying on it)`. It adds no `Next:` line and does not change
+the exit status.
 
 When a newer CLI release exists, `prepare` lists the upgrade command first,
 before `modernpath install` and `modernpath install --check`, even when the
@@ -932,6 +949,38 @@ The criterion UUID can be an existing criterion's ID or a new UUID. Replace the
 example IDs with the intended identities, including the UUID of the requirement
 being updated. The arrays replace the editable sets, so include links and criteria
 to retain.
+
+#### Preview an edit with `--dry-run`, then write it with `--digest`
+
+An edit that would retire a criterion (left out of `criteria`, or sent as
+`retired` or `superseded`), remove or change a trace, or clear a current test
+result needs --dry-run first and then --digest:
+
+```sh
+modernpath requirements update SR-12-0 --dry-run --file edit.json
+modernpath requirements update SR-12-0 --file edit.json --digest sha256:<the digest the dry run printed>
+```
+
+The dry run (`POST /api/v1/systems/:system_id/requirements/:kind/:id/dry-run`)
+runs the edit's checks under its locks and writes nothing. It prints the
+requirement as it stands (title, work status, revision and `updated_at`), then
+`Would retire N criteria, remove M traces and clear K test results.`, one line
+per criterion it would retire, trace it would remove or change, and criterion
+and test pair whose current results it would delete, and
+`Write with --digest <digest>.` `--json` prints the server's answer. A dry run
+refuses an edit the write would refuse, with the same error, and refuses a file
+that carries `work_status`.
+
+The digest covers the edit and the requirement's current content, `updated_at`,
+active criteria, live traces and current results. Without a digest such a write
+is refused with `dry_run_required` and the four counts (criteria retired,
+traces removed, traces changed, test results cleared), and the CLI prints the
+dry-run command to run. When the records or the edit changed since the dry run,
+it is refused with `dry_run_outdated`; run the dry run again. Both refusals
+write nothing. An edit that retires, removes, changes and clears nothing needs
+no digest, and neither does the update that applies an open proposal. A server
+older than this CLI answers that it has no dry-run route and nothing is
+written.
 
 Content edits require unowned `PROPOSED`, `BLOCKED`, `DEFERRED` or standalone
 `IN_PROGRESS` requirements with revision 0 and no accepted version. Drafts in planning Epics can be edited.
@@ -2434,7 +2483,20 @@ pass fewer paths and read the rest in another call. One answer holds at most
 when more exist. The output is always JSON; `--json` is accepted and changes
 nothing. A refusal prints `Epic briefing (server <status>): <reason>` and the
 command exits non-zero. A server without this read answers 404, and the
-command says that the server needs a newer Core.
+command says that the server is older than this CLI (see
+[Older servers](#older-servers)). When that 404 names the missing route, the
+command then prints, once, the reads the older server has for the same records,
+with the Epic id filled in:
+
+```sh
+modernpath epics get <epic-id> --fields shared_context,planning_contexts,impact_assessment,engineering_constraints --json
+modernpath epics gates review-bundle <epic-id> --phase plan-ready --json
+```
+
+With `--path`, the command adds one sentence, once however many paths are
+given: `This server has no read of traces by file path; read them with epics
+briefing --path on a newer Core.` It prints no command with a placeholder.
+Any other failure prints no replacing reads.
 
 Read current server facts for a separate review with
 `modernpath epics gates review-bundle <epic-id> --phase <phase> --json`.
@@ -2442,6 +2504,22 @@ The response contains Epic context, current `review`, review findings and
 resolutions, `readiness`, and source-file identities. Within `review`,
 `test_cases` is keyed by TestCase UUID and `evidence` by criterion UUID.
 Each criterion shows its current outcome and result identities.
+`test_cases` holds the TestCase of each criterion obligation and project
+check; `missing_test_cases` lists each one the bundle could not include, in
+plan order (criterion obligations, then checks), including a criterion
+whose id is missing or not a UUID, as `{obligation, index, id, name,
+test_case_id, reason}` with the reason `no_test_case`, `not_found` or
+`other_system`; `index` is the obligation's place in its plan list, counted
+from 1. The Epic context holds `shared_context`: it equals the
+`shared_context` of `epics get` when the Epic has one, and is `null` when it
+has none (`epics get` then shows `{}`). `epic.shared_context`,
+`review.planning_contexts` and `review.impact_assessment` are always present:
+`null` when the Epic has none, and for `planning_contexts` a `null` `release`
+and `initiative`. A plan review reads `--phase plan-ready`. The phase
+`implementation` is the entry readiness before implementation approval; an
+implementation review and a pull request review read
+`--phase completion-review`, and the review is still recorded with phase
+`implementation`.
 
 ```sh
 modernpath epics plan show <epic-id> --full --json
@@ -2457,6 +2535,19 @@ modernpath epics plan return-to-planning <epic-id> --reason "USER:<source>: repl
 modernpath epics plan history <epic-id> --full --json
 modernpath epics gates confirm-removal <epic-id> --file confirm.json
 ```
+
+`epics plan save <epic-id> --dry-run --file plan.json` previews the save
+(`POST /api/work/epics/:id/plan/dry-run`) and saves nothing. It takes the
+planning lock, so it waits behind other planning writes. It runs the save's
+shape checks first and refuses as the save does; then it names, in one answer,
+every requirement the plan adds that another Initiative covers and every
+system requirement the save's System-wide coverage check refuses (one line per
+other Initiative), every `retire` entry another Epic or standalone work holds,
+and every criterion another requirement or Epic holds. It prints `Would save.`
+when the save would succeed, or one line per conflict naming the requirement
+and its owning Initiative or Epic; any other refusal of the save is printed as
+the save's error. `--json` prints the server's answer,
+`{"would_save": true|false, "conflicts": [...]}`.
 
 The saved plan has `body`, `requirements`, `traces`, optional `remove_traces`
 and `verification`. Requirement proposals retain `kind`, `id`, exact proposed
@@ -2487,11 +2578,8 @@ Completion publishes each retired requirement as a new OBSOLETE version,
 accepted as a retirement with the entry's reason.
 `verification` declares the plan `author_context`, decision UUIDs, criterion
 obligations `{id, changed, test_case_id, boundary}`, project checks
-`{id, name, test_case_id, boundary}`, and boundaries `{name, applicable, reason}`.
-A check keeps its ID by name: a check saved without an ID takes the ID of the
-saved check with the same trimmed name, and a new name gets a new ID. Two checks
-with the same name, or a repeated check ID, are refused as
-`invalid_verification_obligations`. A nonapplicable boundary needs a reason.
+`{name, test_case_id, boundary}`, and boundaries `{name, applicable, reason}`.
+A project check needs no id. A nonapplicable boundary needs a reason.
 Save accepts a plan that breaks the following three rules, and the gates report
 each break (`epics gates check <id> --phase plan-ready` names it). One
 obligation per active criterion, naming the one test that proves it; the gates
@@ -3673,6 +3761,17 @@ This field does not change disposition or Epic routing.
 `backlog list --initiative INITIATIVE-UUID --json` lists the Initiative's records.
 `INITIATIVE-UUID` is the Initiative's native UUID.
 
+## Older servers
+
+Core answers a request that matches no route with 404 and `error.code`
+`route_not_found`; any other 404 it raises, such as a missing record, carries
+`not_found`. Servers before this change send `errors.detail` `Not Found` and no
+`error.code` for an unmatched route, and the CLI reads that shape the same
+way. For such a 404, a refusal ends with `The server has no <METHOD> <path>
+route; it is older than this CLI. Update Core or use an older CLI.` (the path
+without its query string) instead of the hint to run `modernpath status`. Any
+other 404 still ends with that hint.
+
 ## Create an autopilot grant
 
 Record only the human's explicit terms:
@@ -3686,6 +3785,13 @@ The server returns the saved grant's identity, signed-in grantor and recording
 time. Implementation/completion approval, merging, deployment and release stay
 separate. Deploy the matching Core grant routes and both grant migrations before
 distributing the CLI. No grant is inferred from existing session text.
+
+Before it sends the grant, `autopilot create` reads the first page of the grant
+list, as `autopilot list` does. When that read fails, it sends nothing, exits
+non-zero and prints `This server cannot read autopilot grants back, so the grant
+could not be checked. Nothing was recorded. Update Core first.`, followed by
+the reason when the server has the route. A grant the server cannot read back
+can never be checked before a unit of work.
 
 ### Read a grant and check an Epic
 

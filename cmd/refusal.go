@@ -28,11 +28,16 @@ func serverRefusal(what string, status int, body map[string]any) error {
 	if what != "" {
 		msg = fmt.Sprintf("%s (server %d): %s", what, status, refusalText(body))
 	}
-	return serverRefusalError{status: status, msg: withBindingHint(status, msg)}
+	return serverRefusalError{status: status, msg: withBindingHint(status, body, msg)}
 }
 
 // withBindingHint adds the binding hint as the last line of a 404 refusal.
-func withBindingHint(status int, msg string) string {
+// SR-42b8c3af (Epic 618): a route-not-found 404 ends with the older-server
+// sentence instead.
+func withBindingHint(status int, body map[string]any, msg string) string {
+	if sentence, ok := routeNotFoundSentence(body); ok && status == http.StatusNotFound {
+		return msg + "\n" + sentence
+	}
 	if status == http.StatusNotFound {
 		return msg + "\nRun 'modernpath status' to check the System binding."
 	}

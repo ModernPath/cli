@@ -15,6 +15,11 @@ const grantTestInput = `{"epic_ids":[7],"expires_at":"2099-11-17T13:00:00Z","exc
 
 func TestAutopilotCreatesExplicitGrant(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// SR-5333: create reads the grant list once before it sends the create.
+		if r.Method == "GET" && r.URL.Path == "/api/work/autopilot-grants" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"items": []any{}, "next_offset": nil}})
+			return
+		}
 		var b map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		if r.Method != "POST" || r.URL.Path != "/api/work/autopilot-grants" || r.Header.Get("Authorization") == "" || b["system_id"] != float64(4) || b["source"] != "USER: fixture only" {
@@ -183,5 +188,22 @@ func TestAutopilotGrantListPrintsJSONWithOrWithoutFlag(t *testing.T) {
 		if err := cmd.Execute(); err != nil || !json.Valid(out.Bytes()) {
 			t.Fatalf("args %v: %q, %v", args, out.String(), err)
 		}
+	}
+}
+
+// SR-4971-1: the Core-version hint starts on its own line, not after a literal backslash-n.
+func TestGrantReadCoreVersionHintIsOnItsOwnLine(t *testing.T) {
+	s := httptest.NewServer(http.NotFoundHandler())
+	defer s.Close()
+	cmd := newAutopilotCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, s, 4), nil })
+	cmd.SetArgs([]string{"get", grantTestID})
+	cmd.SetOut(&bytes.Buffer{})
+	err := cmd.Execute()
+	if err == nil {
+		t.Fatal("expected a refusal for an unknown grant route")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, `\n`) || !strings.Contains(msg, "\nVerify that the Core version supports autopilot grant reads.") {
+		t.Fatalf("expected the Core-version hint on its own line, got %q", msg)
 	}
 }

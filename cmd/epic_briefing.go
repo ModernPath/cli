@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -58,8 +59,15 @@ func newEpicBriefingCommand(load func() (*cliEnv, error)) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if status == http.StatusNotFound && str(response, "error") != "Epic not found" {
+		// SR-42b8c3af (Epic 618): a route-not-found 404 reads as an older
+		// server through serverRefusal; any other 404 reads as before.
+		if status == http.StatusNotFound && str(response, "error") != "Epic not found" && !isRouteNotFound(status, response) {
 			return fmt.Errorf("Epic briefing (server 404): this server has no Epic briefing read; it needs a newer Core")
+		}
+		if isRouteNotFound(status, response) {
+			refusal := serverRefusal("Epic briefing", status, response).(serverRefusalError)
+			refusal.msg += "\n" + epicBriefingReplacingReads(id, paths)
+			return refusal
 		}
 		if status < 200 || status >= 300 {
 			return serverRefusal("Epic briefing", status, response)
@@ -71,6 +79,21 @@ func newEpicBriefingCommand(load func() (*cliEnv, error)) *cobra.Command {
 		return writeCommandJSON(cmd, data)
 	}
 	return command
+}
+
+// SR-5342 criterion af8608e0: on a server without the briefing route, name
+// the supported reads that give its records, as runnable commands. No read
+// lists traces by file path, so --path gets one sentence that says so.
+func epicBriefingReplacingReads(id int64, paths []string) string {
+	lines := []string{
+		"Read the briefing's records with the reads this server has:",
+		fmt.Sprintf("  modernpath epics get %d --fields shared_context,planning_contexts,impact_assessment,engineering_constraints --json", id),
+		fmt.Sprintf("  modernpath epics gates review-bundle %d --phase plan-ready --json", id),
+	}
+	if len(paths) > 0 {
+		lines = append(lines, "This server has no read of traces by file path; read them with epics briefing --path on a newer Core.")
+	}
+	return strings.Join(lines, "\n")
 }
 
 const epicBriefingHelp = `Read the Epic briefing: what the store already knows about an Epic of the
@@ -105,5 +128,11 @@ read again with fewer paths.
 The output is always JSON. --json is accepted and changes nothing.
 
 A server that does not have this read answers 404; the command then says that
-the server needs a newer Core.
+the server is older than this CLI and needs a newer Core. When the server
+names the missing route, the command also prints the reads that server has
+for the same records, with the Epic id filled in: epics get <id> with
+shared_context, planning_contexts, impact_assessment and
+engineering_constraints, and epics gates review-bundle <id> --phase
+plan-ready. With --path it also says, once, that the server has no read of
+traces by file path.
 `

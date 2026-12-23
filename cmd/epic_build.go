@@ -721,7 +721,7 @@ func buildRecordRefusal(status int, response map[string]any) error {
 			text = code + " — " + text
 		}
 	}
-	return serverRefusalError{status: status, msg: withBindingHint(status, fmt.Sprintf("epic build record (server %d): %s", status, text))}
+	return serverRefusalError{status: status, msg: withBindingHint(status, response, fmt.Sprintf("epic build record (server %d): %s", status, text))}
 }
 
 func writeBuildRecordText(out io.Writer, id int64, answer map[string]any, local buildLocal) {

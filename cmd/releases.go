@@ -266,11 +266,11 @@ func releaseFailure(status int, body map[string]any) error {
 	code, _ := body["error"].(string)
 	switch code {
 	case "incumbent_has_unfinished_work":
-		return errors.New(withBindingHint(status, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)+unfinishedReleases(body)))
+		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)+unfinishedReleases(body)))
 	case "pin_required", "pin_not_set", "invalid_pin", "pin_locked", "locked", "release_open", "incumbent_changed", "not_found", "system_not_found", "forbidden", "base_release", "invalid_close_current", "invalid_incumbent", "invalid_reason":
-		return errors.New(withBindingHint(status, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)))
+		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)))
 	}
-	return errors.New(withBindingHint(status, fmt.Sprintf("release operation refused (HTTP %d)", status)))
+	return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d)", status)))
 }
 
 // unfinishedReleases names, from the named fields only (the activation sends a

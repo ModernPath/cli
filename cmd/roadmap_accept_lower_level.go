@@ -153,7 +153,7 @@ func roadmapAcceptRefusal(status int, body map[string]any) error {
 			return serverRefusalError{status: status, msg: fmt.Sprintf("%s (server %d): %s — %s", what, status, refusal, description)}
 		}
 		if refusal == "not_found" {
-			return serverRefusalError{status: status, msg: withBindingHint(status, fmt.Sprintf(
+			return serverRefusalError{status: status, msg: withBindingHint(status, body, fmt.Sprintf(
 				"%s (server %d): not_found — the bound System, the Initiative or its keep or change row of the requirement was not found", what, status))}
 		}
 	}

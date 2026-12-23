@@ -496,8 +496,8 @@ func TestPlanningReturnHistoryDoesNotClaimPlanContentChanged(t *testing.T) {
 }
 
 // Epic 342: the plan help and both copies of the CLI guide describe
-// remove_traces, that a trace left out of a plan is kept, and that a check keeps
-// its id by name.
+// remove_traces and that a trace left out of a plan is kept. The check-ID rule
+// by name is retired (SR-4371-2, SR-4372-3; Epic 617 criterion 5ed3311a).
 func TestEpicsPlanHelpAndCLIGuideDescribeRemoveTracesKeptTracesAndCheckIDsKeptByName(t *testing.T) {
 	help, err := runRoot(t, "epics", "plan", "--help")
 	if err != nil {
@@ -518,7 +518,7 @@ func TestEpicsPlanHelpAndCLIGuideDescribeRemoveTracesKeptTracesAndCheckIDsKeptBy
 	}
 	for name, text := range docs {
 		normalized := strings.ToLower(strings.Join(strings.Fields(text), " "))
-		for _, want := range []string{"remove_traces", "left out", "is kept", "planning gate", "keeps its id by name"} {
+		for _, want := range []string{"remove_traces", "left out", "is kept", "planning gate"} {
 			if !strings.Contains(normalized, want) {
 				t.Errorf("%s does not say %q", name, want)
 			}
@@ -526,6 +526,7 @@ func TestEpicsPlanHelpAndCLIGuideDescribeRemoveTracesKeptTracesAndCheckIDsKeptBy
 		for _, obsolete := range []string{
 			"traces left out that existed at approval are removed at completion",
 			"a new check id is assigned on save",
+			"keeps its id by name",
 		} {
 			if strings.Contains(normalized, obsolete) {
 				t.Errorf("%s still says %q", name, obsolete)

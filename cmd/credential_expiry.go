@@ -60,7 +60,9 @@ func ensureFreshCredential(env *cliEnv, auth *config.Auth, now time.Time) (*conf
 	}
 
 	if !expiry.After(now) {
-		return nil, expiredCredential(expiry, repair)
+		ce := expiredCredential(expiry, repair).(credentialError)
+		ce.refresh = refreshErr // SR-5340: keep the cause for prepare
+		return nil, ce
 	}
 	if noticeOnce(env.Root, "expiry-warning:"+credentialKey(auth.Token)) {
 		why := ""

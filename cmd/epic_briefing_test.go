@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -174,7 +175,16 @@ func TestEpicBriefingRefusesTooManyOrTooLongPathsBeforeAnyRequest(t *testing.T) 
 // SR-5049 criterion fb19f5a6.
 // TestCase d1c0839d-edb1-4c98-b582-7e705bb7822d
 func TestEpicBriefingTellsAServerWithoutTheReadFromAnEpicNotFound(t *testing.T) {
-	for _, body := range []string{`{"errors":{"detail":"Not Found"}}`, `<html>Not Found</html>`, ``} {
+	// SR-5334 (Epic 618): the old route-not-found shape now gets the older-server sentence.
+	var seenOld []*http.Request
+	epicBriefingServer(t, 404, `{"errors":{"detail":"Not Found"}}`, &seenOld)
+	if _, err := runRoot(t, "epics", "briefing", "476"); err == nil {
+		t.Fatal("old route-not-found 404: the command did not fail")
+	} else if !strings.Contains(err.Error(), "The server has no GET /api/work/epics/476/briefing route; it is older than this CLI") {
+		t.Errorf("old route-not-found 404: message %q does not name the missing route", err.Error())
+	}
+
+	for _, body := range []string{`<html>Not Found</html>`, ``} {
 		var seen []*http.Request
 		epicBriefingServer(t, 404, body, &seen)
 		out, err := runRoot(t, "epics", "briefing", "476")
@@ -252,5 +262,117 @@ func TestCLIReferencePlanningRowsNameTheEpicBriefing(t *testing.T) {
 	command, _, err := rootCmd.Find([]string{"epics", "briefing"})
 	if err != nil || command.Name() != "briefing" {
 		t.Errorf("the rows name `epics briefing`, which this binary lacks")
+	}
+}
+
+// The supported reads that give the briefing's records on an older server.
+const (
+	briefingEpicRead   = "modernpath epics get 476 --fields shared_context,planning_contexts,impact_assessment,engineering_constraints --json"
+	briefingBundleRead = "modernpath epics gates review-bundle 476 --phase plan-ready --json"
+	briefingNoPathRead = "This server has no read of traces by file path; read them with epics briefing --path on a newer Core."
+)
+
+// SR-5342 criterion af8608e0: a route-not-found 404 keeps the older-server
+// sentence and names, once, the supported reads of the briefing's records as
+// runnable commands; with --path it says once that no read of traces by file
+// path exists, and prints no command with a placeholder.
+// TestCase 7a8ed1a6-9f39-4d54-ade4-97616bb6bc9d
+func TestEpicBriefingOnAnOlderServerNamesTheReadsThatGiveItsRecords(t *testing.T) {
+	sentence := "The server has no GET /api/work/epics/476/briefing route; it is older than this CLI"
+	for _, body := range []string{routeNotFoundBodyNew, `{"errors":{"detail":"Not Found"}}`} {
+		for _, paths := range [][]string{nil, {"cmd/epics.go"}, {"z/last.go", "a/first, one.go"}} {
+			var seen []*http.Request
+			epicBriefingServer(t, 404, body, &seen)
+			args := []string{"epics", "briefing", "476"}
+			for _, path := range paths {
+				args = append(args, "--path", path)
+			}
+			out, err := runRoot(t, args...)
+			if err == nil {
+				t.Fatalf("%s %v: the command did not fail; output:\n%s", body, paths, out)
+			}
+			msg := err.Error()
+			if refusal, ok := err.(serverRefusalError); !ok || refusal.status != 404 {
+				t.Errorf("%s %v: error %T does not keep the server status 404", body, paths, err)
+			}
+			if !strings.HasPrefix(msg, "Epic briefing (server 404):") || strings.Count(msg, sentence) != 1 {
+				t.Errorf("%s %v: message does not keep the refusal and the older-server sentence once:\n%s", body, paths, msg)
+			}
+			for _, read := range []string{briefingEpicRead, briefingBundleRead} {
+				if got := strings.Count(msg, read); got != 1 {
+					t.Errorf("%s %v: %q appears %d times, want once:\n%s", body, paths, read, got, msg)
+				}
+				if strings.Index(msg, read) < strings.Index(msg, sentence) {
+					t.Errorf("%s %v: %q comes before the older-server sentence:\n%s", body, paths, read, msg)
+				}
+				if got := strings.Count(out, read); got > 1 {
+					t.Errorf("%s %v: the output names %q %d times:\n%s", body, paths, read, got, out)
+				}
+			}
+			wantNoPath := 0
+			if len(paths) > 0 {
+				wantNoPath = 1
+			}
+			if got := strings.Count(msg, briefingNoPathRead); got != wantNoPath {
+				t.Errorf("%s %v: the no-path-read sentence appears %d times, want %d:\n%s", body, paths, got, wantNoPath, msg)
+			}
+			// No command with a placeholder: every printed command is runnable.
+			for _, text := range []string{msg, out} {
+				for _, bad := range []string{"traces list", "<", ">"} {
+					if strings.Contains(text, bad) {
+						t.Errorf("%s %v: the text holds %q, a placeholder or unrunnable read:\n%s", body, paths, bad, text)
+					}
+				}
+			}
+		}
+	}
+}
+
+// SR-5342 criterion 92485600: any other failure, or a success, names no
+// replacing reads.
+// TestCase 982f9d28-d01a-4e39-a7ba-1a7fc6f8ef66
+func TestEpicBriefingNamesNoReplacingReadsUnlessTheRouteIsMissing(t *testing.T) {
+	noReads := func(t *testing.T, label, text string) {
+		t.Helper()
+		for _, read := range []string{"modernpath epics get", "review-bundle", "modernpath traces list"} {
+			if strings.Contains(text, read) {
+				t.Errorf("%s names a replacing read %q:\n%s", label, read, text)
+			}
+		}
+	}
+
+	var seen []*http.Request
+	epicBriefingServer(t, 200, epicBriefingAnswer, &seen)
+	out, err := runRoot(t, "epics", "briefing", "476", "--path", "cmd/epics.go")
+	if err != nil {
+		t.Fatalf("success: %v", err)
+	}
+	noReads(t, "success", out)
+
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   string
+	}{
+		{404, `{"error":"Epic not found"}`, "Epic briefing (server 404): Epic not found\nRun 'modernpath status' to check the System binding."},
+		{401, `{"error":"Unauthorized"}`, "server rejected the session token"},
+		{500, `{"error":"Internal Server Error"}`, "Epic briefing (server 500): Internal Server Error"},
+		{404, `<html>Not Found</html>`, "Epic briefing (server 404): this server has no Epic briefing read; it needs a newer Core"},
+		{404, ``, "Epic briefing (server 404): this server has no Epic briefing read; it needs a newer Core"},
+	} {
+		var seen []*http.Request
+		epicBriefingServer(t, tc.status, tc.body, &seen)
+		out, err := runRoot(t, "epics", "briefing", "476", "--path", "cmd/epics.go")
+		label := fmt.Sprintf("server %d %q", tc.status, tc.body)
+		if err == nil {
+			t.Fatalf("%s: the command did not fail; output:\n%s", label, out)
+		}
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: message %q does not say %q", label, err.Error(), tc.want)
+		}
+		if strings.Contains(err.Error(), "older than this CLI") {
+			t.Errorf("%s: reads as an older server: %q", label, err.Error())
+		}
+		noReads(t, label, err.Error()+"\n"+out)
 	}
 }

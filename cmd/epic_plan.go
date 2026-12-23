@@ -127,13 +127,22 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				path := epicScopedPath(env, id, op.suffix)
+				suffix, method := op.suffix, op.method
+				// SR-5337 (Epic 619): the save's dry run is its own route.
+				dryRun := false
+				if op.name == "save" {
+					dryRun, _ = cmd.Flags().GetBool("dry-run")
+				}
+				if dryRun {
+					suffix, method = "/plan/dry-run", "POST"
+				}
+				path := epicScopedPath(env, id, suffix)
 				var status int
 				var response map[string]any
-				if op.method == "GET" {
+				if method == "GET" {
 					status, response, err = env.get(path)
 				} else {
-					status, response, err = env.write(op.method, path, payload)
+					status, response, err = env.write(method, path, payload)
 				}
 				if err != nil {
 					return err
@@ -156,6 +165,9 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 				data, ok := response["data"].(map[string]any)
 				if !ok {
 					return fmt.Errorf("Epic plan response is missing its data object")
+				}
+				if dryRun {
+					return writePlanDryRun(cmd, data)
 				}
 				if op.name == "show" {
 					allowed := []string{"id", "system_id", "process_status", "plan", "implementation_approval", "completion_approval", "versions", "suggested_plan", "source_files", "modernization"}
@@ -180,6 +192,7 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 		}
 		if op.input {
 			command.Flags().String("file", "-", "Plan JSON file, or - for standard input")
+			command.Flags().Bool("dry-run", false, "Name every requirement another Initiative or Epic holds and whether the save would succeed; save nothing")
 		}
 		if op.method != "GET" {
 			reasonHelp := "Optional comment on the change or decision"
@@ -398,10 +411,8 @@ the Now plan again.
 
 save accepts proposed requirement content while the Epic is PROPOSED. The server
 completes omitted content from current records, assigns missing criterion/Trace
-identities, and reads the saved plan back through show. A check keeps its ID by
-name: a check sent without an ID takes the ID of the saved check with the same
-trimmed name, and a new name gets a new ID. Two checks with the same name, or a
-check ID another check already has, are refused. Verification declares every
+identities, and reads the saved plan back through show. A project check needs
+no id. Verification declares every
 active criterion, project check, required test and boundary. Use decisions: [] when
 there are no declared human decisions.
 
@@ -445,7 +456,7 @@ and audit after an uncertain nonterminal response.
 
 var epicPlanOperationHelp = map[string]string{
 	"show":                     "Read current saved plan, approvals and surviving accepted versions. Select additional fields, such as plan or modernization, with --fields or --full.",
-	"save":                     "Save proposed content from --file while the Epic is PROPOSED. Read it back before review and human approval. verification needs one obligation per active criterion, a verifies trace from each declared test to its criterion, and an obligation for each applicable boundary; epics gates check --phase plan-ready reports each break (see epics plan --help). A removal Epic lists the published requirements it retires as \"retire\": [{\"kind\", \"id\", \"reason\"}] and removes their traces through remove_traces (see epics plan --help).",
+	"save":                     "Save proposed content from --file while the Epic is PROPOSED. --dry-run saves nothing: it takes the planning lock (waiting behind other planning writes), runs the save's checks and prints Would save., or one line per conflict naming each plan requirement another Initiative covers and each retire entry or criterion another Epic holds, with its owning Initiative or Epic; --json prints the server's answer {would_save, conflicts}. Any other refusal of the save is printed as the save's error. Read it back before review and human approval. verification needs one obligation per active criterion, a verifies trace from each declared test to its criterion, and an obligation for each applicable boundary; epics gates check --phase plan-ready reports each break (see epics plan --help). A removal Epic lists the published requirements it retires as \"retire\": [{\"kind\", \"id\", \"reason\"}] and removes their traces through remove_traces (see epics plan --help).",
 	"approve-implementation":   "Apply the human's explicit implementation decision to the current saved plan after its separate review. The server rechecks current state and acquires ownership atomically. Use --reason with the explicit USER: decision and optional --agent. Moves to IN_PROGRESS.",
 	"return-to-planning":       "Withdraw implementation approval and release ownership under any authorized workspace member’s account. --reason must begin USER:. Repeat --carry-decision <id> to keep a decision and its answer. Return clears current proof for each published criterion whose approved meaning differs from its published meaning; unchanged criterion proof remains current. Obtain a new plan review and implementation approval, then retest each changed published criterion. DONE stays closed.",
 	"submit-review":            "Check completion-review readiness and submit current implementation for the separate human completion decision. The submitting member must hold every affected active requirement.",
@@ -480,4 +491,54 @@ func epicScopedPath(env *cliEnv, id int64, suffix string) string {
 		separator = "&"
 	}
 	return fmt.Sprintf("/api/work/epics/%d%s%ssystem_id=%d", id, suffix, separator, env.SystemID)
+}
+
+// writePlanDryRun prints a plan save dry run (SR-5337): Would save., or one
+// line per conflict naming the requirement and its owning Initiative or Epic.
+// --json prints the server's answer.
+func writePlanDryRun(cmd *cobra.Command, data map[string]any) error {
+	if machine, _ := cmd.Flags().GetBool("json"); machine {
+		return writeCommandJSON(cmd, data)
+	}
+	wouldSave, valid := data["would_save"].(bool)
+	conflicts, listed := data["conflicts"].([]any)
+	if !valid || !listed {
+		return fmt.Errorf("plan save dry run response is missing would_save or conflicts")
+	}
+	out := cmd.OutOrStdout()
+	if wouldSave && len(conflicts) == 0 {
+		fmt.Fprintln(out, "Would save.")
+		return nil
+	}
+	epic := func(value any) string {
+		if n, ok := numberAsInt(value); ok {
+			return fmt.Sprintf("Epic %d", n)
+		}
+		return "standalone work"
+	}
+	for _, raw := range conflicts {
+		conflict, _ := raw.(map[string]any)
+		switch str(conflict, "code") {
+		case "already_on_roadmap":
+			fmt.Fprintf(out, "%s %s is covered by Initiative %q (%s).\n", str(conflict, "kind"), str(conflict, "id"), terminalLine(str(conflict, "initiative_title")), str(conflict, "initiative_id"))
+		case "requirement_owned":
+			fmt.Fprintf(out, "retire %s %s is owned by %s.\n", str(conflict, "kind"), str(conflict, "id"), epic(conflict["epic_id"]))
+		case "requirement_in_progress":
+			fmt.Fprintf(out, "retire %s %s is in progress in %s.\n", str(conflict, "kind"), str(conflict, "id"), epic(conflict["epic_id"]))
+		case "criterion_has_other_owner":
+			owner, _ := conflict["owner"].(map[string]any)
+			holder := strings.TrimSpace(str(owner, "kind") + " " + str(owner, "id"))
+			if _, ok := numberAsInt(owner["epic_id"]); ok {
+				if holder == "" {
+					holder = epic(owner["epic_id"])
+				} else {
+					holder += " in " + epic(owner["epic_id"])
+				}
+			}
+			fmt.Fprintf(out, "criterion %s is held by %s.\n", str(conflict, "criterion_id"), holder)
+		default:
+			fmt.Fprintf(out, "%s: %s\n", terminalLine(str(conflict, "code")), terminalLine(fmt.Sprint(conflict)))
+		}
+	}
+	return nil
 }

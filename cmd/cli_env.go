@@ -45,6 +45,10 @@ type credentialError struct {
 	// expired marks a token past its expiry, which outage mode can still
 	// carry while the server is unreachable (REQ-CROSS-536 AC5).
 	expired bool
+	// refresh is the failed refresh behind an expired credential, nil when
+	// none was tried (no refresh token or no known issuer). SR-5340: prepare
+	// reads it to tell a refused refresh from a network or server failure.
+	refresh error
 }
 
 func (e credentialError) Error() string { return e.err.Error() }

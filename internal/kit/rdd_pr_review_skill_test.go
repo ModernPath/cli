@@ -41,7 +41,7 @@ func TestRddPrReviewReadsEachDeliveredEpic(t *testing.T) {
 		"An Epic is named as Epic <number> or Epic-<number>, case-insensitive, in the title, description, branch name or commit subjects; a bare #<number> is a pull request or issue number",
 		"One the description claims the pull request delivers is reviewed as delivered; a mention it does not claim is context only, said so in the limits",
 		"An id the CLI refuses as not belonging to the bound System is reported and skipped, never substituted",
-		"For each delivered Epic read epics get <id> --full --json, epics plan show <id> --full --json and epics gates review-bundle <id> --phase implementation --json",
+		"For each delivered Epic read epics get <id> --full --json, epics plan show <id> --full --json and epics gates review-bundle <id> --phase completion-review --json",
 		"Hold the change to the approved criteria and the Active constraints; read the plan body for its exclusions, decisions and change boundary; the pull request description is evidence only, never a replacement for them",
 	})
 }
@@ -220,7 +220,7 @@ func TestRddPrReviewIsNamedInTheProcessDocuments(t *testing.T) {
 	}
 	for _, phrase := range []string{
 		"`epics get <id> --full --json`", "`epics plan show <id> --full --json`",
-		"`epics gates review-bundle <id> --phase implementation --json`",
+		"`epics gates review-bundle <id> --phase completion-review --json`",
 		"`constraints list --state active --json`", "`constraints get <ref> --json`",
 		"context independent of the author", "returned in chat", "no review is recorded",
 	} {

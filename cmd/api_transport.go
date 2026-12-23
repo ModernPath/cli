@@ -147,6 +147,8 @@ func (e *cliEnv) sendOnce(method, apiPath string, payload any) (int, map[string]
 			decoded = map[string]any{"error": map[string]any{"reason": "no body"}}
 		}
 	}
+	// SR-42b8c3af (Epic 618): a route-not-found 404 keeps the method and path.
+	markRouteNotFound(method, apiPath, resp.StatusCode, decoded)
 	// REQ-CROSS-380: the reference rides the body so every formatter — all of
 	// them route through serverRefusal — can cite it.
 	if decoded != nil && resp.StatusCode >= 300 {

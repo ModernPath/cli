@@ -221,6 +221,30 @@ func epicCheckGitProvenance(override string, explicit bool) (map[string]any, err
 
 // epicGateOperationHelp is the long help of a gates subcommand that has one.
 var epicGateOperationHelp = map[string]string{
+	// SR-5330 (Epic 617): which readiness a reviewer reads.
+	"review-bundle": `Read current content and evidence for separate review.
+
+Without --phase the answer is the review snapshot. With --phase it also holds
+the Epic, its reviews, the readiness of that phase and the source files:
+
+  plan-ready         the readiness a plan review reads
+  implementation     implementation is the entry readiness before implementation
+                     approval; it expects a PROPOSED Epic
+  completion-review  completion-review is the readiness an implementation review
+                     reads; the review is still recorded with phase implementation
+  completion         the readiness before completion approval
+
+review.test_cases holds the TestCase of each criterion obligation and project
+check, keyed by TestCase UUID. review.missing_test_cases lists each one the
+bundle could not include, in plan order, including a criterion whose id is
+missing or not a UUID, with its index in its plan list (counted from 1) and
+the reason: no_test_case, not_found or other_system.
+
+With --phase, epic.shared_context equals the shared_context of epics get
+when the Epic has one, and is null when it has none (epics get then shows
+{}). epic.shared_context, review.planning_contexts and
+review.impact_assessment are always present: null (or, for
+planning_contexts, a null release and initiative) when the Epic has none.`,
 	// The finding shape is what Core.Planning.EpicPhaseRecords keeps.
 	"review": `Record an attributable independent plan or implementation review.
 

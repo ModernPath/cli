@@ -16,6 +16,7 @@ import (
 	"github.com/modernpath/cli/internal/api"
 	"github.com/modernpath/cli/internal/config"
 	"github.com/modernpath/cli/internal/kit"
+	"github.com/modernpath/cli/internal/zitadel"
 	"github.com/spf13/cobra"
 )
 
@@ -38,11 +39,22 @@ nothing up), unknown (the lookup failed) or off. After a failed lookup, a cache
 under 4 hours old that shows a newer release still gives newer, with reason
 lookup_failed. The update check is off, with reason ci or opt_out, when CI or
 MODERNPATH_NO_UPDATE_CHECK is set to any value except empty, 0, false, no or
-off.`,
+off.
+
+When the bound System is reachable, prepare also sends one read to each
+server feature the delivery loop relies on: the first page of the autopilot
+grant list and the Epic briefing of an Epic id no Epic has. The Server
+features: line and the server_features object of --json name each feature
+present (the route answered), missing (the server has no such route; the
+line says the server is older than this CLI and to update Core before
+relying on it) or unknown (the read failed or the System is not reachable).
+A missing feature adds no Next: line and does not change the exit status.`,
 	Args: cobra.NoArgs, RunE: runPrepare,
 }
 
-const prepareReadTimeout = 2 * time.Second
+// prepareReadTimeout bounds each read prepare sends; a variable so a test can
+// shrink it.
+var prepareReadTimeout = 2 * time.Second
 
 type prepareReport struct {
 	Actor                     string            `json:"actor,omitempty"`
@@ -65,9 +77,76 @@ type prepareReport struct {
 	ExportGeneratedAt         string            `json:"export_generated_at,omitempty"`
 	ObservedNewerDocumentEdit string            `json:"observed_newer_document_edit,omitempty"`
 	DocsDetail                string            `json:"docs_detail,omitempty"`
+	ServerFeatures            serverFeatures    `json:"server_features"`
 	Analysis                  string            `json:"analysis"`
 	AnalysisDetail            string            `json:"analysis_detail,omitempty"`
 	NextSteps                 []string          `json:"next_steps"`
+}
+
+// serverFeatures says whether the bound server has the operations the loop
+// relies on: present, missing or unknown (SR-c30652b1, Epic 618).
+type serverFeatures struct {
+	AutopilotGrantReads string `json:"autopilot_grant_reads"`
+	EpicBriefing        string `json:"epic_briefing"`
+}
+
+// briefingProbeEpicID is a valid Epic id no Epic has: a server with the
+// briefing route answers its "Epic not found" 404 (SR-c30652b1).
+const briefingProbeEpicID = 2147483647
+
+// probeServerFeatures sends one read probe per feature, each bounded by
+// prepareReadTimeout and never sent again after a 429.
+func probeServerFeatures(client *authenticatedClient, systemID int, report *prepareReport) {
+	report.ServerFeatures.AutopilotGrantReads = probeServerFeature(client, autopilotGrantsPath+"?"+autopilotFirstPage(systemID))
+	report.ServerFeatures.EpicBriefing = probeServerFeature(client, fmt.Sprintf("/api/work/epics/%d/briefing?system_id=%d", briefingProbeEpicID, systemID))
+}
+
+// probeServerFeature reads one route. Present: a 2xx answer, or a 404 with a
+// JSON body from the route's own controller (an error.code other than
+// route_not_found, or an error string). Missing: a route-not-found 404.
+// Unknown: everything else.
+func probeServerFeature(client *authenticatedClient, apiPath string) string {
+	resp, err := client.Get(client.baseURL + apiPath)
+	if err != nil {
+		return "unknown"
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return "present"
+	}
+	if resp.StatusCode != http.StatusNotFound {
+		return "unknown"
+	}
+	var body map[string]any
+	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body) != nil || body == nil {
+		return "unknown"
+	}
+	if isRouteNotFound(resp.StatusCode, body) {
+		return "missing"
+	}
+	switch problem := body["error"].(type) {
+	case string:
+		if problem != "" {
+			return "present"
+		}
+	case map[string]any:
+		if str(problem, "code") != "" {
+			return "present"
+		}
+	}
+	return "unknown"
+}
+
+// serverFeaturesText is prepare's Server features: line.
+func serverFeaturesText(features serverFeatures) string {
+	state := func(name, value string) string {
+		if value == "missing" {
+			// SR-c30652b1 criterion c4f41415: named here, with no Next line.
+			return name + " missing (the server is older than this CLI; update Core before relying on it)"
+		}
+		return name + " " + value
+	}
+	return "Server features: " + state("autopilot grant reads", features.AutopilotGrantReads) + ", " + state("Epic briefing", features.EpicBriefing)
 }
 
 // cliReleaseReport is the release status in the JSON report: latest and
@@ -124,7 +203,7 @@ func init() {
 }
 
 func runPrepare(cmd *cobra.Command, _ []string) error {
-	report := prepareReport{Session: "unknown", Access: "unknown", CLIVersion: Version, LatestCLI: "unknown", Kit: "unknown", DocsState: "unknown", DocsMetadata: "not_checked", Analysis: "unknown", NextSteps: []string{}}
+	report := prepareReport{Session: "unknown", Access: "unknown", CLIVersion: Version, LatestCLI: "unknown", Kit: "unknown", DocsState: "unknown", DocsMetadata: "not_checked", Analysis: "unknown", NextSteps: []string{}, ServerFeatures: serverFeatures{AutopilotGrantReads: "unknown", EpicBriefing: "unknown"}}
 	// Epic 422: the release lookup starts first and runs alongside the other
 	// checks, for up to 3 seconds (decision 23). Every path waits for it
 	// before it lists its Next: lines, so a folder with no connected
@@ -253,6 +332,26 @@ func checkPrepareSession(root string, cfg *config.Config, report *prepareReport)
 		localDocsState(root, cfg, report)
 		return []string{"modernpath auth status"}
 	}
+	// SR-5340: an expired credential is refreshed first through the same step
+	// every other command runs, so prepare does not ask for a sign-in that the
+	// next command would not need.
+	if expiry := storedExpiry(auth); !expiry.IsZero() && !expiry.After(time.Now()) {
+		fresh, err := ensureFreshCredential(&cliEnv{Root: root, APIURL: report.Server}, auth, time.Now())
+		var ce credentialError
+		switch {
+		case err == nil:
+			auth = fresh
+		case errors.As(err, &ce) && ce.refresh != nil && !zitadel.RefreshRefused(ce.refresh):
+			// A network or server failure: the credential may still renew.
+			report.Session = "unknown"
+			report.Actor = auth.Actor
+			report.SessionDetail = fmt.Sprintf("stored credential expired and could not be refreshed: %v", ce.refresh)
+			localDocsState(root, cfg, report)
+			return []string{"modernpath auth status"}
+		}
+		// A refused refresh or no refresh token falls through to the expired
+		// report and the sign-in Next line.
+	}
 	var steps []string
 	st := evaluateAuthStatusAt(report.Server, cfg.SystemID, auth, true, time.Now())
 	report.Actor = st.Actor
@@ -289,7 +388,11 @@ func checkPrepareSession(root string, cfg *config.Config, report *prepareReport)
 
 	localDocsState(root, cfg, report)
 	if report.Access == "reachable" {
-		checkLiveDocuments(&authenticatedClient{client: &http.Client{Timeout: prepareReadTimeout}, token: auth.Token, baseURL: report.Server}, cfg.SystemID, report)
+		probes := &authenticatedClient{client: &http.Client{Timeout: prepareReadTimeout}, token: auth.Token, baseURL: report.Server}
+		checkLiveDocuments(probes, cfg.SystemID, report)
+		// SR-c30652b1 (Epic 618): only a reachable System is probed; a missing
+		// feature adds no Next line and leaves the exit status alone.
+		probeServerFeatures(probes, cfg.SystemID, report)
 		checkPrepareAnalysis(cfg, report)
 	}
 	if report.DocsState == "newer_edits" || report.DocsState == "missing" {
@@ -476,6 +579,7 @@ func writePrepare(cmd *cobra.Command, report prepareReport) error {
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "Session: %s (%s)\n", report.Session, report.Actor)
 	fmt.Fprintf(out, "Server: %s\nSystem: %d %s (%s)\n", report.Server, report.SystemID, report.SystemName, report.Access)
+	fmt.Fprintln(out, serverFeaturesText(report.ServerFeatures))
 	kitText := report.Kit
 	if kitText == "not_installed" {
 		kitText = "not installed"

@@ -373,11 +373,11 @@ func membershipFailure(status int, body map[string]any) error {
 				return fmt.Errorf("requirement membership refused (HTTP %d): %s for %s:%s", status, code, kind, id)
 			}
 		}
-		return errors.New(withBindingHint(status, fmt.Sprintf("requirement membership refused (HTTP %d): %s", status, code)))
+		return errors.New(withBindingHint(status, body, fmt.Sprintf("requirement membership refused (HTTP %d): %s", status, code)))
 	case "selected_requirement_held", "requirement_linked_to_epic":
 		return heldRequirementFailure(status, code, body)
 	}
-	return errors.New(withBindingHint(status, fmt.Sprintf("requirement membership refused (HTTP %d)", status)))
+	return errors.New(withBindingHint(status, body, fmt.Sprintf("requirement membership refused (HTTP %d)", status)))
 }
 
 // heldRequirementFailure names a requirement that an in-place Epic took and

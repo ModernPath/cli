@@ -21,7 +21,13 @@ func newRequirementUpdateCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Long: `Update draft content from a JSON object using --file or --file - for stdin.
 Accepts every content field supported by requirements create, including context,
 and optional criteria and traces arrays. Omission preserves each array; a supplied
-array replaces its editable set, and [] clears it. Trace relations are implements,
+array replaces its editable set, and [] clears it. An edit that would retire a
+criterion (left out, or sent as retired or superseded), remove or change a trace,
+or clear a current test result needs --dry-run first and then --digest: the dry
+run prints what the edit would retire, remove and clear and a digest, and writes
+nothing; write the same file with --digest <digest>. Without a digest such an
+edit is refused as dry_run_required; after the records change it is refused as
+dry_run_outdated, so run the dry run again. Trace relations are implements,
 verifies, derives and relates; proof and modernizes traces cannot be edited. Content edits require unowned,
 never-published PROPOSED, BLOCKED, DEFERRED or standalone IN_PROGRESS
 requirements. Standalone IN_PROGRESS drafts have revision 0 and no active Epic
@@ -58,13 +64,19 @@ or user_requirement_id, scenario_id and supporting_system_requirement_ids.
 A no-UR reason never waives current proof; human completion remains separate.
 Completion publishes an immutable version and increments revision once. Retrying an
 unowned DONE UUID returns unchanged without new approval or fabricated history.
-UUIDs require --kind user or system; an exact display reference infers its kind.`,
+UUIDs require --kind user or system; an exact display reference infers its kind.
+
+Example: modernpath requirements update SR-12-0 --dry-run --file edit.json
+Example: modernpath requirements update SR-12-0 --file edit.json --digest sha256:<the digest the dry run printed>`,
 	}
 	command.Flags().String("kind", "", "requirement kind for UUIDs: user or system")
 	command.Flags().String("file", "", "requirement content JSON file, or - for stdin (required)")
 	command.Flags().String("reason", "", "explanation recorded in the Audit Trail (required for new completion)")
 	addReleaseChoiceFlag(command)
 	command.Flags().Bool("json", false, "emit the update receipt as JSON")
+	// SR-5335, SR-5336 (Epic 619): preview a draft edit, then write it with its digest.
+	command.Flags().Bool("dry-run", false, "print what the edit would retire, remove and clear and its digest; write nothing")
+	command.Flags().String("digest", "", "the digest a dry run of the same edit printed; needed when the edit retires, removes, changes or clears")
 	_ = command.MarkFlagRequired("file")
 	command.RunE = func(cmd *cobra.Command, args []string) error {
 		kind, _ := cmd.Flags().GetString("kind")
@@ -89,6 +101,17 @@ UUIDs require --kind user or system; an exact display reference infers its kind.
 		payload, err := readObjectInput(cmd, path)
 		if err != nil {
 			return err
+		}
+		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		digest, _ := cmd.Flags().GetString("digest")
+		if dryRun && cmd.Flags().Changed("digest") {
+			return fmt.Errorf("--digest is for the write; leave it out with --dry-run")
+		}
+		if _, lifecycle := payload["work_status"]; dryRun && lifecycle {
+			return fmt.Errorf("a dry run previews a draft edit; leave work_status out of the file")
+		}
+		if cmd.Flags().Changed("digest") && strings.TrimSpace(digest) == "" {
+			return fmt.Errorf("--digest must be the digest the dry run printed")
 		}
 		completion := payload["work_status"] == "DONE"
 		starting := payload["work_status"] == "IN_PROGRESS"
@@ -135,6 +158,12 @@ UUIDs require --kind user or system; an exact display reference infers its kind.
 			return fmt.Errorf("requirement update requires a bound System")
 		}
 		route := fmt.Sprintf("/api/v1/systems/%d/requirements/%s/%s", env.SystemID, kind, url.PathEscape(id))
+		if dryRun {
+			return requirementUpdateDryRun(cmd, env, route+"/dry-run", payload)
+		}
+		if strings.TrimSpace(digest) != "" {
+			payload["digest"] = strings.TrimSpace(digest)
+		}
 		status, body, err := env.write("PATCH", route, payload)
 		if err != nil {
 			return err
@@ -143,6 +172,10 @@ UUIDs require --kind user or system; an exact display reference infers its kind.
 			if status == 409 {
 				if err := releaseChoiceRequired(body); err != nil {
 					return err
+				}
+				// SR-5336: name the dry run to run with the same file.
+				if problem, ok := body["error"].(map[string]any); ok && str(problem, "reason") == "dry_run_required" {
+					return fmt.Errorf("%w\nRun: %s", serverRefusal("requirement update refused", status, body), dryRunCommand(args[0], kind, isUUID, path))
 				}
 			}
 			return serverRefusal("requirement update refused", status, body)
@@ -422,5 +455,79 @@ func validateProposalSelection(payload map[string]any) error {
 	if !requirementUUIDPattern.MatchString(str(payload, "proposal_id")) || !hasGeneration || !valid || generation <= 0 {
 		return fmt.Errorf("proposal_id and positive proposal_generation must be supplied together")
 	}
+	return nil
+}
+
+// dryRunCommand is the dry run of the same edit, as the operator runs it.
+func dryRunCommand(target, kind string, isUUID bool, file string) string {
+	command := "modernpath requirements update " + target
+	if isUUID {
+		command += " --kind " + kind
+	}
+	return command + " --dry-run --file " + file
+}
+
+// requirementUpdateDryRun sends the edit to the dry-run route (SR-5335) and
+// prints the requirement as it stands, the summary, one line per item and the
+// digest to write with; --json prints the server's answer.
+func requirementUpdateDryRun(cmd *cobra.Command, env *cliEnv, route string, payload map[string]any) error {
+	status, body, err := env.write("POST", route, payload)
+	if err != nil {
+		return err
+	}
+	if status < 200 || status >= 300 {
+		return serverRefusal("requirement update dry run refused", status, body)
+	}
+	data, ok := body["data"].(map[string]any)
+	if !ok || data["dry_run"] != true || !strings.HasPrefix(str(data, "digest"), "sha256:") {
+		return fmt.Errorf("requirement update dry run response does not confirm a dry run with a digest")
+	}
+	if machine, _ := cmd.Flags().GetBool("json"); machine {
+		return writeCommandJSON(cmd, data)
+	}
+	items := func(key string) []map[string]any {
+		raw, _ := data[key].([]any)
+		list := make([]map[string]any, 0, len(raw))
+		for _, entry := range raw {
+			if item, ok := entry.(map[string]any); ok {
+				list = append(list, item)
+			}
+		}
+		return list
+	}
+	text := func(item map[string]any, key string) string {
+		switch value := item[key].(type) {
+		case string:
+			return terminalLine(value)
+		case json.Number:
+			return value.String()
+		case float64:
+			return strconv.FormatFloat(value, 'f', -1, 64)
+		case nil:
+			return ""
+		default:
+			return terminalLine(fmt.Sprint(value))
+		}
+	}
+	retired, removed, changed, cleared := items("criteria_retired"), items("traces_removed"), items("traces_changed"), items("results_cleared")
+	out := cmd.OutOrStdout()
+	fmt.Fprintf(out, "Requirement %s: %s (%s, revision %s, updated %s).\n", text(data, "id"), text(data, "title"), text(data, "work_status"), text(data, "revision"), text(data, "updated_at"))
+	fmt.Fprintf(out, "Would retire %d criteria, remove %d traces and clear %d test results.\n", len(retired), len(removed), len(cleared))
+	for _, c := range retired {
+		fmt.Fprintf(out, "retire criterion %s (position %s): %s\n", text(c, "id"), text(c, "position"), text(c, "statement"))
+	}
+	trace := func(verb string, t map[string]any) {
+		fmt.Fprintf(out, "%s trace %s: %s %s %s %s %s\n", verb, text(t, "id"), text(t, "source_type"), text(t, "source_id"), text(t, "link_kind"), text(t, "target_type"), text(t, "target_id"))
+	}
+	for _, t := range removed {
+		trace("remove", t)
+	}
+	for _, t := range changed {
+		trace("change", t)
+	}
+	for _, r := range cleared {
+		fmt.Fprintf(out, "clear test results of criterion %s and test case %s\n", text(r, "criterion_id"), text(r, "test_case_id"))
+	}
+	fmt.Fprintf(out, "Write with --digest %s.\n", terminalLine(str(data, "digest")))
 	return nil
 }

@@ -212,6 +212,8 @@ func sendPlanningImageRequest(env *cliEnv, method, path string, body []byte, con
 		if ref := resp.Header.Get("x-request-id"); ref != "" && str(refusal, "request_id") == "" {
 			refusal["request_id"] = ref
 		}
+		// SR-42b8c3af (Epic 618): classified as the transport classifies.
+		markRouteNotFound(method, path, status, refusal)
 		return status, nil, serverRefusal("planning image request", status, refusal)
 	}
 	if strings.HasSuffix(strings.SplitN(path, "?", 2)[0], "/blob") {
