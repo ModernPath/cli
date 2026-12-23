@@ -2752,8 +2752,11 @@ traces of every entity of the type, one page per request. It lists active
 traces; `--status stale` or `--status all` lists the stale traces too. Each row
 is `id`, `source`, `relation` and `target`, in the text output and with
 `--json`; `id` is the id of the trace as the server returned it, and each text
-line starts with `id=`. Trace
-reads are filtered to the System bound to the checkout. Requirement and test-case detail reads
+line starts with `id=`. For a source file, the text shows the stored repository
+and path, for example `target=source_file:app/lib/x.ex`. Use `--json` to keep
+the file ID alongside `repository_key`, `path` and `label`. Older servers and
+files that cannot be resolved in the bound System return only the type and ID.
+Trace reads are filtered to the System bound to the checkout. Requirement and test-case detail reads
 also verify the entity belongs to that System. `traces list
 --relation` takes `implements`, `verifies`, `derives`, `relates` or
 `modernizes`; a `modernizes` trace's target is a legacy requirement in another

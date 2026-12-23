@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `traces list` shows the repository and path for source files when Core
+  supplies them. Use `--json` for the file ID and the new `repository_key`,
+  `path` and `label` fields. Older servers continue to show file IDs.
 - `autopilot list`, `get` and `check` recover and verify recorded grants in a
   fresh CLI session. They require a Core version serving the corresponding grant
   read routes. Confirm a discovered grant before resuming under it.

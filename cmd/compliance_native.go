@@ -646,7 +646,12 @@ func writeNativePage(cmd *cobra.Command, data map[string]any, key string, select
 			value := fmt.Sprint(item[k])
 			if k == "source" || k == "target" {
 				if endpoint, ok := item[k].(map[string]any); ok {
-					value = fmt.Sprint(endpoint["type"]) + ":" + fmt.Sprint(endpoint["id"])
+					// SR-1609: older servers and unresolved files only supply the ID.
+					name := fmt.Sprint(endpoint["id"])
+					if label, ok := endpoint["label"].(string); endpoint["type"] == "source_file" && ok && label != "" {
+						name = terminalLine(label)
+					}
+					value = fmt.Sprint(endpoint["type"]) + ":" + name
 				}
 			}
 			parts = append(parts, k+"="+value)

@@ -388,6 +388,47 @@ func TestTraceListWithoutEntityIDReadsEveryEntityOfTheType(t *testing.T) {
 	})
 }
 
+// SR-1609: both directions use the file label in text and retain the ID in JSON.
+func TestTraceListSourceFileLabels(t *testing.T) {
+	const page = `{"data":{"items":[
+		{"id":"t1","source":{"type":"system_requirement","id":"r"},"relation":"implements","target":{"type":"source_file","id":"code","repository_key":"app","path":"lib/x.ex","label":"app/lib/x.ex"}},
+		{"id":"t2","source":{"type":"source_file","id":"test","repository_key":"app","path":"test/x_test.exs","label":"app/test/x_test.exs"},"relation":"verifies","target":{"type":"system_requirement","id":"r"}},
+		{"id":"t3","source":{"type":"system_requirement","id":"r"},"relation":"implements","target":{"type":"source_file","id":"missing"}}
+	],"next_cursor":null}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(page))
+	}))
+	defer server.Close()
+	run := func(args ...string) string {
+		t.Helper()
+		list := newTraceListCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+		list.SetArgs(append([]string{"--entity-type", "system_requirement"}, args...))
+		var out bytes.Buffer
+		list.SetOut(&out)
+		if err := list.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+
+	want := "id=t1  relation=implements  source=system_requirement:r  target=source_file:app/lib/x.ex\n" +
+		"id=t2  relation=verifies  source=source_file:app/test/x_test.exs  target=system_requirement:r\n" +
+		"id=t3  relation=implements  source=system_requirement:r  target=source_file:missing\n"
+	if got := run(); got != want {
+		t.Errorf("rows =\n%s\nwant\n%s", got, want)
+	}
+	var response, got map[string]any
+	if err := json.Unmarshal([]byte(page), &response); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(run("--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, response["data"]) {
+		t.Errorf("JSON page changed: %v", got)
+	}
+}
+
 // TestCase d8346f4e-a9b9-45b1-bfc8-aadc64f65a7e
 func TestTraceListShowsTheIDOfEachTrace(t *testing.T) {
 	const first, second = "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666"
