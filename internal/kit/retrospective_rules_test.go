@@ -510,7 +510,9 @@ func TestProcessKeepsSingleSessionStoreAuthorityWithoutDelegatedHandbacks(t *tes
 func TestEveryStoreWriteIsReadBackAndComparedBeforeTheNextStep(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopAgents(t, root), []string{
-		"After each write to the store, and before the next step, read the written record back, compare it with what was sent and confirm that",
+		// Epic 622 (SR-5400): a write whose answer holds the stored record is its own read-back.
+		"A write whose answer holds the stored record counts as its read-back: compare the answer with what was sent before the next step",
+		"read the record back and confirm the expected Epic",
 	}, nil)
 }
 

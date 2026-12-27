@@ -5,7 +5,7 @@ description: Enter a product-delivery session, confirm scope and current authori
 
 # Enter the delivery session
 
-Read the consuming project's root `AGENTS.md`, `.modernpath/rdd/AGENTS.md`, and `.modernpath/rdd/references/shared-gates.md`, and look up exact command syntax in `.modernpath/cli-reference.md` as needed. Run the project's session preparation command (such as `modernpath prepare`) from the connected repository before starting delivery work.
+Read the consuming project's root `AGENTS.md`, `.modernpath/rdd/AGENTS.md`, and `.modernpath/rdd/references/shared-gates.md`, and look up exact command syntax in `.modernpath/cli-reference.md` as needed. Run the project's session preparation command (such as `modernpath prepare`) from the connected repository before starting delivery work. When it prints a `Git:` line (the folder is not a Git checkout, or Git is not available), repeat that line once in the session report: branch, pull request and merge steps cannot run there, and never describe a local check as CI, a merge or a deployment.
 
 Meta-work (repository layout, build/review tooling, CI, deployment identity, or agent instructions that do not change customer-visible behavior) ends this route without creating delivery records; explain why the product loop does not apply.
 

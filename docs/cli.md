@@ -261,6 +261,22 @@ Run `modernpath install --dry-run --json` to see which instruction files the
 CLI will create (`created`), merge (`merged`) or leave to a shared owner
 (`aliased`). Repair any broken links the preview reports before installing.
 
+`modernpath install` compares each file it writes, and each instruction file
+whose managed block it merges or creates, with the bytes already on disk. Its
+first line stays `Installed N process and adapter files`, where N counts all of
+these files. The next line is `Added A, changed C, unchanged U, removed R.`.
+One line follows for each group with an added, changed or removed file, with
+its counts only: `skill <name>` (any copy of a kit skill), `adapter` (the
+managed blocks in `AGENTS.md`, `CLAUDE.md` and
+`.github/copilot-instructions.md`) or `guide` (the rest of the kit and the
+generated CLI reference), for example `skill rdd-start: changed 3`. A first
+install into a Git checkout still ends with its `Next:` line. `--json` keeps
+`written` and adds `added`, `changed` and `unchanged`, which together hold the
+written files and the merged or created adapter files. `--dry-run` uses the
+same classification: each kit-owned file `would be added`, `would be changed`
+or `would be unchanged`, and each instruction file its present wording followed
+by the class in parentheses.
+
 `modernpath prepare` reports the signed-in actor, bound System access, CLI
 version and release status, process-kit drift, local documentation export, live
 document edits and analysis status, then lists useful next commands. `--json`
@@ -298,6 +314,17 @@ out, was limited or got any other answer, or the System is not reachable). A
 missing feature reads `<feature> missing (the server is older than this CLI;
 update Core before relying on it)`. It adds no `Next:` line and does not change
 the exit status.
+
+`prepare` also reads whether the bound workspace root is inside a Git work
+tree (`git -C <root> rev-parse --is-inside-work-tree`, with the same two-second
+limit). The `git` field of `--json` is `checkout`, `none` (git runs but the
+root is not in a work tree), `unavailable` (git cannot run) or `unknown` (no
+bound root was read, as when no connected repository is found). For `none` the
+text output has one line after `Kit:`: `Git: no checkout at <root>; branch,
+pull request and merge steps are not available. A local test run is not CI, a
+merge or a deployment.`; for `unavailable` it starts `Git: not available`
+instead. A checkout prints no Git line. The Git state adds no `Next:` line and
+does not change the exit status.
 
 When a newer CLI release exists, `prepare` lists the upgrade command first,
 before `modernpath install` and `modernpath install --check`, even when the
@@ -815,9 +842,18 @@ The command-specific details below define identity fields and any exceptions.
   `requirement_kind`, `display_ref`), including when `--fields` selects content.
 - Text lists print a continuation hint to stderr when another page exists.
   Progress and warnings also go to stderr. Errors are reported once and exit
-  nonzero. Read commands never prompt. Write commands return a short receipt
-  identifying the affected resource and result; explicit content reads may
-  return complete content.
+  nonzero. Read commands never prompt. A write whose answer holds the stored
+  record counts as its read-back: compare the answer with what was sent and go
+  on without a separate read. These writes are `epics gates review` (with its
+  `resolutions` and `next_gate`), `epics gates resolve`, `epics gates decision`,
+  `epics gates declare-decision`, `epics gates confirm-removal`,
+  `epics build record` (with its `next_gate`), `evidence record` and
+  `backlog update`. Read the record again after an uncertain outcome (a timeout
+  or another non-2xx answer), when the answer differs from what was sent,
+  after `epics plan save`, and after the lifecycle transitions
+  `approve-implementation`, `submit-review`, `approve-completion`,
+  `return-to-implementation` and `return-to-planning`. Explicit content reads
+  may return complete content.
 
 #### Requirement references and identity
 
@@ -950,6 +986,45 @@ example IDs with the intended identities, including the UUID of the requirement
 being updated. The arrays replace the editable sets, so include links and criteria
 to retain.
 
+#### Add criteria and traces with `add_criteria` and `add_traces`
+
+The arrays criteria and traces replace their lists: a criterion or trace left
+out is retired or removed. To add without resending the lists, send `add_criteria` and
+`add_traces` instead. Their entries have the shape of `criteria` and `traces`
+entries; every criterion and trace the file does not name stays as it is.
+Add mode never retires or removes and needs no digest:
+
+```sh
+modernpath requirements update SR-12-0 --file add.json
+```
+
+```json
+{
+  "add_criteria": [
+    {"id": "44444444-4444-4444-8444-444444444444", "statement": "The item is archived", "position": 3}
+  ],
+  "add_traces": [
+    {"source_type": "test_case", "source_id": "22222222-2222-4222-8222-222222222222", "target_type": "criterion", "target_id": "44444444-4444-4444-8444-444444444444", "link_kind": "verifies"}
+  ]
+}
+```
+
+An entry without an ID, or with a new ID, is added. An `add_criteria` entry
+may name an existing criterion of the requirement only with its stored kind,
+`given`, `when`, `then` and `statement` and status `active`: it keeps the
+criterion, moves it to a new `position`, or makes a retired or superseded
+criterion active again. An `add_traces` entry may name an existing trace, by its
+ID or its endpoints, only with the same endpoints and link kind: it keeps the
+trace, or makes a removed trace live again with its own ID. Anything else is
+refused, with nothing written, as `criterion_exists` or `trace_exists`, and the
+refusal names the ID. A file cannot combine `add_criteria` or `add_traces` with
+`criteria` or `traces` (`invalid_requirement_content`). Sending the same entry
+again changes nothing only when it names an ID: an entry without an ID gets a
+new ID each time, so to retry an edit whose answer was lost, give each new
+criterion and trace its own UUID. A server older than this CLI refuses `add_criteria` and
+`add_traces` as `invalid_requirement_content` and writes nothing. To bring back
+what one edit retired or removed by mistake, use `requirements restore`.
+
 #### Preview an edit with `--dry-run`, then write it with `--digest`
 
 An edit that would retire a criterion (left out of `criteria`, or sent as
@@ -981,6 +1056,44 @@ write nothing. An edit that retires, removes, changes and clears nothing needs
 no digest, and neither does the update that applies an open proposal. A server
 older than this CLI answers that it has no dry-run route and nothing is
 written.
+
+#### Restore what one edit retired or removed with `requirements restore`
+
+When an edit retired criteria or removed traces by mistake, preview the
+restore, then write it with the dry run's digest:
+
+```sh
+modernpath requirements restore SR-12-0 --dry-run
+modernpath requirements restore SR-12-0 --digest sha256:<the digest the dry run printed> --reason "Undo the edit that dropped criterion 2"
+```
+
+The dry run (`POST /api/v1/systems/:system_id/requirements/:kind/:id/restore/dry-run`)
+uses the latest edit of the requirement that retired a criterion or removed a
+trace, or the edit whose audit event `--event <id>` names, and writes nothing.
+It prints `Restore from event <id> (<time>, by user <id>): <reason>`, then one
+line per criterion to reactivate, trace to revive, item already present (active
+or live again under its own ID), item it cannot restore (its row or an endpoint
+no longer exists, or the other end is a requirement a draft edit may not
+change), criterion and test case whose test results must run again, and record
+the edit added, which stays. It ends with `Restore with --digest <digest>.`
+`--json` prints the server's answer.
+
+Only what that edit retired or removed is restored, matched by ID, even when a
+later edit retired or removed it again. The restore
+(`POST .../restore`) makes each criterion active again with its stored text and
+revives each trace with its own ID, as one add-mode edit with one audit event
+that records the reason and the event it restored from. `governed_by` and
+`modernizes` links, content fields such as the title, and test results the edit
+cleared are never restored: run those tests again. Without a digest the restore
+is refused with `dry_run_required`, and when the records changed since the dry
+run with `dry_run_outdated`; both write nothing. When nothing is left to
+restore, the restore answers `unchanged` and records nothing. A requirement
+without such an edit, or an `--event` that is not one of its edits that retired
+or removed something, is refused with `no_relation_history`. The requirement
+must be one `requirements update` may edit; a published requirement uses
+`requirements proposal save`. A server older than this CLI has no restore
+route: the CLI says the server does not support `requirements restore` and
+exits non-zero.
 
 Content edits require unowned `PROPOSED`, `BLOCKED`, `DEFERRED` or standalone
 `IN_PROGRESS` requirements with revision 0 and no accepted version. Drafts in planning Epics can be edited.
@@ -1152,6 +1265,31 @@ A valid active replacement link must remain. Active Epic ownership or an open st
 The operation soft-deletes only the named link and records the authenticated actor and reason atomically.
 Other links and accepted snapshots remain unchanged. An identical retry returns `unchanged` without another audit entry.
 The CLI checks the selected Trace and requirement identities in the receipt.
+
+### Remove one test-file link of a TestCase
+
+```sh
+modernpath traces remove TRACE-UUID --test-case TESTCASE-UUID --reason "The test file was deleted" --json
+```
+
+The test-case form (`POST /api/v1/systems/:system_id/test-cases/:id/traces/:trace_id/remove`)
+removes one `verifies` link between the TestCase and a source file of the bound
+System, for example a test file that was deleted or moved. It keeps the
+TestCase, its other links, its criterion links and its test results, and records
+an audit event that names the TestCase, the file path, the reason and the actor.
+An identical retry returns `unchanged` without another audit entry. Any System
+member may remove a link, unless another person holds the work lock of a
+requirement whose criterion the TestCase verifies (`requirement_locked`). The
+removal is refused unless another active `verifies` link of the TestCase points
+to a source file that exists in the System (`test_source_trace_required`): a
+stale link or a link to a missing file does not count. Link the new test file
+first, or retire the TestCase instead. A trace that is not a `verifies` link between this
+TestCase and a source file is refused (`invalid_trace_removal`), and a TestCase
+or trace outside the System is `not_found`. `--test-case` cannot be combined
+with `--requirement` or `--kind`, and one of the two forms is required; both are
+checked before anything is sent. A server older than this CLI has no test-case
+route: the CLI says the server does not support removing a test-file link and
+exits non-zero.
 
 ### Obsolete an unpublished requirement
 
@@ -2644,7 +2782,57 @@ IDs, `reason`, `findings` and `scope_implemented`. Implementation review confirm
 scope with `scope_implemented: true`. Findings have `severity` (`material` or
 `note`) and a `description` that is not empty; the server assigns IDs and stores
 no other field of a finding. Resolutions reference `review_id` and `finding_id` with a
-reason. A decision definition stores its question once; answers reference its
+reason.
+
+`epics gates review` also records resolutions in the same write. Its file may
+hold `resolutions`, a list of up to 200 `{"review_id","finding_id","reason"}`
+items naming findings of earlier reviews of the same phase in the current
+planning cycle, and a note finding may hold `resolution`, a non-blank reason
+that disposes of that new note. The server stores a note's resolution as a
+resolution record of the new review's finding and the finding without the key;
+a material finding cannot carry one. Each is stored as the record
+`epics gates resolve` writes, with the signed-in person as its actor, after the
+review in input order. One stale or invalid item refuses the whole write and
+names the item's index (counted from 0) and its `review_id` and `finding_id`:
+`invalid_resolution` (a blank or non-string reason, or another key),
+`finding_not_found` (an unknown review, a review of the other phase or of an
+earlier planning cycle, or a finding the review does not hold),
+`finding_already_resolved` and `duplicate_items`; more than 200 items is
+`too_many_items`. A material finding with `resolution`, or a note whose
+`resolution` is blank or not a string, is refused with `invalid_review_finding`
+and the finding's index. The answer is the stored review with `resolutions`,
+the stored resolution records, and `next_gate`: the readiness report of the
+gate that follows for the Epic's status (PROPOSED gives `implementation`,
+IN_PROGRESS `completion-review`, IN_REVIEW `completion`), read after the write.
+`next_gate` records no gate check; read it instead of running a gate check or
+fetching a review bundle only to learn what is still missing. An Initiative
+round review takes no resolutions: record each disposition after it with
+`epics gates resolve`. When the answer does not list every resolution sent, a
+server without review resolutions handled it: record each missing one with
+`epics gates resolve`.
+
+The server publishes the review file's schema (Epic 624).
+`modernpath epics gates schema review --phase plan|implementation <epic-id>`
+prints `{"schema", "example"}` as JSON from
+`GET /api/work/epics/:id/review-schema?phase=`. The schema requires `phase`,
+`reviewer_context`, `criteria`, `obligations`, `reason`, `findings` and
+`scope_implemented`, lists `resolutions` as optional, and allows no other
+top-level field. The example holds every current criterion and obligation ID of
+the saved plan, `findings: []` and `scope_implemented: false`. Its
+`reviewer_context` (`<the context the review ran in>`) and `reason`
+(`<the review's conclusion>`) are placeholders: the server refuses either one
+with `incomplete_review` naming the field, so fill both before sending.
+`epics gates review` reads that schema for the file's phase and checks the file
+before it sends it. A missing or unknown `phase` is refused first. Each fault
+prints as `<field path>: <rule>`, such as `scope_implemented: required` or
+`findings[0].severity: must be one of material, note`, and nothing is sent. A
+file that passes is sent unchanged; the server still checks coverage, reviewer
+independence and the Epic's state. On a server without the schema route the
+command prints `The server has no review schema route; it is older than this
+CLI. The file is sent unchecked.` once and sends the file; any other failure
+of the schema read sends nothing and exits non-zero.
+
+A decision definition stores its question once; answers reference its
 existing decision ID and retain answer/source. No review uploads a presentation.
 Give each declared question a one-line title that names the choice (`title`, 1 to
 120 characters, no control character), and its alternatives in `options`, with
@@ -3181,7 +3369,8 @@ requirement or test case of the System and keeps any other reference, such as a
 pull-request number, as text. A record routed to an Epic is listed by
 `modernpath epics get <id> --fields backlog --json` (also under `--full`).
 The server preserves the original raiser and records the authenticated update
-actor and time in metadata. Read back with `backlog get <uuid> --full --json`.
+actor and time in metadata. The answer holds the stored record and counts as
+its read-back.
 This changes the backlog disposition, not an Epic approval or completion.
 Requires a server with the Backlog PATCH endpoint; older servers refuse the write.
 
@@ -3543,6 +3732,14 @@ with uncommitted changes, a missing or unreadable result file and results for
 more than 50 criteria. `--dry-run` prints the server's answer without writing;
 `--json` prints it with the local lists; `--agent <slug>` names the agent. A
 re-run of the same handoff keeps what is already written.
+
+A recorded build answers `next_gate`, the `completion-review` readiness
+`{epic_id, phase, ready, skills, blockers}` read after the build's writes. The
+text output ends with `Next gate: <phase> · ready: <true|false>` and one
+`- <code>: <message>` line per blocker; `--json` prints it as the server
+answered. A dry run answers no `next_gate`, and neither does an older server.
+The answer of `epics build record` holds the stored traces and results and
+counts as their read-back; `next_gate` records no gate check.
 
 In a linked git worktree without its own `.modernpath` folder, store commands
 use the main checkout's binding and credential, and `epics build record`

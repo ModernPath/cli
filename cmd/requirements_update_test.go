@@ -402,3 +402,95 @@ func TestRequirementUpdateForwardsNullableCriterionTextFromFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// SR-5401 (Epic 623), criterion f43d8976:
+// TestCase d67cf54d-8c7d-4cb7-b057-f8e073891692
+func TestRequirementsUpdateHelpAndGuideDescribeAddModeAndItsRefusals(t *testing.T) {
+	// The workspace helpers change the working folder; read the guides first.
+	guides := map[string]string{}
+	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
+		body, err := os.ReadFile(path)
+		// docs/cli.md lies outside this module; the core image tests the module
+		// alone. Its identical kit copy is always checked.
+		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		guides[path] = string(body)
+	}
+
+	// The add keys reach the server unchanged.
+	input := `{"add_criteria":[{"statement":"C holds","position":3}],"add_traces":[{"source_type":"test_case","source_id":"22222222-2222-4222-8222-222222222222","target_type":"criterion","target_id":"33333333-3333-4333-8333-333333333333","link_kind":"verifies"}]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var got, want map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		_ = json.Unmarshal([]byte(input), &want)
+		a, _ := json.Marshal(got)
+		b, _ := json.Marshal(want)
+		if r.Method != http.MethodPatch || string(a) != string(b) {
+			t.Errorf("request = %s %s", r.Method, a)
+		}
+		fmt.Fprint(w, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"system_requirement","display_ref":"SR-3-0","system_id":4,"title":"Existing","work_status":"PROPOSED","revision":0,"result":"updated"}}`)
+	}))
+	command := newRequirementUpdateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+	command.SetArgs([]string{"SR-3-0", "--file", "-"})
+	command.SetIn(strings.NewReader(input))
+	command.SetOut(&bytes.Buffer{})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+
+	// Completion cannot carry the add keys; nothing is sent.
+	command = newRequirementUpdateCommand(func() (*cliEnv, error) { t.Fatal("refused update loaded the workspace"); return nil, nil })
+	command.SetArgs([]string{"SR-3-0", "--file", "-"})
+	command.SetIn(strings.NewReader(`{"work_status":"DONE","source":"USER:yes","add_criteria":[{"statement":"x"}]}`))
+	if err := command.Execute(); err == nil {
+		t.Fatal("completion with add_criteria was accepted")
+	}
+
+	// A criterion_exists or trace_exists refusal prints the id it names.
+	for _, refusal := range []struct{ reason, id string }{
+		{"criterion_exists", "44444444-4444-4444-8444-444444444444"},
+		{"trace_exists", "55555555-5555-4555-8555-555555555555"},
+	} {
+		refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			fmt.Fprintf(w, `{"error":{"reason":%q,"id":%q,"message":"Record %s already exists."}}`, refusal.reason, refusal.id, refusal.id)
+		}))
+		command := newRequirementUpdateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, refusing, 4), nil })
+		command.SetArgs([]string{"SR-3-0", "--file", "-"})
+		command.SetIn(strings.NewReader(input))
+		err := command.Execute()
+		refusing.Close()
+		if err == nil || !strings.Contains(err.Error(), refusal.reason) || !strings.Contains(err.Error(), refusal.id) {
+			t.Fatalf("refusal = %v", err)
+		}
+	}
+
+	help, err := runRoot(t, "requirements", "update", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := map[string]string{"requirements update --help": help}
+	for path, body := range guides {
+		docs[path] = body
+	}
+	for name, text := range docs {
+		normalized := strings.Join(strings.Fields(text), " ")
+		for _, want := range []string{
+			"add_criteria", "add_traces",
+			"Add mode never retires or removes and needs no digest",
+			"criteria and traces replace their lists",
+			"criterion_exists", "trace_exists",
+		} {
+			if !strings.Contains(normalized, want) {
+				t.Errorf("%s does not say %q", name, want)
+			}
+		}
+	}
+}

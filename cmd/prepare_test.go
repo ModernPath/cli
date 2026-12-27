@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -626,5 +629,170 @@ func TestPrepareExplainsKitFailure(t *testing.T) {
 	text, report, err := preparedReport(t)
 	if err == nil || !strings.Contains(text, "parse .modernpath/skill-references.json") || !strings.Contains(fmt.Sprint(report["kit_error"]), "parse .modernpath/skill-references.json") {
 		t.Fatalf("no check diagnostic: %s %v", text, report)
+	}
+}
+
+// gitPrepareWorkspace is a bound workspace root outside every .modernpath
+// ancestor whose credential cannot be read, so prepare needs no server.
+// With checkout, the root is a new Git work tree.
+func gitPrepareWorkspace(t *testing.T, checkout bool) string {
+	t.Helper()
+	root := seedStatusWorkspace(t)
+	t.Chdir(root)
+	if err := config.WriteConfig(&config.Config{APIURL: "http://127.0.0.1:1", SystemID: 17}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".modernpath", "auth.json"), []byte(`{broken`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if checkout {
+		if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v %s", err, out)
+		}
+	}
+	return root
+}
+
+// successfulPrepareWorkspace is a bound workspace root whose every other
+// prepare check passes: an accepted credential, a reachable System, the
+// installed kit, a current docs export and the update check off. With
+// checkout, the root is a new Git work tree.
+func successfulPrepareWorkspace(t *testing.T, checkout bool) string {
+	t.Helper()
+	t.Setenv("MODERNPATH_NO_UPDATE_CHECK", "1")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/systems":
+			_, _ = w.Write([]byte(`[{"id":17,"name":"Example"}]`))
+		case "/api/systems/17/documents":
+			_, _ = w.Write([]byte(`{"data":{"documents":[{"id":2,"updated_at":"2026-10-18T12:00:00"}],"next_cursor":null}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	root := seedStatusWorkspace(t)
+	t.Chdir(root)
+	if err := os.MkdirAll(filepath.Join(root, ".modernpath", "example"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".modernpath", "example", "docs_push_manifest.json"), []byte(`{"generated_at":"2026-10-19T12:00:00Z"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.WriteConfig(&config.Config{APIURL: srv.URL, SystemID: 17, SystemName: "Example", SystemSlug: "example"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.WriteAuth(&config.Auth{Token: "test-token", Actor: "alice@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := kit.Install(root, kit.Generated{Target: cliReferenceTarget, Body: []byte(renderCLIReference(rootCmd))}); err != nil {
+		t.Fatal(err)
+	}
+	if checkout {
+		if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v %s", err, out)
+		}
+	}
+	return root
+}
+
+func gitLines(text string) []string {
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "Git:") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+const prepareGitAdvice = "; branch, pull request and merge steps are not available. A local test run is not CI, a merge or a deployment."
+
+// SR-5406
+// TestCase 9f9a851f-ccb9-4219-81e6-91e71c60a1a4
+func TestPrepareNamesAMissingGitCheckoutOnceAndKeepsItsExitStatus(t *testing.T) {
+	gitPath := os.Getenv("PATH")
+	gitPrepareWorkspace(t, true)
+	_, withCheckout, checkoutErr := preparedReport(t)
+
+	root := gitPrepareWorkspace(t, false)
+	text, report, err := preparedReport(t)
+	if report["git"] != "none" {
+		t.Fatalf("git = %v, want none", report["git"])
+	}
+	resolved, _ := filepath.EvalSymlinks(root)
+	lines := gitLines(text)
+	if len(lines) != 1 || (lines[0] != "Git: no checkout at "+root+prepareGitAdvice && lines[0] != "Git: no checkout at "+resolved+prepareGitAdvice) {
+		t.Fatalf("want exactly one Git line naming %s, got %q in:\n%s", root, lines, text)
+	}
+	if (err == nil) != (checkoutErr == nil) || !reflect.DeepEqual(report["next_steps"], withCheckout["next_steps"]) {
+		t.Fatalf("the Git state changed the exit or the Next lines: %v vs %v; %v vs %v", err, checkoutErr, report["next_steps"], withCheckout["next_steps"])
+	}
+
+	t.Setenv("PATH", "")
+	text, report, err = preparedReport(t)
+	lines = gitLines(text)
+	if report["git"] != "unavailable" || len(lines) != 1 || lines[0] != "Git: not available"+prepareGitAdvice {
+		t.Fatalf("git cannot run: git=%v lines=%q\n%s", report["git"], lines, text)
+	}
+	if (err == nil) != (checkoutErr == nil) || !reflect.DeepEqual(report["next_steps"], withCheckout["next_steps"]) {
+		t.Fatalf("git unavailable changed the exit or the Next lines: %v; %v", err, report["next_steps"])
+	}
+
+	// An otherwise successful prepare stays successful in a checkout,
+	// without one and without Git.
+	t.Setenv("PATH", gitPath)
+	for _, state := range []struct {
+		name     string
+		checkout bool
+		noGit    bool
+		git      string
+	}{{"checkout", true, false, "checkout"}, {"no checkout", false, false, "none"}, {"git unavailable", false, true, "unavailable"}} {
+		successfulPrepareWorkspace(t, state.checkout)
+		if state.noGit {
+			t.Setenv("PATH", "")
+		}
+		text, report, err := preparedReport(t)
+		if err != nil || report["git"] != state.git {
+			t.Fatalf("%s: an otherwise successful prepare must exit 0: err=%v git=%v\n%s", state.name, err, report["git"], text)
+		}
+		t.Setenv("PATH", gitPath)
+	}
+
+	// The unbound path has no bound root: git is unknown and no line prints.
+	t.Chdir(t.TempDir())
+	text, report, _ = preparedReport(t)
+	if report["git"] != "unknown" || len(gitLines(text)) != 0 {
+		t.Fatalf("an unbound folder: git=%v lines=%q", report["git"], gitLines(text))
+	}
+}
+
+// SR-5406
+// TestCase 6044ffcb-9902-43a9-b482-1824f1474807
+func TestPrepareInAGitCheckoutPrintsNoGitLineAndTheKitNamesTheGitLine(t *testing.T) {
+	gitPrepareWorkspace(t, true)
+	text, report, _ := preparedReport(t)
+	if report["git"] != "checkout" || len(gitLines(text)) != 0 {
+		t.Fatalf("a checkout: git=%v lines=%q", report["git"], gitLines(text))
+	}
+
+	read := func(asset string) string {
+		body, err := fs.ReadFile(kit.Assets(), asset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(body)), " ")
+	}
+	start := read("assets/rdd/skills/rdd-start/SKILL.md")
+	for _, phrase := range []string{"`Git:` line", "repeat that line once in the session report", "never describe a local check as CI, a merge or a deployment"} {
+		if !strings.Contains(start, phrase) {
+			t.Errorf("rdd-start lacks %q", phrase)
+		}
+	}
+	for _, skill := range []string{"rdd-epic-plan", "rdd-epic-complete"} {
+		if !strings.Contains(read("assets/rdd/skills/"+skill+"/SKILL.md"), "`modernpath epics gates schema review --phase <phase> <id>`") {
+			t.Errorf("%s does not name epics gates schema review", skill)
+		}
 	}
 }

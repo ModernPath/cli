@@ -482,3 +482,27 @@ func TestEpicSingleFindingResolutionPreservesScopeAndReason(t *testing.T) {
 		t.Fatalf("single resolution: %v requests=%d output=%s", err, requests, out.String())
 	}
 }
+
+// SR-5400 (Epic 622): epics gates review --help names resolutions, the note
+// resolution and next_gate.
+// TestCase 8bf22fc1-e43b-4094-b070-a104907d7a86
+func TestEpicGatesReviewHelpNamesResolutions(t *testing.T) {
+	group := newEpicGatesCommand(cliEnvLoad)
+	command, _, err := group.Find([]string{"review"})
+	if err != nil || command.Name() != "review" {
+		t.Fatalf("epics gates has no review command: err=%v", err)
+	}
+	help := strings.Join(strings.Fields(command.Long), " ")
+	for _, want := range []string{
+		`"resolutions": [{"review_id": "<earlier review UUID>", "finding_id": "<its finding UUID>", "reason": "<resolution>"}]`,
+		`{"severity": "note", "description": "<the note>", "resolution": "<its disposition>"}`,
+		"A material finding cannot carry a resolution",
+		"next_gate",
+		"finding_already_resolved",
+		"invalid_resolution",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("epics gates review --help does not say %q", want)
+		}
+	}
+}

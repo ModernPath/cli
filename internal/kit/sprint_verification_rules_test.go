@@ -236,7 +236,7 @@ func TestInstructionFilesAndCliReferenceNameTheVerificationRoles(t *testing.T) {
 			}
 		}
 		requireSprintPhrases(t, "the Epic build and verify row", verify, []string{
-			"Run the Epic's minimal tests; record actual criterion outcomes and read back `evidence latest`. The full run is the pull request's CI or the project's full-run command. Builds and regressions are development checks.",
+			"Run the Epic's minimal tests; record actual criterion outcomes: the answer of `evidence record` or `epics build record` counts as the read-back, and the build record's `next_gate` says what the completion-review gate still misses. The full run is the pull request's CI or the project's full-run command. Builds and regressions are development checks.",
 		})
 		forbidSprintPhrases(t, "the Epic build and verify row", verify, []string{
 			"Run proportional checks and user scenarios",

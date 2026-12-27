@@ -46,6 +46,16 @@ file that imports @.modernpath/rdd/AGENTS.md and @AGENTS.md. If CLAUDE.md
 and AGENTS.md already share a file, install keeps the link and writes only
 the AGENTS.md block. Text outside managed blocks stays intact.
 
+Install compares each file it writes, and each instruction file whose managed
+block it merges or creates, with the bytes already there. The first line,
+"Installed N process and adapter files", counts all of these files. The next
+line is "Added A, changed C, unchanged U, removed R.", then one line for each
+group with an added, changed or removed file, with its counts: skill <name>
+(any copy of a kit skill), adapter (the managed blocks) or guide (the rest of
+the kit and the CLI reference). --json also lists added, changed and
+unchanged. --dry-run gives each file the same class: would be added, would
+be changed or would be unchanged.
+
 Use --dry-run to list the files first. If a custom skill conflicts with a
 new copy in .agents/skills/, move the custom file before you try again.
 After install and install --check succeed, Pi users should run
@@ -150,10 +160,18 @@ func runInstall(cmd *cobra.Command, args []string) error {
 		receipt := map[string]any{
 			"installed": true, "written": res.Written, "created": sortInstallStrings(res.Created),
 			"merged": sortInstallStrings(res.Merged), "aliased": res.Aliased, "removed": sortInstallStrings(res.Removed),
+			"added": sortInstallStrings(res.Added), "changed": sortInstallStrings(res.Changed),
+			"unchanged": sortInstallStrings(res.Unchanged),
 		}
 		return writeCommandJSON(cmd, receipt)
 	}
-	printSuccess("Installed %d process and adapter files\n", len(res.Written))
+	// SR-5407 (Epic 624): N counts the written files and the merged or
+	// created adapter files, so the classes add up to it.
+	printSuccess("Installed %d process and adapter files\n", len(res.Written)+len(res.Merged)+len(res.Created))
+	fmt.Printf("Added %d, changed %d, unchanged %d, removed %d.\n", len(res.Added), len(res.Changed), len(res.Unchanged), len(res.Removed))
+	for _, line := range installGroupLines(res) {
+		fmt.Println(line)
+	}
 	if verbose {
 		for _, f := range res.Written {
 			fmt.Printf("  %s\n", f)
@@ -232,6 +250,77 @@ func docsSyncHint() string {
 	return "Docs Sync: Never — run 'modernpath docs sync'"
 }
 
+// installGroup is the group a kit path belongs to (SR-5407): skill <name> for
+// any copy of a skill, adapter for a harness instruction file whose managed
+// block install merges, guide for the rest of the kit.
+func installGroup(target string) string {
+	for _, tree := range []string{".modernpath/rdd/skills/", ".claude/skills/", ".agents/skills/"} {
+		if rest, ok := strings.CutPrefix(target, tree); ok {
+			if name, _, ok := strings.Cut(rest, "/"); ok && name != "" {
+				return "skill " + name
+			}
+		}
+	}
+	if slices.Contains(kit.MergeTargets(), target) {
+		return "adapter"
+	}
+	return "guide"
+}
+
+// installGroupLines is one line for each group with an added, changed or
+// removed file, naming its counts only: skills by name, then adapter, then
+// guide.
+func installGroupLines(res kit.Result) []string {
+	type counts struct{ added, changed, removed int }
+	groups := map[string]*counts{}
+	count := func(files []string, field func(*counts) *int) {
+		for _, file := range files {
+			group := installGroup(file)
+			if groups[group] == nil {
+				groups[group] = &counts{}
+			}
+			*field(groups[group])++
+		}
+	}
+	count(res.Added, func(c *counts) *int { return &c.added })
+	count(res.Changed, func(c *counts) *int { return &c.changed })
+	count(res.Removed, func(c *counts) *int { return &c.removed })
+	names := make([]string, 0, len(groups))
+	for name := range groups {
+		names = append(names, name)
+	}
+	rank := func(name string) int {
+		switch name {
+		case "adapter":
+			return 1
+		case "guide":
+			return 2
+		}
+		return 0
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if rank(names[i]) != rank(names[j]) {
+			return rank(names[i]) < rank(names[j])
+		}
+		return names[i] < names[j]
+	})
+	lines := make([]string, 0, len(names))
+	for _, name := range names {
+		c := groups[name]
+		var parts []string
+		for _, part := range []struct {
+			word string
+			n    int
+		}{{"added", c.added}, {"changed", c.changed}, {"removed", c.removed}} {
+			if part.n > 0 {
+				parts = append(parts, fmt.Sprintf("%s %d", part.word, part.n))
+			}
+		}
+		lines = append(lines, name+": "+strings.Join(parts, ", "))
+	}
+	return lines
+}
+
 func sortInstallStrings(values []string) []string {
 	out := append([]string{}, values...)
 	sort.Strings(out)
@@ -252,6 +341,8 @@ func installPreview(root string, generated ...kit.Generated) (map[string]any, er
 		"generated_targets": generatedTargets, "retired_targets": preview.Removed,
 		"created": sortInstallStrings(preview.Created), "merged": sortInstallStrings(preview.Merged),
 		"aliased": preview.Aliased,
+		"added":   sortInstallStrings(preview.Added), "changed": sortInstallStrings(preview.Changed),
+		"unchanged": sortInstallStrings(preview.Unchanged),
 	}, nil
 }
 
@@ -261,6 +352,13 @@ func reportPlan(root string, generated ...kit.Generated) error {
 	if err != nil {
 		return err
 	}
+	// SR-5407: each file's state uses the class an install would give it.
+	class := map[string]string{}
+	for name, files := range map[string][]string{"added": preview.Added, "changed": preview.Changed, "unchanged": preview.Unchanged} {
+		for _, f := range files {
+			class[f] = "would be " + name
+		}
+	}
 	fmt.Println("Files you may own — merged, never replaced:")
 	for _, t := range kit.MergeTargets() {
 		if owner, ok := preview.Aliased[t]; ok {
@@ -268,7 +366,7 @@ func reportPlan(root string, generated ...kit.Generated) error {
 			continue
 		}
 		if slices.Contains(preview.Created, t) {
-			fmt.Printf("  %-32s would be created\n", t)
+			fmt.Printf("  %-32s would be created (%s)\n", t, class[t])
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(root, t))
@@ -276,27 +374,19 @@ func reportPlan(root string, generated ...kit.Generated) error {
 			return err
 		}
 		if kit.HasManagedBlock(string(body)) {
-			fmt.Printf("  %-32s managed block refreshed; the rest of your file untouched\n", t)
+			fmt.Printf("  %-32s managed block refreshed; the rest of your file untouched (%s)\n", t, class[t])
 		} else {
-			fmt.Printf("  %-32s managed block added; your %d lines kept\n",
-				t, strings.Count(string(body), "\n"))
+			fmt.Printf("  %-32s managed block added; your %d lines kept (%s)\n",
+				t, strings.Count(string(body), "\n"), class[t])
 		}
 	}
 
 	fmt.Println("\nKit-owned — replaced wholesale:")
 	for _, t := range preview.Written {
-		state := "would be created"
-		if _, err := os.Stat(filepath.Join(root, t)); err == nil {
-			state = "would be replaced"
-		}
-		fmt.Printf("  %-40s %s\n", t, state)
+		fmt.Printf("  %-40s %s\n", t, class[t])
 	}
 	for _, g := range generated {
-		state := "would be created"
-		if _, err := os.Stat(filepath.Join(root, g.Target)); err == nil {
-			state = "would be replaced"
-		}
-		fmt.Printf("  %-40s %s (generated from this build)\n", g.Target, state)
+		fmt.Printf("  %-40s %s (generated from this build)\n", g.Target, class[g.Target])
 	}
 
 	retiredPresent := []string{}

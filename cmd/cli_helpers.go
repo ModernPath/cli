@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 func printGapWarnings(warnings []string) {
@@ -23,6 +26,30 @@ func str(m map[string]any, key string) string {
 		return v
 	}
 	return ""
+}
+
+// The Git states of a folder (SR-5406, Epic 624).
+const (
+	gitCheckout    = "checkout"
+	gitNone        = "none"
+	gitUnavailable = "unavailable"
+)
+
+// gitWorkTreeState says whether root is inside a Git work tree: checkout,
+// none (git ran and said no, or exited non-zero) or unavailable (git could
+// not run, or did not answer within wait).
+func gitWorkTreeState(root string, wait time.Duration) string {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--is-inside-work-tree").Output()
+	var exit *exec.ExitError
+	switch {
+	case err == nil && strings.TrimSpace(string(out)) == "true":
+		return gitCheckout
+	case err == nil, errors.As(err, &exit) && ctx.Err() == nil:
+		return gitNone
+	}
+	return gitUnavailable
 }
 
 func gitOut(root string, args ...string) string {

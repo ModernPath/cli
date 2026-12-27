@@ -24,10 +24,10 @@ func TestInstalledKitRoutesAndClosesBacklogRecords(t *testing.T) {
 		markers []string
 	}{
 		{"rdd-epic-plan", []string{
-			"Use the CLI to mark each backlog, gap, or tooling record the plan delivers as routed to the Epic (`ROUTED to <epic id>`, `disposition_ref: \"USER:<date>:plan-save\"`), and read it back",
+			"Use the CLI to mark each backlog, gap, or tooling record the plan delivers as routed to the Epic (`ROUTED to <epic id>`, `disposition_ref: \"USER:<date>:plan-save\"`); the `backlog update` answer holds the routing and counts as its read-back",
 		}},
 		{"rdd-epic-complete", []string{
-			"close every delivered backlog, gap, or tooling record by the Epic and read back its disposition",
+			"close every delivered backlog, gap, or tooling record by the Epic (the `backlog update` answer holds its disposition and counts as the read-back)",
 			"Keep open any record the human asked to keep open with their reason",
 		}},
 		{"rdd-small-change", []string{

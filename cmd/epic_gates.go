@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -45,21 +46,7 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 			}
 		} else {
 			fmt.Fprintf(cmd.OutOrStdout(), "Epic %s · %s · ready: %v\n", args[0], phase, data["ready"])
-			if blockers, ok := data["blockers"].([]any); ok {
-				for _, raw := range blockers {
-					if b, ok := raw.(map[string]any); ok {
-						fmt.Fprintf(cmd.OutOrStdout(), "- %s: %s\n", b["code"], b["message"])
-						// What put a plan review out of date. trace_ids stays in --json.
-						if causes := blockerCauses(b["causes"]); len(causes) > 0 {
-							fmt.Fprintf(cmd.OutOrStdout(), "  causes: %s\n", strings.Join(causes, ", "))
-						}
-						// The other Epics whose build named a file of the plan.
-						if epics := blockerEpicIDs(b["epic_ids"]); len(epics) > 0 {
-							fmt.Fprintf(cmd.OutOrStdout(), "  epics: %s\n", strings.Join(epics, ", "))
-						}
-					}
-				}
-			}
+			writeGateBlockers(cmd.OutOrStdout(), data["blockers"])
 			fmt.Fprintf(cmd.OutOrStdout(), "RDD skills: %v\n", data["skills"])
 		}
 		if data["ready"] != true {
@@ -94,6 +81,7 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 			var payload any
 			method := "GET"
 			suffix := op.suffix
+			load := load
 			if op.write {
 				method = "POST"
 				file, _ := cmd.Flags().GetString("file")
@@ -102,6 +90,15 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 					return err
 				}
 				payload = object
+				// Epic 624 (SR-5405): the file is checked against the server's
+				// schema before it is sent; the schema read and the write share
+				// one environment load.
+				if op.name == "review" {
+					load = onceLoad(load)
+					if err := checkReviewFile(cmd, load, args[0], object); err != nil {
+						return err
+					}
+				}
 				// {"items":[...]} declares or answers a batch in one call (Epic 321).
 				if _, batch := object["items"]; batch && (op.name == "decision" || op.name == "declare-decision") {
 					suffix += "s"
@@ -126,7 +123,30 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 		}
 		group.AddCommand(c)
 	}
+	group.AddCommand(newEpicGatesSchemaCommand(load))
 	return group
+}
+
+// writeGateBlockers prints one "- <code>: <message>" line per blocker of a
+// readiness report, each followed by what put a plan review out of date
+// (causes:; trace_ids stays in --json) and the other Epics whose build named a
+// file of the plan (epics:). epics gates check and the next gate of epics
+// build record (Epic 622, SR-5397) print it.
+func writeGateBlockers(out io.Writer, raw any) {
+	blockers, _ := raw.([]any)
+	for _, item := range blockers {
+		b, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		fmt.Fprintf(out, "- %s: %s\n", b["code"], b["message"])
+		if causes := blockerCauses(b["causes"]); len(causes) > 0 {
+			fmt.Fprintf(out, "  causes: %s\n", strings.Join(causes, ", "))
+		}
+		if epics := blockerEpicIDs(b["epic_ids"]); len(epics) > 0 {
+			fmt.Fprintf(out, "  epics: %s\n", strings.Join(epics, ", "))
+		}
+	}
 }
 
 // blockerEpicIDs reads a blocker's `epic_ids`, a list of whole numbers, as
@@ -256,7 +276,8 @@ The file (--file, or standard input) is one JSON object:
    "obligations": ["<each obligation id in verification.criteria, once>"],
    "reason": "<the review's conclusion>",
    "findings": [{"severity": "material" | "note", "description": "<what is wrong and what to change>"}],
-   "scope_implemented": true | false}
+   "scope_implemented": true | false,
+   "resolutions": [{"review_id": "<earlier review UUID>", "finding_id": "<its finding UUID>", "reason": "<resolution>"}]}
 
 A finding has two fields: severity, material or note, and a description that
 is not empty. The server gives each finding an id and stores no other field.
@@ -267,7 +288,31 @@ Use "findings": [] when there are none. Example finding:
 An unresolved material finding blocks the gates until epics gates resolve
 records its resolution. A plan review needs a reviewer_context other than the
 plan's author_context. An implementation review that confirms all approved
-scope sends "scope_implemented": true. Any other top-level field is refused.`,
+scope sends "scope_implemented": true. Any other top-level field is refused.
+
+resolutions is optional (Epic 622): up to 200 findings of earlier reviews of
+the same phase in the current planning cycle, each resolved in the same write
+as epics gates resolve would. A new note may carry its disposition:
+
+  {"severity": "note", "description": "<the note>", "resolution": "<its disposition>"}
+
+A material finding cannot carry a resolution. One stale or invalid item
+refuses the whole write and names its index: invalid_resolution,
+finding_not_found, finding_already_resolved or duplicate_items; more than 200
+items is too_many_items. The answer is the stored review with resolutions (the
+stored resolution records) and next_gate, the readiness of the gate that
+follows for the Epic's status; it counts as the read-back. An Initiative round
+review takes no resolutions.
+
+Before it sends the file, the command reads the server's schema for the
+file's phase (epics gates schema review) and checks the file against it. A
+missing or unknown phase is refused first. Each fault prints as
+"<field path>: <rule>", such as "scope_implemented: required" or
+"findings[0].severity: must be one of material, note", and nothing is sent.
+A file that passes is sent unchanged. On a server without the schema route
+the command says so once and sends the file unchecked; any other failure of
+the schema read sends nothing. Use epics gates schema review --phase <phase>
+<id> for an example file with the Epic's current ids.`,
 }
 
 const epicGatesHelp = `Check Epic readiness and record independent reviews and human decisions.
@@ -288,6 +333,9 @@ Record a separate review with --file:
   review: {"phase":"plan|implementation","reviewer_context":"separate context",
     "criteria":["uuid"],"obligations":["uuid"],"reason":"review conclusion",
     "findings":[],"scope_implemented":false}
+review checks the file against the server's schema before it sends it.
+schema review --phase plan|implementation <id> prints that schema and an
+example with the Epic's current ids; fill its reviewer_context and reason.
   resolve: {"review_id":"uuid","finding_id":"uuid","reason":"resolution"}
   declare-decision: {"question":"Background and the question","title":"One-line title naming the choice","options":[{"key":"A","text":"First alternative","recommended":true},{"key":"B","text":"Second alternative"}],"addressee":"name@example.com"}
 addressee is optional: the email of the workspace member the question waits for,

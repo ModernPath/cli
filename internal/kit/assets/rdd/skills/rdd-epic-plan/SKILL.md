@@ -72,7 +72,7 @@ Read `.modernpath/rdd/AGENTS.md` and `.modernpath/rdd/references/shared-gates.md
 2. Before the plan save, give each piece of work the plan leaves for later, not each exclusion, a Backlog record, and name it by what it holds in the deferred-item section of the plan body.
    - Carry into the plan each answer the human gave while the plan was being written.
    - Read each record the plan names as the home of deferred work or of a correction, and make it agree with the plan: it holds that work in words and does not propose what the plan withdrew.
-3. Save the plan through the CLI and read back exact saved content. Use the CLI to mark each backlog, gap, or tooling record the plan delivers as routed to the Epic (`ROUTED to <epic id>`, `disposition_ref: "USER:<date>:plan-save"`), and read it back (repeat when a later save adds one; read disposition from the server, never list delivered records in the plan body). Record answers to declared decisions and inspect read-only phase readiness to fix structural blockers before fetching the review bundle.
+3. Save the plan through the CLI and read back exact saved content. Use the CLI to mark each backlog, gap, or tooling record the plan delivers as routed to the Epic (`ROUTED to <epic id>`, `disposition_ref: "USER:<date>:plan-save"`); the `backlog update` answer holds the routing and counts as its read-back (repeat when a later save adds one; read disposition from the server, never list delivered records in the plan body). Record answers to declared decisions and inspect read-only phase readiness to fix structural blockers before fetching the review bundle.
 
 ### Owned requirements and constraint review
 
@@ -145,7 +145,7 @@ In a review of the change, still list every criterion and obligation, because th
 
 ### Record resolutions, entry approval, and return to planning
 
-1. Record the disposition of every note as the resolution of its finding on the store, with the human's words where the human decided it: fixed on the human's choice, left to the build, or kept as it stands on the human's word.
+1. Record the disposition of every note as the resolution of its finding on the store, with the human's words where the human decided it: fixed on the human's choice, left to the build, or kept as it stands on the human's word. Get a review file the server accepts from `modernpath epics gates schema review --phase <phase> <id>`: its example holds the current criterion and obligation ids, and the reviewer fills its `reviewer_context`, `reason` and findings. When recording a review, record the resolutions of earlier findings it confirms and the dispositions of its build notes in the review write (`resolutions` and a note's `resolution` in `epics gates review`); compare the answer's resolutions with what was sent and record each missing one with `epics gates resolve`. A disposition the human decides after the review is recorded with `epics gates resolve`. Read the answer's `next_gate` for what the implementation gate still misses.
    - Record each build note as left to the build unless the human chose to fix it, so the build finds it in the review bundle; only a build note is left to the build without the human.
    - Record actual resolutions for material findings (including older reviews; never mark promised corrections resolved).
    - Create/reuse backlog items for out-of-scope defects and report their IDs.

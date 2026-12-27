@@ -58,7 +58,7 @@ func TestKitDropsDelegatedBuildAndKeepsBuildRecordInCLIReference(t *testing.T) {
 	buildText := buildRecordText(t, "assets/rdd/skills/rdd-epic-build/SKILL.md")
 	requireBuildRecordPhrases(t, "rdd-epic-build", buildText, []string{
 		"epics build record <id> --file <handoff> with --dry-run first when bulk-recording from test result files",
-		"read back CriterionTestResults and Traces",
+		"the answer holds the stored CriterionTestResults and Traces and counts as the read-back",
 	})
 	for _, skill := range []string{
 		"assets/rdd/skills/rdd-epic-build/SKILL.md",

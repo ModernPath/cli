@@ -5,7 +5,7 @@ An Initiative may be delivered in rounds. A round is an explicit list of Epics n
 ## Planning and approval in a round
 
 1. Fetch the explicit round's review bundle, supply the plan history and post-review branch changes of every Epic in the round for a review of the change, and run one independent review covering every criterion, obligation, and retirement target of every named Epic.
-2. Record one review for all named Epics and run the `plan-ready` check on the same round once. A round review is a full review when it is the first plan review of any Epic in the round; the full review before approval is due when due for any Epic in the round; the three-review cap is reached when any Epic in the round has three or more plan reviews.
+2. Record one review for all named Epics and run the `plan-ready` check on the same round once. A round review is a full review when it is the first plan review of any Epic in the round; the full review before approval is due when due for any Epic in the round; the three-review cap is reached when any Epic in the round has three or more plan reviews. A round review takes no resolutions and no note `resolution`: record each disposition after a round review with `epics gates resolve`.
 3. Present every named Epic in the round with its review, findings, and blockers, and apply the human's single implementation-approval answer to that explicit round using the round check and approval commands.
 
 ## Atomic guarantees and completion in a round

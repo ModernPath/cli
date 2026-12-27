@@ -1028,3 +1028,61 @@ func TestBuildRecordDryRunJSONAndAgent(t *testing.T) {
 		}
 	})
 }
+
+// SR-5397 (Epic 622): the build record prints the next gate the server answers.
+// Build note b11b6612: a blocker's causes and epics lines follow it, as in
+// epics gates check.
+// TestCase a8cac56a-0825-459a-aa34-c884bc5ef28a
+func TestBuildRecordPrintsTheNextGate(t *testing.T) {
+	const nextGate = `"next_gate":{"epic_id":7,"phase":"completion-review","ready":false,"skills":["rdd-epic-build","rdd-epic-complete"],
+ "blockers":[{"code":"test_result_required","message":"Criterion C1 has no passing result."},
+             {"code":"implementation_review_required","message":"Record an implementation review.","causes":["build"],"epic_ids":[9]}]}`
+	recorded := strings.Replace(buildReply, `"dry_run":true,`, `"dry_run":false,`+nextGate+`,`, 1)
+
+	t.Run("text ends with the next gate and one line per blocker", func(t *testing.T) {
+		state, root, env, handoff := minimalBuild(t)
+		state.reply = recorded
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "Next gate: completion-review · ready: false\n" +
+			"- test_result_required: Criterion C1 has no passing result.\n" +
+			"- implementation_review_required: Record an implementation review.\n" +
+			"  causes: build\n" +
+			"  epics: 9\n"
+		if !strings.HasSuffix(out, want) {
+			t.Fatalf("output must end with the next gate:\n%s", out)
+		}
+	})
+	t.Run("json prints next_gate as answered", func(t *testing.T) {
+		state, root, env, handoff := minimalBuild(t)
+		state.reply = recorded
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff), "--json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var printed, answered map[string]any
+		if err := json.Unmarshal([]byte(out), &printed); err != nil {
+			t.Fatalf("--json output: %v\n%s", err, out)
+		}
+		if err := json.Unmarshal([]byte(recorded), &answered); err != nil {
+			t.Fatal(err)
+		}
+		want := answered["data"].(map[string]any)["next_gate"]
+		if !reflect.DeepEqual(printed["next_gate"], want) {
+			t.Fatalf("next_gate: %v, want %v", printed["next_gate"], want)
+		}
+	})
+	t.Run("without next_gate the output is as before", func(t *testing.T) {
+		state, root, env, handoff := minimalBuild(t)
+		state.reply = buildReply
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff), "--dry-run")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, "Next gate") {
+			t.Fatalf("no next_gate, no line:\n%s", out)
+		}
+	})
+}

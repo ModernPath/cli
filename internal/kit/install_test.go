@@ -1719,3 +1719,39 @@ func TestDanglingLinkWithMissingParentCannotRedirectInstall(t *testing.T) {
 		})
 	}
 }
+
+// SR-5407 (Epic 624): a destination two targets share is read once before
+// it is written, so every target of it gets the class of its old bytes.
+// Criterion acbaded8
+// TestCase e89f75c6-5a4d-4815-8530-3c35c2486edc
+func TestInstallClassifiesSharedDestinationsOnce(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Install(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(root, ".agents/skills")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../.claude/skills", filepath.Join(root, ".agents/skills")); err != nil {
+		t.Fatal(err)
+	}
+	// A previous kit's bytes, the same in the canonical tree and the shared one.
+	for _, dir := range []string{".claude/skills", ".modernpath/rdd/skills"} {
+		if err := os.WriteFile(filepath.Join(root, dir, "rdd-start/SKILL.md"), []byte("previous kit"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Install(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".agents/skills/rdd-start/SKILL.md", ".claude/skills/rdd-start/SKILL.md", ".modernpath/rdd/skills/rdd-start/SKILL.md"}
+	changed := append([]string(nil), res.Changed...)
+	slices.Sort(changed)
+	if !slices.Equal(changed, want) || len(res.Added) != 0 {
+		t.Fatalf("the shared file and the canonical copy changed, each target once: added=%v changed=%v", res.Added, changed)
+	}
+	if got := len(res.Added) + len(res.Changed) + len(res.Unchanged); got != len(res.Written)+len(res.Merged)+len(res.Created) {
+		t.Fatalf("classes hold %d files, want %d", got, len(res.Written)+len(res.Merged)+len(res.Created))
+	}
+}

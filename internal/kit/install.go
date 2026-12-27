@@ -382,13 +382,52 @@ type Generated struct {
 }
 
 type Result struct {
-	Written       []string          // tool-owned files written or refreshed
-	Merged        []string          // pre-existing client files whose managed block was refreshed
-	Created       []string          // client-ownable files that did not exist and were created
-	Removed       []string          // retired tool-owned files removed from legacy locations
+	Written []string // tool-owned files written or refreshed
+	Merged  []string // pre-existing client files whose managed block was refreshed
+	Created []string // client-ownable files that did not exist and were created
+	Removed []string // retired tool-owned files removed from legacy locations
+	// SR-5407 (Epic 624): each written, merged or created file by the bytes
+	// on disk before the write: no file, other bytes, or the same bytes.
+	Added         []string
+	Changed       []string
+	Unchanged     []string
 	Aliased       map[string]string // merge targets that are another target's file, onto that target
 	AgentsCreated bool              // true when AGENTS.md did not exist and was created
 	AgentsMerged  bool              // true when an existing AGENTS.md had its block refreshed
+}
+
+// The classes of an installed file (SR-5407, Epic 624).
+const (
+	ClassAdded     = "added"
+	ClassChanged   = "changed"
+	ClassUnchanged = "unchanged"
+)
+
+// classify puts target in the class its old bytes give.
+func (r *Result) classify(class, target string) {
+	switch class {
+	case ClassAdded:
+		r.Added = append(r.Added, target)
+	case ClassChanged:
+		r.Changed = append(r.Changed, target)
+	default:
+		r.Unchanged = append(r.Unchanged, target)
+	}
+}
+
+// fileClass compares the bytes at path with body: added when there is no
+// file, unchanged when they are the same, changed otherwise.
+func fileClass(path string, body []byte) (string, error) {
+	existing, err := os.ReadFile(path)
+	switch {
+	case os.IsNotExist(err):
+		return ClassAdded, nil
+	case err != nil:
+		return "", err
+	case bytes.Equal(existing, body):
+		return ClassUnchanged, nil
+	}
+	return ClassChanged, nil
 }
 
 type installPlan struct {
@@ -452,8 +491,14 @@ func prepareInstall(root string, generated ...Generated) (installPlan, error) {
 		plan.merged[target] = []byte(merged)
 		if created {
 			plan.result.Created = append(plan.result.Created, target)
+			plan.result.classify(ClassAdded, target)
 		} else {
 			plan.result.Merged = append(plan.result.Merged, target)
+			class := ClassChanged
+			if bytes.Equal(existing, plan.merged[target]) {
+				class = ClassUnchanged
+			}
+			plan.result.classify(class, target)
 		}
 		if target == "AGENTS.md" {
 			plan.result.AgentsCreated, plan.result.AgentsMerged = created, !created
@@ -474,6 +519,9 @@ func Install(root string, generated ...Generated) (Result, error) {
 	res := plan.result
 	assetPaths := plan.files.assets
 	currentReferences := managedSkillReferenceTargets(assetPaths)
+	// SR-5407: each destination is read once, before its first write; every
+	// target that shares it gets the same class.
+	classes := map[string]string{}
 	for _, asset := range assetPaths {
 		targets := TargetsForAsset(asset)
 		if len(targets) == 0 {
@@ -488,8 +536,14 @@ func Install(root string, generated ...Generated) (Result, error) {
 			dest := filepath.Join(root, plan.files.destinations[target])
 			if written[dest] {
 				res.Written = append(res.Written, target)
+				res.classify(classes[dest], target)
 				continue
 			}
+			class, err := fileClass(dest, body)
+			if err != nil {
+				return res, fmt.Errorf("read %s: %w", target, err)
+			}
+			classes[dest] = class
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 				return res, fmt.Errorf("create %s: %w", filepath.Dir(target), err)
 			}
@@ -502,11 +556,16 @@ func Install(root string, generated ...Generated) (Result, error) {
 			}
 			written[dest] = true
 			res.Written = append(res.Written, target)
+			res.classify(class, target)
 		}
 	}
 
 	for _, g := range generated {
 		dest := filepath.Join(root, g.Target)
+		class, err := fileClass(dest, g.Body)
+		if err != nil {
+			return res, fmt.Errorf("read %s: %w", g.Target, err)
+		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return res, fmt.Errorf("create %s: %w", filepath.Dir(g.Target), err)
 		}
@@ -514,6 +573,7 @@ func Install(root string, generated ...Generated) (Result, error) {
 			return res, fmt.Errorf("write %s: %w", g.Target, err)
 		}
 		res.Written = append(res.Written, g.Target)
+		res.classify(class, g.Target)
 	}
 
 	for target, body := range plan.merged {
@@ -547,12 +607,15 @@ func Install(root string, generated ...Generated) (Result, error) {
 			return res, fmt.Errorf("remove empty directories for retired %s: %w", target, err)
 		}
 	}
-	manifest, err := json.MarshalIndent(currentReferences, "", "  ")
+	manifest, err := referencesManifest(currentReferences)
 	if err != nil {
-		return res, fmt.Errorf("encode managed skill references: %w", err)
+		return res, err
 	}
-	manifest = append(manifest, '\n')
 	manifestPath := filepath.Join(root, managedSkillReferencesFile)
+	manifestClass, err := fileClass(manifestPath, manifest)
+	if err != nil {
+		return res, fmt.Errorf("read %s: %w", managedSkillReferencesFile, err)
+	}
 	if err := os.MkdirAll(filepath.Dir(manifestPath), 0o755); err != nil {
 		return res, fmt.Errorf("create %s: %w", filepath.Dir(managedSkillReferencesFile), err)
 	}
@@ -560,8 +623,18 @@ func Install(root string, generated ...Generated) (Result, error) {
 		return res, fmt.Errorf("write %s: %w", managedSkillReferencesFile, err)
 	}
 	res.Written = append(res.Written, managedSkillReferencesFile)
+	res.classify(manifestClass, managedSkillReferencesFile)
 
 	return res, nil
+}
+
+// referencesManifest is the bytes of .modernpath/skill-references.json.
+func referencesManifest(references []string) ([]byte, error) {
+	manifest, err := json.MarshalIndent(references, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode managed skill references: %w", err)
+	}
+	return append(manifest, '\n'), nil
 }
 
 // WriteProjectFile preserves the permissions of a file shared with the
@@ -797,10 +870,45 @@ func Preview(root string, generated ...Generated) (Result, error) {
 	}
 	result := plan.result
 	result.Written = []string{managedSkillReferencesFile}
+	// SR-5407: the classes an install would give, from the bytes on disk now.
+	manifest, err := referencesManifest(managedSkillReferenceTargets(plan.files.assets))
+	if err != nil {
+		return Result{}, err
+	}
+	class, err := fileClass(filepath.Join(root, managedSkillReferencesFile), manifest)
+	if err != nil {
+		return Result{}, err
+	}
+	result.classify(class, managedSkillReferencesFile)
 	for _, asset := range plan.files.assets {
-		result.Written = append(result.Written, TargetsForAsset(asset)...)
+		targets := TargetsForAsset(asset)
+		if len(targets) == 0 {
+			continue
+		}
+		body, err := assets.ReadFile(asset)
+		if err != nil {
+			return Result{}, fmt.Errorf("read embedded %s: %w", asset, err)
+		}
+		for _, target := range targets {
+			class, err := fileClass(filepath.Join(root, plan.files.destinations[target]), body)
+			if err != nil {
+				return Result{}, err
+			}
+			result.Written = append(result.Written, target)
+			result.classify(class, target)
+		}
+	}
+	for _, g := range generated {
+		class, err := fileClass(filepath.Join(root, g.Target), g.Body)
+		if err != nil {
+			return Result{}, err
+		}
+		result.classify(class, g.Target)
 	}
 	sort.Strings(result.Written)
+	for _, class := range [][]string{result.Added, result.Changed, result.Unchanged} {
+		sort.Strings(class)
+	}
 	result.Removed = plan.files.retired
 	return result, nil
 }

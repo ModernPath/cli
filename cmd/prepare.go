@@ -48,7 +48,15 @@ features: line and the server_features object of --json name each feature
 present (the route answered), missing (the server has no such route; the
 line says the server is older than this CLI and to update Core before
 relying on it) or unknown (the read failed or the System is not reachable).
-A missing feature adds no Next: line and does not change the exit status.`,
+A missing feature adds no Next: line and does not change the exit status.
+
+prepare also reads whether the bound workspace root is inside a Git work
+tree. The git field of --json is checkout, none (git runs but the root is not
+in a work tree), unavailable (git cannot run) or unknown (no bound root was
+read). For none and unavailable the text output has one Git: line after
+Kit: that says branch, pull request and merge steps are not available there
+and that a local test run is not CI, a merge or a deployment. The Git state
+adds no Next: line and does not change the exit status.`,
 	Args: cobra.NoArgs, RunE: runPrepare,
 }
 
@@ -69,6 +77,8 @@ type prepareReport struct {
 	LatestCLI                 string            `json:"latest_cli"`
 	CLIRelease                *cliReleaseReport `json:"cli_release,omitempty"`
 	Kit                       string            `json:"kit"`
+	Git                       string            `json:"git"`
+	root                      string            // the bound root the Git: line names
 	KitError                  string            `json:"kit_error,omitempty"`
 	KitDifferences            []string          `json:"kit_differences,omitempty"`
 	DocsState                 string            `json:"docs_state"`
@@ -137,6 +147,19 @@ func probeServerFeature(client *authenticatedClient, apiPath string) string {
 	return "unknown"
 }
 
+// prepareGitText is prepare's one Git: line for a bound root that is not a
+// Git work tree (SR-5406); a checkout, or no bound root, prints none.
+func prepareGitText(state, root string) string {
+	const advice = "; branch, pull request and merge steps are not available. A local test run is not CI, a merge or a deployment."
+	switch state {
+	case gitNone:
+		return "Git: no checkout at " + root + advice
+	case gitUnavailable:
+		return "Git: not available" + advice
+	}
+	return ""
+}
+
 // serverFeaturesText is prepare's Server features: line.
 func serverFeaturesText(features serverFeatures) string {
 	state := func(name, value string) string {
@@ -203,7 +226,7 @@ func init() {
 }
 
 func runPrepare(cmd *cobra.Command, _ []string) error {
-	report := prepareReport{Session: "unknown", Access: "unknown", CLIVersion: Version, LatestCLI: "unknown", Kit: "unknown", DocsState: "unknown", DocsMetadata: "not_checked", Analysis: "unknown", NextSteps: []string{}, ServerFeatures: serverFeatures{AutopilotGrantReads: "unknown", EpicBriefing: "unknown"}}
+	report := prepareReport{Session: "unknown", Access: "unknown", CLIVersion: Version, LatestCLI: "unknown", Kit: "unknown", Git: "unknown", DocsState: "unknown", DocsMetadata: "not_checked", Analysis: "unknown", NextSteps: []string{}, ServerFeatures: serverFeatures{AutopilotGrantReads: "unknown", EpicBriefing: "unknown"}}
 	// Epic 422: the release lookup starts first and runs alongside the other
 	// checks, for up to 3 seconds (decision 23). Every path waits for it
 	// before it lists its Next: lines, so a folder with no connected
@@ -231,6 +254,8 @@ func runPrepare(cmd *cobra.Command, _ []string) error {
 		return finishPrepare(cmd, report)
 	}
 	root := filepath.Dir(cfgDir)
+	// SR-5406 (Epic 624): information only; no Next line, no exit rule.
+	report.Git, report.root = gitWorkTreeState(root, prepareReadTimeout), root
 	cfg, err := commandConfig()
 	if err != nil {
 		report.SessionDetail = "workspace configuration could not be read"
@@ -587,6 +612,9 @@ func writePrepare(cmd *cobra.Command, report prepareReport) error {
 	fmt.Fprintf(out, "CLI: %s (%s)\nKit: %s\n", report.CLIVersion, cliReleaseText(report.CLIRelease), kitText)
 	if report.KitError != "" {
 		fmt.Fprintf(out, "Kit check failed: %s\n", report.KitError)
+	}
+	if line := prepareGitText(report.Git, report.root); line != "" {
+		fmt.Fprintln(out, line)
 	}
 	fmt.Fprintf(out, "Docs: %s (local sync: %s; export: %s)\n", report.DocsState, orDash(report.DocsSyncAt), orDash(report.ExportGeneratedAt))
 	if report.DocsDetail != "" {

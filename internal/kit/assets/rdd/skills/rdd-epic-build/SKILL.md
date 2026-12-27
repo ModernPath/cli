@@ -42,7 +42,7 @@ For each changed clause:
 
 ### Record build proof
 
-1. Record actual current criterion/`TestCase` outcomes (`evidence record`, or `epics build record <id> --file <handoff>` with `--dry-run` first when bulk-recording from test result files) and read back `CriterionTestResults` and Traces per `.modernpath/rdd/references/shared-gates.md` §Shared verification and evidence rules.
+1. Record actual current criterion/`TestCase` outcomes (`evidence record`, or `epics build record <id> --file <handoff>` with `--dry-run` first when bulk-recording from test result files); the answer holds the stored `CriterionTestResults` and Traces and counts as the read-back, and the build record's `next_gate` says what the completion-review gate still misses, per `.modernpath/rdd/references/shared-gates.md` §Shared verification and evidence rules.
 
 ## Run verification checks, attest links, and integrate changes
 
@@ -57,7 +57,7 @@ For each changed clause:
 3. **Unrelated local failures and prior acceptances:**
    - When a test that is not a test of the change fails in a local run, run it alone and at the commit the build started from before you call it unrelated; report what those runs established and what they did not, with the same suite's result in the full run beside them.
    - Before you report a failing test or a defect as a case a person already accepted, quote the acceptance from its finding resolution or its Backlog record, and show that the sequence of events that fails is the one the acceptance names. The same symptom after a different sequence is a new defect: report it as one.
-4. Record actual current criterion outcomes, read back results and Traces, treat model-dependent runs as reported measurements (never gates), and note tested commit, commands, outputs, and limits in the build summary.
+4. Record actual current criterion outcomes (the answer is the read-back of results and Traces; read `next_gate` instead of a gate check), treat model-dependent runs as reported measurements (never gates), and note tested commit, commands, outputs, and limits in the build summary.
 
 ### Attest approved constraint links
 

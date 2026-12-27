@@ -6,7 +6,7 @@ An Epic may deliver requirements, retire published requirements, or do both. A r
 
 1. List each retired published requirement in the saved plan's `retire` array (`{kind, id, reason}`), naming the reason its behavior ends.
 2. List every active implementation Trace from each retirement target or its criteria to code in the plan's `remove_traces` array. The plan must not leave a live requirement derived from a retired target.
-3. **Workspace-member confirmation:** Any authorized workspace member acting on the Epic may confirm a requirement's retirement (`modernpath epics gates confirm-removal` or Your move's Removal card) with a `USER:` source before implementation approval. Record and read back each target, reason, authorized workspace member confirmation, and required Trace removal before review; report missing confirmations for the human to resolve. A confirmation counts only while the saved plan holds a `retire` entry with the same kind, ID, and reason in the current planning cycle.
+3. **Workspace-member confirmation:** Any authorized workspace member acting on the Epic may confirm a requirement's retirement (`modernpath epics gates confirm-removal` or Your move's Removal card) with a `USER:` source before implementation approval. Record each target, reason, authorized workspace member confirmation (the `confirm-removal` answer holds the stored confirmation and counts as its read-back), and required Trace removal before review; report missing confirmations for the human to resolve. A confirmation counts only while the saved plan holds a `retire` entry with the same kind, ID, and reason in the current planning cycle.
 
 ## Ownership, readiness, and completion
 

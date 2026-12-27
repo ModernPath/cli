@@ -20,8 +20,19 @@ func newRequirementUpdateCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Use: "update <uuid|display-ref>", Short: "Update requirement content, grouping or verified completion", Args: cobra.ExactArgs(1),
 		Long: `Update draft content from a JSON object using --file or --file - for stdin.
 Accepts every content field supported by requirements create, including context,
-and optional criteria and traces arrays. Omission preserves each array; a supplied
-array replaces its editable set, and [] clears it. An edit that would retire a
+and optional criteria and traces arrays. Omission preserves each array; criteria
+and traces replace their lists: a supplied array replaces its editable set, and
+[] clears it, so a criterion or trace left out is retired or removed. To add,
+send add_criteria and add_traces instead: entries have the shape of criteria and
+traces entries, and every record not named stays as it is. Add mode never retires
+or removes and needs no digest. An add_criteria entry may name an existing
+criterion only with its stored text and status active: to keep it, move it, or
+make a retired criterion active again. An add_traces entry may name an existing
+trace only with its endpoints and link kind: to keep it, or revive a removed one
+by its id. Anything else is refused as criterion_exists or trace_exists with the
+id it names. One file cannot combine add_criteria or add_traces with criteria or
+traces. To undo an edit that retired or removed by mistake, use requirements
+restore. An edit that would retire a
 criterion (left out, or sent as retired or superseded), remove or change a trace,
 or clear a current test result needs --dry-run first and then --digest: the dry
 run prints what the edit would retire, remove and clear and a digest, and writes
@@ -66,6 +77,7 @@ Completion publishes an immutable version and increments revision once. Retrying
 unowned DONE UUID returns unchanged without new approval or fabricated history.
 UUIDs require --kind user or system; an exact display reference infers its kind.
 
+Example: modernpath requirements update SR-12-0 --file add.json   (add.json: {"add_criteria":[{"id":"<new uuid>","statement":"..."}]}; the id makes a retry safe)
 Example: modernpath requirements update SR-12-0 --dry-run --file edit.json
 Example: modernpath requirements update SR-12-0 --file edit.json --digest sha256:<the digest the dry run printed>`,
 	}
@@ -253,11 +265,13 @@ func validateRequirementUpdate(payload map[string]any, kind string, completion b
 			if !completion {
 				return fmt.Errorf("%s is only valid for completion", key)
 			}
-		case "criteria", "traces":
+		case "criteria", "traces", "add_criteria", "add_traces":
 			if completion {
 				return fmt.Errorf("completion cannot contain content, criteria or traces")
 			}
-			if err := validateUpdateArray(key, value); err != nil {
+			// SR-5401 (Epic 623): add_criteria and add_traces entries have the
+			// shape of criteria and traces entries; Core decides the rest.
+			if err := validateUpdateArray(strings.TrimPrefix(key, "add_"), value); err != nil {
 				return err
 			}
 		default:

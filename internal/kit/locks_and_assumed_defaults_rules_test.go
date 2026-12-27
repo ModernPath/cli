@@ -103,7 +103,7 @@ func TestA6BD44C890ProcessAndAutopilotRecordAnAssumedDefault(t *testing.T) {
 	root := installA6Kit(t)
 	requireA6Phrases(t, "rdd-autopilot", installedA6Skill(t, root, "rdd-autopilot"), []string{
 		"create a backlog record of kind assumption through the cli",
-		"route it directly to the epic being built, then read back the record and its routing",
+		"route it directly to the epic being built; the answer of the routing backlog update holds the record and its routing and counts as the read-back",
 		"never change an already-routed assumption's disposition without the person's own words as its user: source",
 		"never a template",
 	})

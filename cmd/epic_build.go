@@ -803,4 +803,10 @@ func writeBuildRecordText(out io.Writer, id int64, answer map[string]any, local 
 	for _, p := range local.PathsNotInDiff {
 		fmt.Fprintf(out, "Warning: %s is not in git diff base...head; it was sent\n", p)
 	}
+	// SR-5397 (Epic 622): the gate that follows, read after the build's writes.
+	// A dry run, or a server without it, answers no next_gate.
+	if gate, ok := answer["next_gate"].(map[string]any); ok {
+		fmt.Fprintf(out, "Next gate: %v · ready: %v\n", gate["phase"], gate["ready"])
+		writeGateBlockers(out, gate["blockers"])
+	}
 }
