@@ -22,6 +22,14 @@ With --requirement and --kind: one implementation Trace from a DONE, unowned
 requirement to code (a source file or file analysis). Another active
 implementation Trace to code must remain.
 
+While an Epic is IN_PROGRESS (SR-5437), the person who holds the work lock of
+one of its requirements may remove a stale implementation Trace of that
+requirement to code: its trace_status is stale, or its code file no longer
+resolves. No replacement is needed. A Trace that is not stale, or that the
+approved plan names in traces or remove_traces, is refused with
+trace_removal_needs_planning: a Trace the plan removes is removed at
+completion; for any other, return the Epic to planning.
+
 With --test-case (SR-5403): one verifies link between that TestCase and a
 source file that no longer exists or no longer tests it. The test-case form
 keeps the TestCase, its other links, its criterion links and its test results.

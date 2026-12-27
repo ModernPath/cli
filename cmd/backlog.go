@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -176,14 +178,17 @@ focus, preserving other focus lanes. Example: {"title":"Keep cart after payment 
 	create.Flags().Bool("json", false, "Emit JSON")
 	create.Flags().Bool("focus", false, "Add the new record to the signed-in reporter's focus")
 	parent.AddCommand(create)
-	get := &cobra.Command{Use: "get <uuid>", Short: "Read a Backlog record", Args: cobra.ExactArgs(1),
-		Long: `Read one Backlog record of the bound System. Text output names a routing or closure
-target by its title (ROUTED to 288 — <title>); --json serves the disposition as stored and the
-target's title, display_ref and available on each link.`,
+	get := &cobra.Command{Use: "get <uuid | number | reference>", Short: "Read a Backlog record", Args: cobra.ExactArgs(1),
+		Long: `Read one Backlog record of the bound System by its UUID, its display number (1936)
+or its display reference (Tooling 1936: the kind label as display_ref shows it, one space and
+the number). Text output names a routing or closure target by its title (ROUTED to 288 —
+<title>); --json serves the disposition as stored and the target's title, display_ref and
+available on each link.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !requirementUUIDPattern.MatchString(args[0]) {
-				return fmt.Errorf("Backlog ID must be a UUID")
-			}
+			// SR-5439 (Epic 627): a number or reference is checked against the
+			// answer's display_number; any other value goes to the server, whose
+			// refusal prints as served.
+			number, byNumber := backlogDisplayNumber(args[0])
 			if err := validateRecordSelection(cmd, backlogFields); err != nil {
 				return err
 			}
@@ -191,7 +196,11 @@ target's title, display_ref and available on each link.`,
 			if err != nil {
 				return err
 			}
-			data, err := backlogGet(env, "/api/v1/backlog/"+url.PathEscape(args[0])+"?system_id="+fmt.Sprint(env.SystemID))
+			status, body, err := env.get("/api/v1/backlog/" + url.PathEscape(args[0]) + "?system_id=" + fmt.Sprint(env.SystemID))
+			if err == nil && status == http.StatusUnprocessableEntity && byNumber && backlogRefusalMessage(body) == "invalid Backlog UUID" {
+				return fmt.Errorf("this server reads Backlog records by UUID only; use the record's UUID, or upgrade the server to read by number")
+			}
+			data, err := backlogResponse(status, body, err)
 			if err != nil {
 				return err
 			}
@@ -202,7 +211,11 @@ target's title, display_ref and available on each link.`,
 			if err = validateBacklogRecord(row, env.SystemID); err != nil {
 				return err
 			}
-			if !strings.EqualFold(row["id"].(string), args[0]) {
+			if byNumber {
+				if served, ok := numberAsInt(row["display_number"]); !ok || served != number {
+					return fmt.Errorf("Backlog response has a different display_number")
+				}
+			} else if !strings.EqualFold(row["id"].(string), args[0]) {
 				return fmt.Errorf("Backlog response has a different record identity")
 			}
 			selected, err := selectRecordFields(cmd, row, backlogGetDefaults(row), backlogFields, nil)
@@ -604,4 +617,28 @@ func backlogDisplayRef(row map[string]any) string {
 		return ref
 	}
 	return str(row, "id")
+}
+
+// backlogDisplayNumber reads a display number (digits only) or a display
+// reference (a kind label, one space, digits) as the number (SR-5439).
+func backlogDisplayNumber(value string) (int64, bool) {
+	digits := value
+	for _, label := range []string{"Backlog", "Gap", "Tooling", "Assumed default"} {
+		if strings.HasPrefix(value, label+" ") {
+			digits = strings.TrimPrefix(value, label+" ")
+			break
+		}
+	}
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return 0, false
+	}
+	number, err := strconv.ParseInt(digits, 10, 64)
+	return number, err == nil
+}
+
+// backlogRefusalMessage is error.message of a refusal body, or "".
+func backlogRefusalMessage(body map[string]any) string {
+	problem, _ := body["error"].(map[string]any)
+	message, _ := problem["message"].(string)
+	return message
 }

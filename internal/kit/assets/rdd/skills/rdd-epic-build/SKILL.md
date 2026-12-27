@@ -26,6 +26,7 @@ For each changed clause:
 
 1. Write or select a focused assertion and run it before implementation. Confirm the expected assertion failure (compile, setup, or unrelated failures are not RED). Keep a record of the assertion, command, and observed failure.
 2. Implement the smallest passing change. Run focused tests and the project's quick checks. Preserve security, authorization, tenant isolation, and atomic data integrity from the first slice.
+3. **Stale code Trace:** When an implementation Trace of one of the Epic's requirements points to code that is gone or is marked stale, and the approved plan names it neither in `traces` nor in `remove_traces`, the work-lock holder removes it with `traces remove <TRACE-UUID> --requirement <UUID> --kind user|system --reason <REASON>`; no return to planning and no replacement Trace is needed. A Trace that is not stale or that the plan names is refused with `trace_removal_needs_planning`: the plan's removals happen at completion, and any other removal needs a return to planning.
 
 ### Verify test strength and coverage
 

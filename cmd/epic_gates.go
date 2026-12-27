@@ -205,7 +205,7 @@ func epicGateCall(cmd *cobra.Command, load func() (*cliEnv, error), address, met
 		if problem, ok := response["error"].(map[string]any); ok && problem["gate"] != nil {
 			_ = writeCommandJSON(cmd, problem["gate"])
 		}
-		return nil, serverRefusal("Epic gate", status, response)
+		return nil, serverRefusal("Epic gate", status, codedRefusal(response))
 	}
 	data, ok := response["data"].(map[string]any)
 	if !ok {
@@ -239,6 +239,30 @@ func epicCheckGitProvenance(override string, explicit bool) (map[string]any, err
 	return provenance, nil
 }
 
+// codedRefusal makes a {code, message} refusal print as "<code> — <message>",
+// as a refused batch item does (SR-5436, Epic 626: decision_not_in_plan on the
+// single answer route). A refusal with other plain fields, such as
+// invalid_lifecycle_state with current_state, prints the same way. Shapes that
+// refusalBodyText prints in their own form (a batch item, a field, details, a
+// reason, a winner or blockers) are kept.
+func codedRefusal(response map[string]any) map[string]any {
+	problem, ok := response["error"].(map[string]any)
+	if !ok || str(problem, "code") == "" || str(problem, "message") == "" || response["index"] != nil {
+		return response
+	}
+	for _, own := range []string{"index", "field", "details", "reason", "winner", "blockers"} {
+		if _, has := problem[own]; has {
+			return response
+		}
+	}
+	coded := map[string]any{}
+	for key, value := range response {
+		coded[key] = value
+	}
+	coded["error"] = str(problem, "code") + " — " + str(problem, "message")
+	return coded
+}
+
 // epicGateOperationHelp is the long help of a gates subcommand that has one.
 var epicGateOperationHelp = map[string]string{
 	// SR-5330 (Epic 617): which readiness a reviewer reads.
@@ -264,7 +288,31 @@ With --phase, epic.shared_context equals the shared_context of epics get
 when the Epic has one, and is null when it has none (epics get then shows
 {}). epic.shared_context, review.planning_contexts and
 review.impact_assessment are always present: null (or, for
-planning_contexts, a null release and initiative) when the Epic has none.`,
+planning_contexts, a null release and initiative) when the Epic has none.
+
+review.previous_decision_definitions (SR-5435) lists, for each decision in
+plan.verification.decisions that has no definition in the current planning
+cycle, its latest definition of an earlier cycle as {id, title, question,
+options, declared_at, planning_cycle: "previous"}, in plan order. It does not
+count for any gate: declare the question again with epics gates
+declare-decision, put the new ID in plan.verification.decisions, save the
+plan, then answer it. The list is empty when no listed decision lacks a
+current definition.`,
+	// SR-5436 (Epic 626): the refusals of an answer.
+	"decision": `Record an explicit answer to a declared human decision.
+
+The file (--file, or standard input) is {"decision_id", "answer", "source"},
+or {"items": [...]} with up to 200 such answers in one atomic batch. The
+source starts with USER: and holds the person's own answer.
+
+A decision declared in this planning cycle that the saved plan does not list
+is refused with decision_not_in_plan: add its ID to
+plan.verification.decisions, save the plan with epics plan save, then answer
+it. A decision of an earlier planning cycle is refused with
+decision_from_previous_cycle. Any other unknown ID, an ID that is not a UUID,
+an answer that is not text or a source without USER: is refused with
+invalid_human_decision. A refused batch names the item's index and writes
+nothing.`,
 	// The finding shape is what Core.Planning.EpicPhaseRecords keeps.
 	"review": `Record an attributable independent plan or implementation review.
 

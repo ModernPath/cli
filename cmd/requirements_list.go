@@ -27,13 +27,21 @@ var requirementsCmd = &cobra.Command{
 	Short: "Create and find requirements",
 }
 
+// requirementsListCriteria asks for each item's active criteria (SR-5440).
+var requirementsListCriteria bool
+
 var requirementsListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List bounded requirement ID and title rows",
 	Args:  cobra.NoArgs,
 	Long: `List a bounded page of system and user requirement ID and title rows.
 
-Use --cursor from a previous response to continue with the same filters.`,
+Use --cursor from a previous response to continue with the same filters.
+
+--criteria (with --json) adds each requirement's active criteria to its item, as
+{id, position, kind, statement, given, when, then} ordered by position, in the same
+pages of at most 200. An item without criteria means an older server: the command
+fails rather than print it as a requirement with no criteria.`,
 	RunE: runRequirementsList,
 }
 
@@ -46,11 +54,13 @@ func init() {
 	requirementsListCmd.Flags().StringVar(&requirementsListOrder, "order", "id", "server ordering: id or title")
 	requirementsListCmd.Flags().StringVar(&requirementsListCursor, "cursor", "", "continue after a prior page")
 	requirementsListCmd.Flags().BoolVar(&requirementsListJSON, "json", false, "emit items and next_cursor as JSON")
+	requirementsListCmd.Flags().BoolVar(&requirementsListCriteria, "criteria", false, "with --json, add each requirement's active criteria")
 	requirementsCmd.AddCommand(requirementsListCmd)
 	rootCmd.AddCommand(requirementsCmd)
 }
 
 type requirementDiscoveryItem struct {
+	Criteria             []any   `json:"criteria,omitempty"`
 	ID                   string  `json:"id"`
 	RequirementKind      string  `json:"requirement_kind"`
 	SystemID             int64   `json:"system_id"`
@@ -99,6 +109,9 @@ func runRequirementsList(cmd *cobra.Command, _ []string) error {
 	}
 	query.Set("limit", fmt.Sprint(requirementsListLimit))
 	query.Set("order", requirementsListOrder)
+	if requirementsListCriteria {
+		query.Set("include", "criteria")
+	}
 
 	status, body, err := env.get("/api/v1/sync/requirements/discovery?" + query.Encode())
 	if err != nil {
@@ -127,6 +140,9 @@ func runRequirementsList(cmd *cobra.Command, _ []string) error {
 }
 
 func validateRequirementsListFlags(cmd *cobra.Command) error {
+	if requirementsListCriteria && !requirementsListJSON {
+		return fmt.Errorf("--criteria needs --json")
+	}
 	if cmd.Flags().Changed("status") {
 		if requirementsListStatus == "" || !slices.Contains(requirementWorkStatuses(), requirementsListStatus) {
 			return fmt.Errorf("invalid --status %q; use %s", requirementsListStatus, strings.Join(requirementWorkStatuses(), ", "))
@@ -212,7 +228,19 @@ func decodeRequirementDiscoveryItem(m map[string]any) (requirementDiscoveryItem,
 	if _, retired := m["external_id"]; retired {
 		return requirementDiscoveryItem{}, fmt.Errorf("server returned retired requirement field %q", "external_id")
 	}
+	// SR-5440: criteria are asked for with --criteria and required then.
+	var criteria []any
+	if requirementsListCriteria {
+		list, ok := m["criteria"].([]any)
+		if !ok {
+			return requirementDiscoveryItem{}, fmt.Errorf("the item has no criteria list: an older server answered, which does not serve criteria in the requirement list; upgrade the server or read each requirement with requirements get")
+		}
+		criteria = list
+	}
 	for _, forbidden := range []string{"detail_md", "criteria", "relations"} {
+		if forbidden == "criteria" && requirementsListCriteria {
+			continue
+		}
 		if _, ok := m[forbidden]; ok {
 			return requirementDiscoveryItem{}, fmt.Errorf("unexpected full-content field %q", forbidden)
 		}
@@ -262,7 +290,7 @@ func decodeRequirementDiscoveryItem(m map[string]any) (requirementDiscoveryItem,
 		ID: id, RequirementKind: kind, SystemID: int64(systemID), DisplayRef: displayRef,
 		WorkStatus: workStatus, Context: context,
 		Title: title, TitleTruncated: titleTruncated, Description: description,
-		DescriptionTruncated: descriptionTruncated,
+		DescriptionTruncated: descriptionTruncated, Criteria: criteria,
 	}, nil
 }
 
@@ -280,10 +308,14 @@ func nullableString(value any, name string) (*string, error) {
 func writeRequirementDiscoveryJSON(out io.Writer, page requirementDiscoveryPage) error {
 	items := make([]map[string]any, 0, len(page.Items))
 	for _, item := range page.Items {
-		items = append(items, map[string]any{
+		row := map[string]any{
 			"id": item.ID, "requirement_kind": item.RequirementKind,
 			"display_ref": item.DisplayRef, "title": item.Title,
-		})
+		}
+		if requirementsListCriteria {
+			row["criteria"] = item.Criteria
+		}
+		items = append(items, row)
 	}
 	encoder := json.NewEncoder(out)
 	encoder.SetIndent("", "  ")

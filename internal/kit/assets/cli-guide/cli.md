@@ -819,6 +819,12 @@ The command-specific details below define identity fields and any exceptions.
   `No Epics match these filters.`, on standard error.
   `requirements list` prints the display reference and title, one row per
   requirement. Titles are kept on one terminal line.
+- `epics list --json` also prints each Epic's `process_status`, `release_id`
+  and `initiative` (`{id, title}` of the covering Initiative, or null).
+  `--release <id>` and `--initiative <uuid>` keep the Epics of one Release or
+  Initiative (Epic 627). When a filter is sent and the server answers an Epic
+  without `release_id` and `initiative`, or of another Release or Initiative,
+  the server is older than the CLI: the command fails and prints nothing.
 - Both lists default to 20 items (maximum 200). Filtering, ordering and
   continuation run on the server before the page is returned. `--order id`
   is the stable default; `--order title` orders by title with identity
@@ -875,6 +881,8 @@ values printed by JSON lists are also accepted.
 modernpath epics list
 modernpath epics list --status IN_PROGRESS --query cart --limit 20
 modernpath epics list --order title --json
+modernpath epics list --release 7 --status IN_PROGRESS --json
+modernpath epics list --initiative <initiative-uuid> --json
 modernpath epics get 7 --fields title,scope
 modernpath epics get 7 --fields title,scope --json
 modernpath epics get 7 --full --json
@@ -1262,6 +1270,8 @@ modernpath traces remove TRACE-UUID --requirement REQUIREMENT-UUID --kind system
 
 `TRACE-UUID` selects one existing implementation link to code. The reason contains 1 to 2000 bytes of nonblank text.
 A valid active replacement link must remain. Active Epic ownership or an open standalone proposal blocks removal.
+While an Epic is IN_PROGRESS, the work-lock holder of one of its requirements removes a stale implementation Trace of that requirement to code (`trace_status` stale, or its code file no longer resolves) without a replacement, when the approved plan names it neither in `traces` nor in `remove_traces` (Epic 626).
+Any other Trace of such a requirement is refused with `trace_removal_needs_planning`: a Trace the plan removes is removed at completion, and any other removal needs a return to planning.
 The operation soft-deletes only the named link and records the authenticated actor and reason atomically.
 Other links and accepted snapshots remain unchanged. An identical retry returns `unchanged` without another audit entry.
 The CLI checks the selected Trace and requirement identities in the receipt.
@@ -1422,6 +1432,13 @@ changes may affect a later page. Continue with the returned cursor
 and the same filters; the cursor does not provide a snapshot. `--json` prints
 `items` and `next_cursor` for scripts. The command returns compact summaries
 only. The CLI does not fall back to downloading the full corpus.
+
+`--criteria --json` adds each requirement's active criteria to its item, as
+`{id, position, kind, statement, given, when, then}` ordered by position, in
+the same pages of at most 200 (Epic 627). `--criteria` without `--json` is
+refused before any request with `--criteria needs --json`. An answer item
+without `criteria` comes from an older server, and the command fails naming
+it rather than print the requirement as having no criteria.
 
 ### Find requirements and epics by name or meaning
 
@@ -2850,6 +2867,16 @@ only for an item that names one. A refused batch writes nothing and names the
 item: `<code> — item <index> (<identity>) — <field>: <message>`, the `<field>:`
 part only when the refusal names one. A refused single declare-decision reads
 `<code> — <field>: <message>`.
+An answer for a decision declared in this planning cycle that the saved plan
+does not list is refused with `decision_not_in_plan`: add its ID to
+`plan.verification.decisions`, save the plan with `epics plan save`, then
+answer it. A refused single answer reads `<code> — <message>` (Epic 626). A
+decision of an earlier planning cycle is refused with
+`decision_from_previous_cycle`. After a return to planning the review bundle
+lists, under `review.previous_decision_definitions`, the earlier definition
+(`id`, `title`, `question`, `options`, `declared_at`, `planning_cycle:
+"previous"`) of each listed decision that was not carried; it does not count
+for any gate, so declare its question again and save the new ID in the plan.
 
 Return to planning carries selected decisions. It clears current proof for each published criterion whose approved meaning differs from its published meaning; unchanged criterion proof remains current. A new plan review and implementation approval are required, followed by retesting each changed published criterion.
 
@@ -3338,7 +3365,11 @@ Add `--focus` to atomically append a declared lane for the signed-in reporter.
 Existing focus remains intact; a focus failure rolls back creation. Automatic
 issue reports in ModernPath Systems must use `--focus`.
 Read back with `modernpath backlog list --json` and
-`modernpath backlog get <uuid> --full --json`. List output supports `--limit`
+`modernpath backlog get <uuid> --full --json`. `backlog get` also takes the
+record's display number (`backlog get 1936`) or display reference
+(`backlog get "Tooling 1936"`) and checks that the answer has that
+`display_number` (Epic 627); a server that reads Backlog records by UUID only
+says so. Any other value goes to the server, and its refusal prints as served. List output supports `--limit`
 and `--offset`; detail output supports `--fields` or `--full`. With neither,
 `backlog get` prints the record's `id`, `display_ref`, `system_id`, `kind`,
 `title` and `disposition`, and for a difference (a gap of `gap_kind`

@@ -29,8 +29,18 @@ var epicPublicFields = []string{
 }
 
 func init() {
-	list := &cobra.Command{Use: "list", Short: "List Epics in the bound System", Args: cobra.NoArgs}
+	list := &cobra.Command{Use: "list", Short: "List Epics in the bound System", Args: cobra.NoArgs,
+		Long: `List a bounded page of the bound System's Epics. Text output is one "id  title" line per Epic.
+
+--json prints each item's id, title, process_status, release_id and initiative
+({id, title} of the Initiative that covers the Epic, or null) as the server answers them.
+--release <id> and --initiative <uuid> keep the Epics of one Release or Initiative; they
+combine with --status and --query. When a filter is sent and an item lacks release_id and
+initiative, or names another Release or Initiative, the server is older than this CLI: the
+command fails and prints nothing.`}
 	list.Flags().String("status", "", "Filter by process status")
+	list.Flags().String("release", "", "Filter by Release ID")
+	list.Flags().String("initiative", "", "Filter by covering Initiative UUID")
 	list.Flags().String("query", "", "Literal case-insensitive match in title, description or scope")
 	list.Flags().Int("limit", 20, "Page size (1–200)")
 	list.Flags().String("order", "id", "Ascending order: id or title")
@@ -45,6 +55,16 @@ func init() {
 		if order != "id" && order != "title" {
 			return fmt.Errorf("--order must be id or title")
 		}
+		// SR-5438 (Epic 627): the Release and Initiative filters.
+		release, _ := cmd.Flags().GetString("release")
+		releaseID, releaseErr := strconv.ParseInt(release, 10, 64)
+		if cmd.Flags().Changed("release") && (releaseErr != nil || releaseID <= 0) {
+			return fmt.Errorf("--release must be a positive Release ID")
+		}
+		initiative, _ := cmd.Flags().GetString("initiative")
+		if cmd.Flags().Changed("initiative") && !requirementUUIDPattern.MatchString(initiative) {
+			return fmt.Errorf("--initiative must be a UUID")
+		}
 		env, err := cliEnvLoad()
 		if err != nil {
 			return err
@@ -52,6 +72,12 @@ func init() {
 		p := url.Values{"system_id": {strconv.Itoa(env.SystemID)}}
 		if status, _ := cmd.Flags().GetString("status"); status != "" {
 			p.Set("status", status)
+		}
+		if cmd.Flags().Changed("release") {
+			p.Set("release_id", strconv.FormatInt(releaseID, 10))
+		}
+		if cmd.Flags().Changed("initiative") {
+			p.Set("initiative", initiative)
 		}
 		p.Set("limit", strconv.Itoa(limit))
 		p.Set("order", order)
@@ -87,7 +113,16 @@ func init() {
 			if !ok {
 				return fmt.Errorf("Epic page item is missing its title")
 			}
-			selected = append(selected, map[string]any{"id": id, "title": title})
+			item := map[string]any{"id": id, "title": title}
+			for _, key := range []string{"process_status", "release_id", "initiative"} {
+				if value, present := row[key]; present {
+					item[key] = value
+				}
+			}
+			if err := epicListFilterProblem(row, p); err != nil {
+				return err
+			}
+			selected = append(selected, item)
 		}
 		cursorValue, exists := result["next_cursor"]
 		if !exists {
@@ -107,7 +142,7 @@ func init() {
 		// line goes to stderr, so stdout stays one row per Epic.
 		if len(selected) == 0 {
 			message := "No Epics in this System yet. Create one with 'modernpath epics create --file epic.json'."
-			if p.Has("status") || p.Has("query") || p.Has("cursor") {
+			if p.Has("status") || p.Has("query") || p.Has("cursor") || p.Has("release_id") || p.Has("initiative") {
 				message = "No Epics match these filters."
 			}
 			_, err := fmt.Fprintln(cmd.ErrOrStderr(), message)
@@ -422,4 +457,33 @@ func epicResponse(status int, response map[string]any, err error) (any, error) {
 		return nil, fmt.Errorf("Epic response is missing data")
 	}
 	return data, nil
+}
+
+// epicListFilterProblem refuses an item that does not match the Release or
+// Initiative filter that was sent (SR-5438): an older server ignores the
+// filters and answers every Epic with only id and title.
+func epicListFilterProblem(row map[string]any, sent url.Values) error {
+	if !sent.Has("release_id") && !sent.Has("initiative") {
+		return nil
+	}
+	older := fmt.Errorf("an older server answered: it does not filter the Epic list by --release or --initiative, so nothing is printed; upgrade the server")
+	_, hasRelease := row["release_id"]
+	initiative, hasInitiative := row["initiative"]
+	if !hasRelease || !hasInitiative {
+		return older
+	}
+	if sent.Has("release_id") {
+		release, ok := numberAsInt(row["release_id"])
+		if !ok || strconv.FormatInt(int64(release), 10) != sent.Get("release_id") {
+			return older
+		}
+	}
+	if sent.Has("initiative") {
+		line, _ := initiative.(map[string]any)
+		id, _ := line["id"].(string)
+		if !strings.EqualFold(id, sent.Get("initiative")) {
+			return older
+		}
+	}
+	return nil
 }
