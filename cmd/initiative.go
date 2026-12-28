@@ -24,7 +24,8 @@ with --epics (at most 10 distinct Epic IDs); nothing stores it. A round command
 writes each Epic's own records, all or nothing: the same records as the
 single-Epic commands, in one transaction, so every Epic passes or nothing is
 written, and a refusal names the Epic by index and ID ("item 1 (Epic 7)").
-The member who submits a round must hold every affected active requirement. Any one person may approve a round's completion. Each Epic keeps its own
+The member who submits a round must hold every affected active requirement. Any one person may approve a round's completion after taking over any locks
+held by another member. Each Epic keeps its own
 approvals, reviews, gate checks and completion, and can still be returned to
 planning or to implementation alone with the single-Epic commands.
 When implementation approval prompts for placement, place the selected Epics
@@ -163,15 +164,13 @@ Example: {"text":"Pay in one step","horizon":"now","release_id":7}.`,
 }
 
 func newInitiativeLinkCommand(load func() (*cliEnv, error), verb string) *cobra.Command {
-	short, long := "Link an Epic or a user requirement to an Initiative", `Link one Epic (--epic <id>) or one requirement (--requirement <uuid>, with
---requirement-kind user_requirement, the default, or system_requirement) to
-an Initiative of the bound System. The first link is the Initiative's own link;
-later links are extra work. Work another Initiative covers is refused as
-already_on_roadmap with its IDs.`
+	short, long := "Link an Epic to an Initiative", `Link an Epic with --epic <id>. An Epic can belong to one live Initiative.
+Requirements appear through their Epics and can be shared across Initiatives.
+The server rejects legacy --requirement links with initiative_requirement_link.
+Follow standalone changes in Additional work.`
 	if verb == "unlink" {
-		short, long = "Unlink an Epic or a user requirement from an Initiative", `Remove one extra Epic (--epic <id>) or user requirement (--requirement <uuid>)
-from an Initiative of the bound System. The Initiative's own link is not
-removed this way (own_link).`
+		short, long = "Unlink an extra Epic from an Initiative", `Remove an extra Epic with --epic <id>. The primary Epic stays in place
+(own_link). Manage requirement membership in the Epic plan.`
 	}
 	c := &cobra.Command{Use: verb + " <initiative-uuid>", Short: short, Long: long, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -220,7 +219,7 @@ removed this way (own_link).`
 			return initiativePrintLine(cmd, data)
 		}}
 	c.Flags().String("epic", "", "Epic ID")
-	c.Flags().String("requirement", "", "Requirement UUID")
+	c.Flags().String("requirement", "", "Legacy flag for older servers. Use --epic for planned work.")
 	if verb == "link" {
 		c.Flags().String("requirement-kind", "user_requirement", "user_requirement | system_requirement")
 	}
@@ -384,8 +383,8 @@ true only when every Epic's latest implementation review was recorded on this
 Initiative for the same Epic list and is current by recorded changes.`},
 		{use: "approve-completion", short: "Apply the human's one completion approval to a round", method: "POST", suffix: "/approve-completion", reason: true,
 			long: `Approve completion of every Epic of the round with the human's one answer
-(--reason "USER:..."). Any one person may approve a round's completion; every
-Epic's completion gate is rechecked in one transaction.`},
+(--reason "USER:..."). The member applying approval must hold the locks for all
+selected Epics. Each Epic's completion gate is rechecked in one transaction.`},
 	}
 	commands := make([]*cobra.Command, 0, len(rounds))
 	for _, r := range rounds {

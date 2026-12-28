@@ -154,7 +154,11 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 					if err := releaseChoiceRequired(response); err != nil {
 						return err
 					}
-					if problem, ok := response["error"].(map[string]any); ok && problem["gate"] != nil {
+					if issues, ok := response["plan_issues"].([]any); ok && len(issues) > 0 {
+						if err := writeRecord(cmd, map[string]any{"plan_issues": issues}); err != nil {
+							return err
+						}
+					} else if problem, ok := response["error"].(map[string]any); ok && problem["gate"] != nil {
 						_ = writeCommandJSON(cmd, problem["gate"])
 					}
 					if message, ok := response["message"].(string); ok && message != "" {
@@ -170,8 +174,12 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 					return writePlanDryRun(cmd, data)
 				}
 				if op.name == "show" {
-					allowed := []string{"id", "system_id", "process_status", "plan", "implementation_approval", "completion_approval", "versions", "suggested_plan", "source_files", "modernization"}
-					selected, err := selectRecordFields(cmd, data, []string{"id", "process_status", "implementation_approval", "completion_approval"}, allowed, nil)
+					allowed := []string{"id", "system_id", "process_status", "plan", "implementation_approval", "completion_approval", "versions", "suggested_plan", "source_files", "modernization", "plan_issues"}
+					defaults := []string{"id", "process_status", "implementation_approval", "completion_approval"}
+					if _, exists := data["plan_issues"]; exists {
+						defaults = append(defaults, "plan_issues")
+					}
+					selected, err := selectRecordFields(cmd, data, defaults, allowed, nil)
 					if err != nil {
 						return err
 					}
@@ -183,7 +191,11 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 					"submit-review":      "review-submitted", "return-to-implementation": "implementation-returned",
 					"approve-completion": "completion-approved",
 				}[op.name]
-				return writeRecord(cmd, map[string]any{"operation": operation, "id": id, "process_status": data["process_status"]})
+				receipt := map[string]any{"operation": operation, "id": id, "process_status": data["process_status"]}
+				if issues, ok := data["plan_issues"].([]any); ok && len(issues) > 0 {
+					receipt["plan_issues"] = issues
+				}
+				return writeRecord(cmd, receipt)
 			},
 		}
 		command.Flags().Bool("json", false, "Emit JSON")
@@ -192,7 +204,7 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 		}
 		if op.input {
 			command.Flags().String("file", "-", "Plan JSON file, or - for standard input")
-			command.Flags().Bool("dry-run", false, "Name every requirement another Initiative or Epic holds and whether the save would succeed; save nothing")
+			command.Flags().Bool("dry-run", false, "Preview the save and list conflicting criteria without saving")
 		}
 		if op.method != "GET" {
 			reasonHelp := "Optional comment on the change or decision"
@@ -288,6 +300,8 @@ func planHistorySummary(raw any) map[string]any {
 	}
 	return summary
 }
+
+const planningReturnProof = `For Epics with saved baselines, return to planning discards pending results for the withdrawn approval. The server keeps accepted results even when the approved meaning differs from its published meaning. Unchanged criterion proof remains current for the published revision. After a new plan review and implementation approval, retest every required TestCase for each active criterion.`
 
 // epicPlanHelp is the saved-plan contract as Core.Planning.EpicChanges
 // enforces it: one shape for the draft and the approval, with the approval
@@ -422,10 +436,7 @@ presentation. It moves the Epic and requirements to IN_PROGRESS and acquires
 requirement ownership atomically. The active approved plan and owned content stay
 read-only. return-to-planning takes the explicit USER: reason, withdraws approval,
 releases ownership and starts a new planning cycle. Each --carry-decision keeps
-a decision of the current plan and its answer. Return clears current proof for
-each published criterion whose approved meaning differs from its published meaning;
-unchanged criterion proof remains current. Obtain a new plan review and implementation
-approval, then retest each changed published criterion.
+a decision of the current plan and its answer. ` + planningReturnProof + `
 
 If approval prompts for Epic placement, confirm a Release through the Roadmap
 or epics update with an explicit release_id. Review the destination plan before
@@ -456,9 +467,9 @@ and audit after an uncertain nonterminal response.
 
 var epicPlanOperationHelp = map[string]string{
 	"show":                     "Read current saved plan, approvals and surviving accepted versions. Select additional fields, such as plan or modernization, with --fields or --full.",
-	"save":                     "Save proposed content from --file while the Epic is PROPOSED. --dry-run saves nothing: it takes the planning lock (waiting behind other planning writes), runs the save's checks and prints Would save., or one line per conflict naming each plan requirement another Initiative covers and each retire entry or criterion another Epic holds, with its owning Initiative or Epic; --json prints the server's answer {would_save, conflicts}. Any other refusal of the save is printed as the save's error. Read it back before review and human approval. verification needs one obligation per active criterion, a verifies trace from each declared test to its criterion, and an obligation for each applicable boundary; epics gates check --phase plan-ready reports each break (see epics plan --help). A removal Epic lists the published requirements it retires as \"retire\": [{\"kind\", \"id\", \"reason\"}] and removes their traces through remove_traces (see epics plan --help).",
+	"save":                     "Save proposed content from --file while the Epic is PROPOSED. --dry-run takes the planning lock and previews the save. It prints Would save. or lists each conflicting criterion and its owner. Sharing a requirement across Epics or Initiatives is allowed. Approval checks execution locks. With --json the answer is {would_save, conflicts}. Any other refusal of the save is printed as the save's error. Read it back before review and human approval. verification needs one obligation per active criterion, a verifies trace from each declared test to its criterion, and an obligation for each applicable boundary; epics gates check --phase plan-ready reports each break (see epics plan --help). A removal Epic lists the published requirements it retires as \"retire\": [{\"kind\", \"id\", \"reason\"}] and removes their traces through remove_traces (see epics plan --help).",
 	"approve-implementation":   "Apply the human's explicit implementation decision to the current saved plan after its separate review. The server rechecks current state and acquires ownership atomically. Use --reason with the explicit USER: decision and optional --agent. Moves to IN_PROGRESS.",
-	"return-to-planning":       "Withdraw implementation approval and release ownership under any authorized workspace member’s account. --reason must begin USER:. Repeat --carry-decision <id> to keep a decision and its answer. Return clears current proof for each published criterion whose approved meaning differs from its published meaning; unchanged criterion proof remains current. Obtain a new plan review and implementation approval, then retest each changed published criterion. DONE stays closed.",
+	"return-to-planning":       "Withdraw implementation approval and release ownership under any authorized workspace member’s account. --reason must begin USER:. Repeat --carry-decision <id> to keep a decision and its answer. " + planningReturnProof + " DONE stays closed.",
 	"submit-review":            "Check completion-review readiness and submit current implementation for the separate human completion decision. The submitting member must hold every affected active requirement.",
 	"return-to-implementation": "Apply the human's not-yet decision to an IN_REVIEW Epic. --reason is required. Current completion readiness may fail. The plan, approval and ownership remain in effect.",
 	"approve-completion":       "Apply explicit human completion approval to eligible current server state. Publish requirements, accepted versions, audit and released ownership atomically. Use --reason for the explicit USER: decision. A repeat on DONE publishes once. Each requirement the plan retires becomes a new OBSOLETE version, accepted as a retirement with the entry's reason.",
@@ -494,7 +505,7 @@ func epicScopedPath(env *cliEnv, id int64, suffix string) string {
 }
 
 // writePlanDryRun prints a plan save dry run (SR-5337): Would save., or one
-// line per conflict naming the requirement and its owning Initiative or Epic.
+// line per conflicting criterion. Older servers can also report placement conflicts.
 // --json prints the server's answer.
 func writePlanDryRun(cmd *cobra.Command, data map[string]any) error {
 	if machine, _ := cmd.Flags().GetBool("json"); machine {

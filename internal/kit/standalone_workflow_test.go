@@ -22,6 +22,10 @@ func TestStandaloneSmallChangeGuidance(t *testing.T) {
 			t.Fatal(err)
 		}
 		phrases := []string{"no_user_requirement_reason", "proposal_generation", "requirements get", "same-System", "never waives", "read-only"}
+		// SR-5329 covers the installed procedure and the embedded CLI guide.
+		if path != "assets/rdd/skills/rdd-start/SKILL.md" {
+			phrases = append(phrases, "each proposal generation", "including retained criteria", "traces: []", "legacy proposals")
+		}
 		if path == "assets/rdd/skills/rdd-small-change/SKILL.md" {
 			phrases = append(phrases, "Create a requirement only for", "human completion")
 		}

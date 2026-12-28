@@ -568,12 +568,16 @@ A batch uses {"items":[<criterion update>, ...]} with at most 50 distinct
 criteria and 500 distinct tests per criterion. The write is atomic. Each
 TestCase must verify the criterion and have a scoped source Trace. Outcomes are
 pass, fail, error, skip or inconclusive. The latest committed outcome for each
-criterion and TestCase is current, including failures; identical retries retain
-result and Trace identities. Read current proof with evidence latest.
+criterion and TestCase is current, including failures.
 For a standalone proposal, put proposal_id and proposal_generation on each
-operation (each batch item). Only fresh active proposal criteria are writable;
-retained accepted criteria reuse current proof read-only. evidence latest accepts
---proposal-id and --proposal-generation; ordinary reads show accepted proof.
+operation (each batch item). For each proposal generation, record fresh outcomes
+for every required TestCase on all active criteria, including retained criteria.
+Retained criteria keep their test coverage. In legacy proposals without an
+Additional work entry, retained criteria have read-only accepted proof.
+Pending Epic and proposal writes return results and traces: [] until publication.
+Direct writes return stored Traces. Identical retries preserve stored identities.
+Use evidence latest with --proposal-id and --proposal-generation to read proposal
+proof. Ordinary reads show accepted proof.
 
 `
 

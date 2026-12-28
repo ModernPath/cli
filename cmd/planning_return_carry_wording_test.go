@@ -10,6 +10,24 @@ import (
 	"github.com/modernpath/cli/internal/kit"
 )
 
+// SR-5329
+func TestPlanningReturnDiscardsOnlyPendingResults(t *testing.T) {
+	for _, path := range []string{"assets/rdd/skills/rdd-epic-plan/SKILL.md", "assets/cli-guide/cli.md"} {
+		body, err := fs.ReadFile(kit.Assets(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(string(body)), " ")
+		if !strings.Contains(text, "discards pending results") || !strings.Contains(text, "retest every required TestCase") {
+			t.Errorf("%s must explain the discarded approval's results and fresh verification", path)
+		}
+	}
+	help := epicPlanOperationHelp["return-to-planning"]
+	if !strings.Contains(help, "discards pending results") || !strings.Contains(help, "retest every required TestCase") {
+		t.Error("return-to-planning help must explain the discarded approval's results and fresh verification")
+	}
+}
+
 // TestCase 5d479343 (criterion a17434d0, Epics 348 and 353): "return-to-planning help,
 // CLI reference, reference loop and PROCESS.md state the decision and RED carry
 // rules and that the plan review is renewed".

@@ -85,3 +85,43 @@ func TestRequirementTakeoverConfirmationAndRetry(t *testing.T) {
 		})
 	}
 }
+
+func TestEpicTakeoverSendsObservedScope(t *testing.T) {
+	for _, status := range []string{"IN_REVIEW", "PROPOSED", "BLOCKED", "DEFERRED"} {
+		t.Run(status, func(t *testing.T) { testEpicTakeover(t, status) })
+	}
+}
+
+func testEpicTakeover(t *testing.T, status string) {
+	const id = "11111111-1111-4111-8111-111111111111"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return
+		}
+		if !strings.Contains(string(payload["observed_scope"]), `"holder_id":"371587357603790855"`) || !strings.Contains(string(payload["observed_scope"]), `"lock_revision":7`) {
+			t.Errorf("scope = %s", payload["observed_scope"])
+		}
+		fmt.Fprintf(w, `{"data":{"id":%q,"system_id":4,"requirement_kind":"user_requirement","work_status":%q,"work_lock":{"revision":8,"epic_id":613}}}`, id, status)
+	}))
+	defer server.Close()
+	command := newRequirementTakeoverCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+	command.SetArgs([]string{id, "--kind", "user", "--confirm-holder", "371587357603790855", "--confirm-revision", "7", "--observed-scope", `[{"requirement_kind":"user_requirement","requirement_id":"11111111-1111-4111-8111-111111111111","holder_id":"371587357603790855","lock_revision":7}]`})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTakeoverKeepsPublishedStandaloneRequirementDone(t *testing.T) {
+	const id = "11111111-1111-4111-8111-111111111111"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"data":{"id":%q,"system_id":4,"requirement_kind":"system_requirement","work_status":"DONE","work_lock":{"revision":3,"holder":{"id":"73"}}}}`, id)
+	}))
+	defer server.Close()
+	command := newRequirementTakeoverCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+	command.SetArgs([]string{id, "--kind", "system", "--confirm-holder", "42", "--confirm-revision", "2"})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+}

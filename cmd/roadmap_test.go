@@ -25,6 +25,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 type roadmapRequest struct {
@@ -965,5 +967,20 @@ func TestRoadmapOpenForChangeRefusesBeforeAnyRequestAndPrintsTheServersRefusal(t
 				}
 			}
 		})
+	}
+}
+
+func TestRoadmapShowsStandaloneWork(t *testing.T) {
+	var output bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetOut(&output)
+	data := map[string]any{"releases": []any{map[string]any{"name": "Release", "initiatives": []any{map[string]any{"text": "Additional work", "standalone_work": []any{map[string]any{"requirement_id": "requirement-1", "status": "DONE", "revision": float64(2)}}}}}}}
+	if err := writeRoadmap(cmd, data, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"requirement-1", "DONE", "2"} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("missing %q: %s", want, output.String())
+		}
 	}
 }

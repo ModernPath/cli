@@ -587,3 +587,18 @@ func TestInitiativeLinkAndUnlinkSendTheEpicOrRequirementBodyWithSystemIdRefuseBo
 		})
 	}
 }
+
+func TestInitiativeLinkHelpExplainsSharedRequirements(t *testing.T) {
+	link := newInitiativeLinkCommand(nil, "link")
+	for _, phrase := range []string{"through their Epics", "Additional work", "initiative_requirement_link"} {
+		if !strings.Contains(link.Long, phrase) {
+			t.Errorf("initiative link help must explain %q", phrase)
+		}
+	}
+	reference := renderCLIReference(rootCmd)
+	for _, phrase := range []string{"Legacy direct requirement placements disappear", "work_lock.scope", "whole Epic", "affected_count"} {
+		if !strings.Contains(reference, phrase) {
+			t.Errorf("generated CLI reference must explain %q", phrase)
+		}
+	}
+}

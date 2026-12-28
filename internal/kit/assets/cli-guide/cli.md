@@ -1225,8 +1225,8 @@ Changed meaning and reactivated criteria receive fresh server-issued IDs. Omitte
 Equal meaning, reorder and retirement preserve matched IDs. Text comparison preserves whitespace and distinguishes null from empty text.
 A repeated identical save returns the same canonical IDs and generation while that save remains current.
 Save first to obtain new criterion IDs, then add their typed test links in the next save.
-Retained accepted criteria reuse current proof read-only. Their test coverage cannot change inside the proposal.
-Only fresh active proposal criteria accept evidence writes with explicit selectors on each operation:
+For each proposal generation, record fresh outcomes for every required TestCase on all active criteria, including retained criteria.
+Retained criteria keep their test coverage. Each operation requires both proposal selectors.
 
 ```json
 {"criterion_id":"CRITERION-UUID","proposal_id":"PROPOSAL-UUID","proposal_generation":2,"tests":[{"test_case_id":"TEST-CASE-UUID","result":"pass"}]}
@@ -1234,7 +1234,7 @@ Only fresh active proposal criteria accept evidence writes with explicit selecto
 
 Batch evidence places selectors on each item. One invalid or read-only item refuses the whole batch.
 `evidence latest --proposal-id PROPOSAL-UUID --proposal-generation 2` selects current proposal proof.
-Retained accepted criteria report `writable:false`. Ordinary reads show accepted proof without a proposal overlay.
+Ordinary reads show accepted proof. In legacy proposals without an Additional work entry, retained criteria have read-only accepted proof (`writable:false`).
 
 New standalone completion declares exactly one mode:
 
@@ -2694,14 +2694,11 @@ modernpath epics gates confirm-removal <epic-id> --file confirm.json
 `epics plan save <epic-id> --dry-run --file plan.json` previews the save
 (`POST /api/work/epics/:id/plan/dry-run`) and saves nothing. It takes the
 planning lock, so it waits behind other planning writes. It runs the save's
-shape checks first and refuses as the save does; then it names, in one answer,
-every requirement the plan adds that another Initiative covers and every
-system requirement the save's System-wide coverage check refuses (one line per
-other Initiative), every `retire` entry another Epic or standalone work holds,
-and every criterion another requirement or Epic holds. It prints `Would save.`
-when the save would succeed, or one line per conflict naming the requirement
-and its owning Initiative or Epic; any other refusal of the save is printed as
-the save's error. `--json` prints the server's answer,
+shape checks first. Shared requirements and retirements can be planned
+while another Epic is active. Implementation approval checks the locks.
+A preview lists each conflicting criterion and its owner. Other validation
+errors match the save. A successful preview prints `Would save.` and rolls
+back all changes. Use `--json` to read the server's answer,
 `{"would_save": true|false, "conflicts": [...]}`.
 
 The saved plan has `body`, `requirements`, `traces`, optional `remove_traces`
@@ -2878,7 +2875,7 @@ lists, under `review.previous_decision_definitions`, the earlier definition
 "previous"`) of each listed decision that was not carried; it does not count
 for any gate, so declare its question again and save the new ID in the plan.
 
-Return to planning carries selected decisions. It clears current proof for each published criterion whose approved meaning differs from its published meaning; unchanged criterion proof remains current. A new plan review and implementation approval are required, followed by retesting each changed published criterion.
+For Epics with saved baselines, return to planning discards pending results for the withdrawn approval. The server keeps accepted results even when the approved meaning differs from its published meaning. Unchanged criterion proof remains current for the published revision. After a new plan review and implementation approval, retest every required TestCase for each active criterion.
 
 Approval and return requests contain reason and optional actor attribution.
 The server checks eligible current database state under its existing locks.
@@ -2894,10 +2891,8 @@ releases ownership and records approval attribution. Repeating terminal completi
 publishes once. Return to implementation uses current authorization/lifecycle and
 works when completion readiness fails. Return to planning withdraws approval and
 starts a new planning cycle. Decisions listed with `--carry-decision` retain
-their answers. Current proof for each published criterion whose approved meaning
-differs from its published meaning is cleared; unchanged criterion proof remains
-current. A new plan review and implementation approval are required, followed by
-retesting each changed published criterion. Human implementation and
+their answers. The next approval requires fresh results for every required
+criterion and TestCase pair. Human implementation and
 completion decisions remain separate.
 No command merges or deploys. Read state and audit after an uncertain response.
 
@@ -3516,18 +3511,15 @@ outdated.
   Initiative. The object takes `text` (required), `horizon`, `release_id`,
   `goal_label`, `line_type`, `source` and `notes`; any other field is refused
   before the workspace loads (`--file field <name> is not allowed`).
-- `modernpath initiative link <initiative-uuid> --epic <id>` or
-  `--requirement <uuid> [--requirement-kind user_requirement|system_requirement]`
-  links one Epic or one requirement (`user_requirement` is the default kind). The first link
-  is the Initiative's own link; later links are extra work.
-- `modernpath initiative unlink <initiative-uuid> --epic <id>` or
-  `--requirement <uuid>` (a user requirement) removes extra work. The own link is not removed this
-  way (`own_link`).
+- `modernpath initiative link <initiative-uuid> --epic <id>` links an Epic.
+  An Epic belongs to one live Initiative. A second placement returns
+  `already_on_roadmap` with the Epic ID. Different Epics can share requirements.
+- `modernpath initiative unlink <initiative-uuid> --epic <id>` removes an extra
+  Epic link. The primary Epic stays in place (`own_link`).
 
-`link` and `unlink` need exactly one of `--epic` or `--requirement`. Work
-another Initiative covers is refused as `already_on_roadmap: <ids>`, work that
-cannot be linked as `not_linkable: <ids>`, and a field refusal prints
-`field: message` lines (for example `text: can't be blank`).
+The legacy `--requirement` flags remain available for older servers. Current
+servers reject direct placement with `initiative_requirement_link`. Select the
+requirement in an Epic plan or follow a standalone change in Additional work.
 
 #### Initiative rounds
 
@@ -3538,7 +3530,8 @@ each Epic's own records, all or nothing: the same records as the single-Epic
 commands for every Epic in the round, in one transaction, so every Epic passes
 or nothing is written, and a refusal names the Epic by index and ID
 (`epic_gate_blocked — item 1 (Epic 7)`). The member who submits a round must hold every affected active requirement. Any one person may
-approve a round's completion. Each Epic keeps its own approvals, reviews, gate checks and
+approve a round's completion after taking over any locks held by another member.
+Each Epic keeps its own approvals, reviews, gate checks and
 completion, and can still be returned to planning or to implementation alone
 with the single-Epic commands.
 
@@ -3684,9 +3677,13 @@ TestCases per criterion. The request is atomic. Each TestCase needs a verifies
 Trace to the criterion and a scoped source Trace. Outcomes are `pass`, `fail`,
 `error`, `skip` or `inconclusive`; distinguish failed assertions from setup errors.
 
-Each result has one criterion Trace and one TestCase Trace. A later committed
-outcome replaces the earlier outcome for that pair, including a failure.
-Identical retries preserve result and Trace identities. Updates to one criterion
+Pending Epic and proposal writes return results and `traces: []`. Pending result
+IDs can differ from published IDs. Publication preserves existing result IDs
+and Traces. For each new pair, publication creates a result and links it to the
+criterion and TestCase. Direct writes return both stored Traces for each result.
+A later outcome replaces the earlier
+outcome for that pair in the same scope, including a failure.
+Identical retries preserve stored identities. Updates to one criterion
 do not change another criterion, even when they share a TestCase. Read current
 facts with `modernpath evidence latest`. No proof history, executed-version
 comparison, raw output or separate project-check proof is stored. Verification
@@ -4056,3 +4053,7 @@ A refusal exits nonzero and writes the reason to stderr. Check the exit status
 before parsing stdout. A missing or expired grant stops the sprint. Skip a missing
 or out-of-scope Epic and any excluded work. Check before each unit of work and
 before pushing. Verify the Epic's current implementation approval before continuing.
+
+## Shared requirements and takeover
+
+Requirements can be shared across Epics, but only one active change holds the execution lock. Read `requirements get <uuid> --fields work_lock` before takeover. For Epic work check `epic_id` and `affected_count`, then pass the complete `work_lock.scope` JSON array to `requirements take-over --observed-scope` along with the observed holder and revision. One confirmation transfers the whole Epic. If the scope changes, read it and confirm again. Standalone activity appears automatically in Additional work. Legacy direct requirement placements disappear from named Initiatives. Requirements remain in the catalogue. Use an Epic for planned changes or Additional work to follow standalone activity.

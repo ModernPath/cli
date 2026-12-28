@@ -252,6 +252,26 @@ func TestStandaloneProposalReceiptRejectsMismatch(t *testing.T) {
 	}
 }
 
+// SR-5329
+func TestStandaloneEvidenceRecordHelp(t *testing.T) {
+	c := newEvidenceCommand(func() (*cliEnv, error) {
+		t.Fatal("help must work offline")
+		return nil, nil
+	})
+	c.SetArgs([]string{"record", "--help"})
+	var out bytes.Buffer
+	c.SetOut(&out)
+	if err := c.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	help := strings.Join(strings.Fields(out.String()), " ")
+	for _, phrase := range []string{"each proposal generation", "including retained criteria", "traces: []", "legacy proposals"} {
+		if !strings.Contains(help, phrase) {
+			t.Errorf("evidence record help must explain %q", phrase)
+		}
+	}
+}
+
 func TestStandaloneEvidenceLatestContext(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" || r.URL.Path != "/api/v1/sync/evidence/latest" || r.URL.Query().Get("proposal_id") != standaloneProposalID || r.URL.Query().Get("proposal_generation") != "2" {

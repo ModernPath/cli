@@ -225,3 +225,15 @@ func TestCLIGuideDocumentsRetireAndConfirmRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestSharedRequirementsGuide(t *testing.T) {
+	guide, err := assets.ReadFile("assets/cli-guide/cli.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{"initiative_requirement_link", "Additional work", "Legacy direct requirement placements disappear", "whole Epic", "work_lock.scope"} {
+		if !strings.Contains(string(guide), phrase) {
+			t.Errorf("CLI guide must explain %q", phrase)
+		}
+	}
+}

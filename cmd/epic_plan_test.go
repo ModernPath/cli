@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -669,5 +670,62 @@ func TestEpicPlanAndGateRequestsNameTheBoundSystem(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("requests =\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+func TestEpicPlanShowIncludesPlanIssues(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":{"id":42,"plan_issues":[{"code":"unchanged","message":"Correct this requirement"}]}}`)
+	}))
+	defer server.Close()
+	command := newEpicPlanCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 7), nil })
+	command.SetArgs([]string{"show", "42", "--json"})
+	var output bytes.Buffer
+	command.SetOut(&output)
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Correct this requirement") {
+		t.Fatalf("missing issue: %s", output.String())
+	}
+}
+
+func TestEpicPlanMutationsKeepPlanIssues(t *testing.T) {
+	for _, op := range []string{"save", "approve-implementation"} {
+		t.Run(op, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				issues := "[{\"code\":\"stale_baseline\",\"expected\":1,\"current\":2}]"
+				if op == "save" {
+					fmt.Fprintf(w, "{\"data\":{\"id\":42,\"process_status\":\"PROPOSED\",\"plan_issues\":%s}}", issues)
+				} else {
+					w.WriteHeader(http.StatusConflict)
+					fmt.Fprintf(w, "{\"error\":{\"code\":\"plan_issues\",\"message\":\"Review required\"},\"plan_issues\":%s}", issues)
+				}
+			}))
+			defer server.Close()
+			command := newEpicPlanCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 7), nil })
+			args := []string{op, "42", "--json"}
+			if op == "save" {
+				args = append(args, "--file", "-")
+				command.SetIn(strings.NewReader("{\"body\":\"Draft\"}"))
+			}
+			command.SetArgs(args)
+			var output bytes.Buffer
+			command.SetOut(&output)
+			command.SilenceUsage = true
+			command.SilenceErrors = true
+			if err := command.Execute(); (err != nil) != (op != "save") {
+				t.Fatalf("unexpected result: %v", err)
+			}
+			var result struct {
+				Issues []struct {
+					Code              string
+					Expected, Current int
+				} `json:"plan_issues"`
+			}
+			if err := json.Unmarshal(output.Bytes(), &result); err != nil || len(result.Issues) != 1 || result.Issues[0].Code != "stale_baseline" || result.Issues[0].Expected != 1 || result.Issues[0].Current != 2 {
+				t.Fatalf("lost plan issues: %q, %v", output.String(), err)
+			}
+		})
 	}
 }

@@ -43,7 +43,11 @@ a person's explicit word, that a requirement stays proved below its agreed
 level; 'roadmap open-for-change' opens the locked planning context of an
 Initiative or a Release for change, with a reason; 'roadmap agree' records, on
 a person's explicit word, their agreement of the Now plan, after a dry run that
-shows them what they agree to.`}
+shows them what they agree to. Requirements may be shared across Epics;
+only one active change holds their execution lock. Standalone activity appears
+automatically in Additional work. Legacy direct requirement placements disappear
+from named Initiatives; requirements remain in the catalogue. Use an Epic for
+planned changes or Additional work to follow standalone activity.`}
 	parent.AddCommand(newRoadmapShowCommand(load), newRoadmapSelectionCommand(load), newRoadmapApplyCommand(load), newRoadmapStatusDiagnosticsCommand(load), newRoadmapRecordingCommand(load), newRoadmapProofCommand(load), newRoadmapAcceptLowerLevelCommand(load), newRoadmapVerifyCommand(load), newRoadmapOpenForChangeCommand(load), newRoadmapAgreeCommand(load))
 	return parent
 }
@@ -863,6 +867,7 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool,
 		for _, i := range initiatives {
 			if m, ok := i.(map[string]any); ok {
 				fmt.Fprintln(out, "  "+roadmapInitiative(m, names))
+				writeRoadmapStandaloneWork(cmd, m, "    ")
 				writeRoadmapContinuation(cmd, m, "    ")
 				writeRoadmapDecisions(cmd, m, "    ")
 				writeRoadmapDone(cmd, m, "    ", str(release, "status"))
@@ -882,6 +887,7 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool,
 		for _, i := range initiatives {
 			if m, ok := i.(map[string]any); ok {
 				fmt.Fprintln(out, "    "+roadmapInitiative(m, names))
+				writeRoadmapStandaloneWork(cmd, m, "      ")
 				writeRoadmapContinuation(cmd, m, "      ")
 				writeRoadmapDecisions(cmd, m, "      ")
 				writeRoadmapDone(cmd, m, "      ", "")
@@ -890,6 +896,17 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool,
 		}
 	}
 	return nil
+}
+
+// writeRoadmapStandaloneWork preserves the server's standalone activity details.
+func writeRoadmapStandaloneWork(cmd *cobra.Command, line map[string]any, indent string) {
+	rows, _ := line["standalone_work"].([]any)
+	for _, row := range rows {
+		encoded, err := json.Marshal(row)
+		if err == nil {
+			fmt.Fprintf(cmd.OutOrStdout(), "%sStandalone work: %s\n", indent, encoded)
+		}
+	}
 }
 
 // writeRoadmapContinuation prints under an Initiative the continuation link
