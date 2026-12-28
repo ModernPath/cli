@@ -251,8 +251,9 @@ the way the Heartbeat counts them:
 For a Release whose legacy system was deleted the block is one sentence:
 "The legacy system was deleted, so its readiness can no longer be read."
 Under each planned or active Modernization Release with a Readiness block,
---readiness then prints whether it can close, from Ready to close?'s read
-(GET /api/compliance/releases/<id>/close-readiness): for a Release that
+--readiness prints whether it can close using the Roadmap response. Only
+older servers require GET /api/compliance/releases/<id>/close-readiness.
+A failed lookup is reported under the affected Release. For a Release that
 holds no Epic and for which the close page would list nothing to do (the
 read's can_close and nothing_to_close true), the one line "Nothing to close
 yet · This Release holds no Epic."; otherwise "Can close: yes", "Can close:
@@ -283,19 +284,44 @@ on each Release. With --readiness, each Modernization Release's modernization
 also carries proof_waits_for_reference_revision, standing, readiness, built,
 accepted, ledger_misses and replays.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			detail, _ := cmd.Flags().GetString("detail")
+			readiness, _ := cmd.Flags().GetBool("readiness")
+			if cmd.Flags().Changed("detail") {
+				if detail != "summary" && detail != "full" && detail != "readiness" {
+					return fmt.Errorf("--detail must be summary, full or readiness")
+				}
+				if readiness && detail != "readiness" {
+					return fmt.Errorf("--readiness conflicts with --detail %s", detail)
+				}
+			}
 			env, err := roadmapEnv(load)
 			if err != nil {
 				return err
 			}
 			path := "/api/v1/systems/" + strconv.Itoa(env.SystemID) + "/roadmap"
-			readiness, _ := cmd.Flags().GetBool("readiness")
-			if readiness {
+			// SR-5327-0: older Core understands readiness=true and ignores detail.
+			if detail == "readiness" || readiness {
 				path += "?readiness=true"
+				readiness = true
+			} else if detail != "" {
+				path += "?detail=" + detail
+				readiness = detail == "full"
 			}
 			status, body, err := env.get(path)
 			data, err := roadmapData(status, body, err)
 			if err != nil {
 				return err
+			}
+			if detail == "full" {
+				releases, _ := data["releases"].([]any)
+				for _, item := range releases {
+					release, _ := item.(map[string]any)
+					// Core added open with detail support, including on closed Releases.
+					_, supportsDetail := release["open"].(bool)
+					if !supportsDetail && str(release, "release_type") == "modernization" && release["legacy_system_id"] != nil {
+						return fmt.Errorf("Please upgrade Core to read --detail full for Modernization Release %v", release["id"])
+					}
+				}
 			}
 			if machine, _ := cmd.Flags().GetBool("json"); machine {
 				return writeCommandJSON(cmd, data)
@@ -308,6 +334,7 @@ accepted, ledger_misses and replays.`,
 			}
 			return writeRoadmap(cmd, data, readiness, closeReadiness)
 		}}
+	show.Flags().String("detail", "", "Select summary, full or readiness. Use --json for all fields.")
 	show.Flags().Bool("json", false, "Emit JSON")
 	show.Flags().Bool("readiness", false, "Print each Modernization Release's readiness, what the ledger misses and the latest replays (sends readiness=true)")
 	return show
@@ -1023,13 +1050,17 @@ func roadmapLegacyRequirements(count int) string {
 // reference revision is not chosen (Epic 460). A Release whose legacy system
 // was deleted, which the server serves with a null legacy_system_id and none
 // of the readiness keys, prints one sentence. A Delivery Release, or a read
-// without the readiness, prints nothing. It answers whether it printed a
-// Readiness block.
+// without the readiness, prints nothing. It reports whether readiness was
+// read or failed, so close readiness can be shown independently.
 func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent string) bool {
 	if str(release, "release_type") != "modernization" {
 		return false
 	}
 	out := cmd.OutOrStdout()
+	if failure, ok := release["readiness_error"].(map[string]any); ok {
+		fmt.Fprintf(out, "%sReadiness could not be read: %s.\n", indent, str(failure, "code"))
+		return true
+	}
 	modernization, _ := release["modernization"].(map[string]any)
 	if id, present := release["legacy_system_id"]; present && id == nil {
 		fmt.Fprintln(out, indent+"The legacy system was deleted, so its readiness can no longer be read.")
@@ -1084,6 +1115,9 @@ func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent st
 
 // roadmapOpen is whether the Release is planned or active.
 func roadmapOpen(release map[string]any) bool {
+	if open, ok := release["open"].(bool); ok {
+		return open
+	}
 	status := str(release, "status")
 	return status == "planned" || status == "active"
 }
@@ -1107,21 +1141,30 @@ func writeRoadmapCanClose(cmd *cobra.Command, release map[string]any,
 	unreadable := func(reason string) {
 		fmt.Fprintf(out, "%sWhether %s can close could not be read: %s.\n", indent, name, strings.TrimSuffix(reason, "."))
 	}
-	id, ok := roadmapNumber(release["id"])
-	if !ok || closeReadiness == nil {
-		unreadable("the Release has no id")
+	if failure, ok := release["close_readiness_error"].(map[string]any); ok {
+		unreadable(str(failure, "code"))
 		return
 	}
-	status, body, err := closeReadiness(int(id))
-	if err != nil {
-		unreadable(err.Error())
-		return
+	embedded, present := release["close_readiness"]
+	data, _ := embedded.(map[string]any)
+	if !present {
+		// Older servers only expose the separate close-readiness route.
+		id, ok := roadmapNumber(release["id"])
+		if !ok || closeReadiness == nil {
+			unreadable("the Release has no id")
+			return
+		}
+		status, body, err := closeReadiness(int(id))
+		if err != nil {
+			unreadable(err.Error())
+			return
+		}
+		if status < 200 || status >= 300 {
+			unreadable(fmt.Sprintf("server %d: %s", status, refusalText(body)))
+			return
+		}
+		data, _ = body["data"].(map[string]any)
 	}
-	if status < 200 || status >= 300 {
-		unreadable(fmt.Sprintf("server %d: %s", status, refusalText(body)))
-		return
-	}
-	data, _ := body["data"].(map[string]any)
 	canClose, ok := data["can_close"].(bool)
 	if !ok {
 		unreadable("the answer does not say whether it can close")
@@ -1662,13 +1705,27 @@ func roadmapAcceptedRemains(m map[string]any) []string {
 // <Release>, and each open difference by its reference and title. From Epic
 // 459 (H2) an Initiative that is built, accepted or done prints its stage
 // phrase instead, and the proof items print in the Overview's words. A read
-// without done prints nothing.
+// without done shows its summary progress when available (SR-5327-0).
 func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent, releaseStatus string) {
+	out := cmd.OutOrStdout()
 	done, ok := m["done"].(bool)
 	if !ok {
+		phrase := roadmapStagePhrase(m)
+		if phrase == "" {
+			phrase = map[string]string{
+				"note":        "Note",
+				"idea":        "Idea",
+				"planned":     "Planned",
+				"shaped":      "Shaped",
+				"in_progress": "In progress",
+				"in_review":   "In review",
+			}[str(m, "progress")]
+		}
+		if phrase != "" {
+			fmt.Fprintln(out, indent+phrase)
+		}
 		return
 	}
-	out := cmd.OutOrStdout()
 	if phrase := roadmapStagePhrase(m); phrase != "" {
 		fmt.Fprintln(out, indent+phrase)
 		if done {

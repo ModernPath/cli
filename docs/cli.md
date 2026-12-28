@@ -790,6 +790,38 @@ to narrow an API-backed document list. `search`, `read-file`, `read-doc`,
 `status`, `source`, `analysis`, and `system-docs` support JSON output with
 `--json`. For `ask`, `--json` is an alias for `--format=json`.
 
+`modernpath search "authentication" --limit 10 --json` returns up to ten
+matches across documents and files together. Earlier versions applied the
+limit to each category. Use `--docs-only` or `--files-only` to select one.
+Search accepts limits from 1 through 100 inclusive and defaults to 10.
+If you previously used a higher limit, lower it to 100 or less. Refine the
+query if results are truncated at 100. Search has no pagination.
+
+For the same search in Chat, select the same System, set `sources` to
+`["docs", "files"]` and set `limit` to 10. Chat otherwise searches additional
+sources and defaults to 100 matches.
+
+If a script needs a separate limit for each category, run the query twice
+with the same `--limit`, once with `--docs-only` and once with `--files-only`.
+Read `status` and `errors` for each search.
+
+Read `results` for ranked matches and `docs` and `files` for each category.
+`--fields` retains identity. Check `truncated` separately from `status`.
+
+| Status | Exit code | Meaning |
+|---|---|---|
+| `success` | 0 | All methods that ran succeeded. The search can return zero matches. |
+| `partial` | 0 | Some methods failed or an older server did not report coverage. Use the available matches and check `errors`. |
+| `error` | 1 | All methods failed. The CLI writes the JSON result before it exits. |
+
+Each error names its source and method. Retry a transient failure when
+`retryable` is true. The CLI does not retry the search automatically.
+Upgrade the server before the CLI. After the server upgrade, older CLI
+versions receive the combined limit and print only `docs` and `files`.
+The upgraded server rejects limits above 100 from older CLI versions too.
+Update strict JSON decoders to accept `status`, `results`, `errors`, and
+`truncated` alongside `docs` and `files`.
+
 `modernpath ask` runs the question in a background job on the server. An
 answer ready within 45 seconds comes back at once; otherwise `ask` waits for
 it, showing `Still working (m:ss)…` on stderr in pretty format, for up to 10
@@ -801,7 +833,16 @@ patterns and capabilities. Sources are listed once by title or file path; the
 server names each source's kind and id. `--format=json` (or `--json`) emits
 the answer and source references for scripts.
 
-### CLI output and query contract
+### Engineering Constraint review reads
+
+`modernpath constraints review show 614 --filter-requirement SR-5326`
+selects one plan member. The review keeps the Epic totals and gaps.
+Deploy server support for Epic review filtering before using the flag.
+The CLI exits with an error if the response does not match the filter.
+`--requirement` selects a separate standalone review. Choose only one flag.
+The result includes current Rulebook names.
+
+## CLI output and query contract
 
 CLI commands serve people and coding agents with the same
 selected data. Discovery is bounded and terse; complete records are explicit.
@@ -1616,6 +1657,16 @@ modernpath roadmap apply --file plan.json --dry-run
 modernpath roadmap apply --file plan.json --agent <agent-name>
 ```
 
+All Roadmap reads include empty and closed Releases and protected default
+Initiatives. Archived Initiatives stay hidden. Visibility does not grant edit
+access. Run `modernpath roadmap show` without a detail or readiness flag to
+read the board without readiness checks. Use `--detail summary` for compact
+membership, progress and stored planning contexts.
+
+`--detail full` and `--detail readiness` return the same board fields plus
+Release readiness and eligible close checks. `--readiness` is the compatibility
+flag for that read. Add `--json` to return all requested fields as JSON.
+
 `roadmap show` prints the bound System's Releases with the Initiatives under
 each, then the Initiatives with no Release by horizon. Each Initiative's line
 gives its horizon, context and kind of work, its Epics in number order with
@@ -1877,11 +1928,10 @@ the way the Heartbeat counts it:
   word (see Set the reference revision on a person's word). A chosen revision,
   or a server that gives no `progress`, prints no such line.
 
-Under each planned or active Modernization Release with a Readiness block, the
-command then prints whether the Release can close, from the read behind Ready
-to close? on the Release page (`GET
-/api/compliance/releases/<id>/close-readiness?system_id=<id>`, one request per
-such Release):
+For each eligible open Modernization Release, the command prints whether the
+Release can close from `close_readiness` in the Roadmap response. With older
+servers it uses the read behind Ready to close? on the Release page (`GET
+/api/compliance/releases/<id>/close-readiness?system_id=<id>`).
 
 ```text
   Can close: no · 2 blockers stop the close.
@@ -1905,7 +1955,9 @@ lines. When that read is refused, fails or gives no `can_close`, the command
 prints `Whether <Release> can close could not be read: <the reason>.` in place
 of those lines. A closed or Delivery Release, and a Release whose legacy
 system was deleted, print none of these lines and get no such request.
-`--json` prints the Roadmap read alone.
+A failed readiness lookup keeps the board and prints its error under the
+affected Release. `--json` prints the Roadmap response with `readiness_error`
+or `close_readiness_error` on the affected Release, each with a `code`.
 
 The block's Built counts the kept or changed requirements of the Initiatives
 shown under the Release, as Proved does, while the context lines' built counts

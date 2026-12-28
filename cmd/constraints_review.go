@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -112,25 +113,45 @@ or the review as served with --json.`,
 
 	show := &cobra.Command{Use: "show <epic-id>", Short: "Show the latest constraint review of the Epic and each requirement's link state", Args: cobra.ExactArgs(1),
 		Long: `Read the latest constraint review of Epic <epic-id> with the current link state of each
-requirement of its plan, in plan order; with --requirement <ref> the one requirement.
+requirement of its plan, in plan order. --filter-requirement <ref> selects one row
+within the Epic and retains Epic-wide totals and gaps. It requires server support
+for Epic review filtering. --requirement <ref> reads the standalone review instead.
+The flags cannot be combined.
 Prints the review's time and author (or "no constraint review"), then one line per
 requirement: "<ref>  Never reviewed", "<ref>  Review proposed  <n> proposals",
 "<ref>  Approved on <date> by <person>  <n> links" or "<ref>  Outdated  <causes>  <n> links",
 then the gaps as "EC-<n> rev <r>  <note>" and the counts with the number of Active
 constraints. --json prints the answer as served: review, link_states and
-active_constraints.`,
+active_constraints and rulebooks.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			epicID, ref, err := constraintReviewScope(cmd, args[0])
 			if err != nil {
 				return err
 			}
+			filter, _ := cmd.Flags().GetString("filter-requirement")
+			filter = strings.ToUpper(strings.TrimSpace(filter))
+			if cmd.Flags().Changed("filter-requirement") {
+				if ref != "" {
+					return fmt.Errorf("--filter-requirement and --requirement cannot be combined")
+				}
+				if !constraintReviewRefPattern.MatchString(filter) || strings.Count(filter, "-") != 1 {
+					return fmt.Errorf("--filter-requirement must be UR-<number> or SR-<number> without a revision")
+				}
+			}
 			env, err := loadConstraintReviewEnv(load)
 			if err != nil {
 				return err
 			}
-			data, err := constraintReviewRequest(env, "constraints review show", "GET", constraintReviewPath(env, epicID, ref), nil)
+			path := constraintReviewPath(env, epicID, ref)
+			if filter != "" {
+				path += "?requirement=" + url.QueryEscape(filter)
+			}
+			data, err := constraintReviewRequest(env, "constraints review show", "GET", path, nil)
 			if err != nil {
 				return err
+			}
+			if filter != "" && !constraintReviewMatchesFilter(data, filter) {
+				return fmt.Errorf("server returned a mismatched review for --filter-requirement %s. Upgrade the server if it does not support Epic review filtering", filter)
 			}
 			if machine, _ := cmd.Flags().GetBool("json"); machine {
 				return writeCommandJSON(cmd, data)
@@ -138,10 +159,40 @@ active_constraints.`,
 			renderConstraintReview(cmd.OutOrStdout(), constraintReviewScopeLabel(epicID, ref), data)
 			return nil
 		}}
-	show.Flags().String("requirement", "", constraintRequirementFlagHelp)
+	show.Flags().String("requirement", "", "Read a standalone requirement review by ref")
+	show.Flags().String("filter-requirement", "", "Show one requirement within the Epic review (UR-<number> or SR-<number>)")
 	show.Flags().Bool("json", false, "Emit JSON")
 	review.AddCommand(show)
 	return review
+}
+
+// SR-5326: an older server can ignore the filter and return a full Epic review.
+func constraintReviewMatchesFilter(data map[string]any, filter string) bool {
+	rows, _ := data["link_states"].([]any)
+	if len(rows) != 1 {
+		return false
+	}
+	row, _ := rows[0].(map[string]any)
+	id := str(row, "id")
+	if str(row, "ref") != filter || id == "" {
+		return false
+	}
+	if data["review"] == nil {
+		return true
+	}
+	review, _ := data["review"].(map[string]any)
+	requirements, ok := review["requirements"].([]any)
+	if !ok {
+		return false
+	}
+	// The selected member may have joined the plan since the review was recorded.
+	for _, raw := range requirements {
+		requirement, _ := raw.(map[string]any)
+		if str(requirement, "id") != id {
+			return false
+		}
+	}
+	return true
 }
 
 // newConstraintLinkCommand is `constraints link` with approve and attest.
@@ -476,7 +527,21 @@ func renderConstraintReview(w io.Writer, scope string, data map[string]any) {
 			fmt.Fprintf(w, "  %s\n", joinConstraintParts(constraintRevisionRef(gap), str(gap, "note")))
 		}
 	}
+	if names, ok := data["rulebooks"].(map[string]any); ok && len(names) > 0 {
+		refs := make([]string, 0, len(names))
+		for ref := range names {
+			refs = append(refs, ref)
+		}
+		sort.Strings(refs)
+		fmt.Fprintln(w, "Rulebooks:")
+		for _, ref := range refs {
+			fmt.Fprintf(w, "  %s  %s\n", ref, str(names, ref))
+		}
+	}
 	if reviewRecord != nil {
+		if strings.HasPrefix(scope, "Epic ") {
+			fmt.Fprint(w, "Epic totals: ")
+		}
 		active := ""
 		if n, ok := numberAsInt(data["active_constraints"]); ok {
 			active = " · " + pluralCount(int(n), "active constraint", "active constraints")

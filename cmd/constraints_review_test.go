@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -191,7 +192,7 @@ func TestConstraintsReviewShowPrintsEachRequirementsLinkState(t *testing.T) {
 	}
 	review := constraintReviewRecord(map[string]any{"kind": "epic", "id": 554}, reviewCounts(6, 9, 2, 6))
 	var calls []constraintCall
-	server := constraintServer(t, 200, dataJSON(map[string]any{"review": review, "link_states": rows, "active_constraints": 3}), &calls)
+	server := constraintServer(t, 200, dataJSON(map[string]any{"review": review, "link_states": rows, "active_constraints": 3, "rulebooks": map[string]string{"EC-7": "Platform"}}), &calls)
 	defer server.Close()
 	load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
 
@@ -236,6 +237,81 @@ func TestConstraintsReviewShowPrintsEachRequirementsLinkState(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0].method != "GET" || calls[0].path != reviewRequirementPath {
 		t.Fatalf("calls = %#v", calls)
+	}
+}
+
+// SR-5326 criterion 20d1ba69: an Epic filter preserves totals and gaps and only serves the selected requirement.
+func TestConstraintsReviewShowFiltersEpicRequirement(t *testing.T) {
+	selected := linkStateRow("SR-5139", "system_requirement", "proposed", 0, 2)
+	other := linkStateRow("SR-5140", "system_requirement", "approved", 2, 0)
+	other["id"] = "22222222-2222-4222-8222-222222222222"
+	review := constraintReviewRecord(map[string]any{"kind": "epic", "id": 554}, reviewCounts(6, 9, 2, 6))
+	historicReview := constraintReviewRecord(map[string]any{"kind": "epic", "id": 554}, reviewCounts(2, 3, 0, 2))
+	historicReview["requirements"] = []any{other}
+	filteredHistoricReview := constraintReviewRecord(map[string]any{"kind": "epic", "id": 554}, reviewCounts(2, 3, 0, 2))
+	filteredHistoricReview["requirements"] = []any{}
+
+	for _, tc := range []struct {
+		name   string
+		rows   []any
+		review map[string]any
+		refuse bool
+	}{
+		{name: "filtered", rows: []any{selected}, review: review},
+		{name: "no review", rows: []any{selected}},
+		{name: "selected requirement has no recorded entry", rows: []any{selected}, review: filteredHistoricReview},
+		{name: "unfiltered link states", rows: []any{selected, other}, review: review, refuse: true},
+		{name: "wrong link state", rows: []any{other}, review: review, refuse: true},
+		{name: "no selected link state", rows: []any{}, review: review, refuse: true},
+		{name: "unfiltered historic review", rows: []any{selected}, review: historicReview, refuse: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []constraintCall
+			server := constraintServer(t, 200, dataJSON(map[string]any{
+				"review": tc.review, "link_states": tc.rows, "active_constraints": 3,
+				"rulebooks": map[string]string{"EC-7": "Platform"},
+			}), &calls)
+			defer server.Close()
+			load := func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil }
+			args := []string{"review", "show", "554", "--filter-requirement", " sr-5139 "}
+
+			for _, machine := range []bool{false, true} {
+				calls = nil
+				command := args
+				if machine {
+					command = append(command, "--json")
+				}
+				cmd := newConstraintsCommand(load)
+				cmd.SilenceUsage = true
+				cmd.SilenceErrors = true
+				cmd.SetArgs(command)
+				var stdout bytes.Buffer
+				cmd.SetOut(&stdout)
+				err := cmd.Execute()
+				out := stdout.String()
+				if len(calls) != 1 || calls[0].path != reviewEpicPath+"?requirement=SR-5139" {
+					t.Fatalf("calls = %#v", calls)
+				}
+				if tc.refuse {
+					if err == nil || !strings.Contains(err.Error(), "--filter-requirement SR-5139") || out != "" {
+						t.Fatalf("expected a filter refusal and empty output, got %v and %q", err, out)
+					}
+					continue
+				}
+				if err != nil || !strings.Contains(out, "SR-5139") || !strings.Contains(out, "Platform") {
+					t.Fatalf("filtered review: %v %q", err, out)
+				}
+				if !machine && tc.review != nil && (!strings.Contains(out, "Epic totals") || !strings.Contains(out, "no requirement carries it")) {
+					t.Fatalf("filtered review lacks Epic totals or gaps: %q", out)
+				}
+			}
+		})
+	}
+
+	for _, extra := range [][]string{{"--filter-requirement", "SR-1", "--requirement", "SR-1"}, {"--filter-requirement", "SR-1-0"}, {"--filter-requirement", ""}} {
+		if _, err := runConstraints(t, neverLoad(t), "", append([]string{"review", "show", "554"}, extra...)...); err == nil {
+			t.Fatal(extra)
+		}
 	}
 }
 
