@@ -868,32 +868,3 @@ func isSupportedDocType(path string) bool {
 	}
 	return false
 }
-
-func formatFileSize(bytes int) string {
-	if bytes == 0 {
-		return "unknown size"
-	}
-	if bytes < 1024 {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	if bytes < 1024*1024 {
-		return fmt.Sprintf("%.1f KB", float64(bytes)/1024)
-	}
-	return fmt.Sprintf("%.1f MB", float64(bytes)/(1024*1024))
-}
-
-func getDocTypeIcon(docType string) string {
-	icons := map[string]string{
-		"requirements": "📋",
-		"architecture": "🏗️",
-		"api":          "🔌",
-		"design":       "🎨",
-		"process":      "⚙️",
-		"compliance":   "🔒",
-		"other":        "📄",
-	}
-	if icon, ok := icons[docType]; ok {
-		return icon
-	}
-	return "📄"
-}

@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/fatih/color"
 	"github.com/modernpath/cli/internal/config"
@@ -386,21 +385,6 @@ func displayDocContent(resp *DocReadResponse) {
 	fmt.Println()
 	fmt.Println(d.Content)
 	fmt.Println()
-}
-
-// newReadAPIClient creates an HTTP client for read operations carrying the
-// bearer the credential pre-check established.
-func newReadAPIClient(cfg *config.Config, token string) *authenticatedClient {
-	baseURL := cfg.APIURL
-	if baseURL == "" {
-		baseURL = config.DefaultAPIURL
-	}
-
-	return &authenticatedClient{
-		client:  &http.Client{Timeout: 30 * time.Second},
-		token:   token,
-		baseURL: baseURL,
-	}
 }
 
 // stripServerLineNumbers removes the server's own "   N | " line numbering

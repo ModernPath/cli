@@ -53,21 +53,7 @@ func TestExistingBehaviorPlanDeclarationReachesServer(t *testing.T) {
 	}
 }
 
-// presentationBundle stands in for the completion bundle that epics gates
-// presentation returns; presentationFile saves it as the human saw it.
-const presentationBundle = `{"review":{"plan":{"body":"Reviewed plan"}},"reviews":[{"phase":"implementation"}],"readiness":{"ready":true,"blockers":[]}}`
-
-func presentationFile(t *testing.T) string {
-	t.Helper()
-	file := filepath.Join(t.TempDir(), "presentation.json")
-	if err := os.WriteFile(file, []byte(presentationBundle), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return file
-}
-
-// SR-1638.1: the return posts the human's reason and the completion bundle read
-// from --file, and reports the operation it performed.
+// SR-1638.1: the return posts only the human's reason and reports the operation.
 func TestReturnPostsOnlyTheHumanDecision(t *testing.T) {
 	bodies := planServer(t, "IN_PROGRESS")
 	out, err := runRoot(t, "epics", "plan", "return-to-implementation", "42", "--reason", "USER: continue")

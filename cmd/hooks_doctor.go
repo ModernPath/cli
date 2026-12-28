@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -119,173 +118,6 @@ func classifyCopies(winner string, others []string) (differing, unverifiable []s
 	return differing, unverifiable
 }
 
-// execGit is the production gitRunner. Tests drive the same function against a
-// throwaway repository, not a stub: a stub cannot express an exit code, a
-// working directory, or the difference between a tracked edit and a stray file.
-func execGit(args ...string) (string, error) {
-	out, err := exec.Command("git", args...).Output()
-	return string(out), err
-}
-
-// A repository that carries the CLI's own source can tell whether the build
-// running the extractor actually contains that source. One that does not carries
-// no such fact, and this check stays silent there rather than inventing a verdict.
-type buildFreshness int
-
-const (
-	freshnessNotApplicable buildFreshness = iota // no CLI source here, or no git
-	freshnessCurrent
-	freshnessStale
-	freshnessUnverifiable
-)
-
-type freshnessResult struct {
-	state  buildFreshness
-	detail string
-}
-
-// gitRunner is the seam: the tests supply repository facts, so the check's
-// reasoning is verified without staging commits.
-type gitRunner func(args ...string) (string, error)
-
-type freshnessMode int
-
-const freshnessModeDoctor freshnessMode = iota
-
-// sourceFreshness compares the running build against the last change to the
-// directory holding the file `pattern` names in the checked-out repository.
-func sourceFreshness(pattern, version string, git gitRunner, mode freshnessMode) freshnessResult {
-	// Resolve the repository root and scope every call to it. `git ls-files
-	// <pattern>` matches only at or below the working directory, so without
-	// this the whole check went silent from any subdirectory — and silence is
-	// indistinguishable from a clean result, in the command written on the
-	// premise that silence cannot be noticed (the same cwd-relative bypass as
-	// REQ-CROSS-098, one command over).
-	top, err := git("rev-parse", "--show-toplevel")
-	if err != nil || strings.TrimSpace(top) == "" {
-		return freshnessResult{state: freshnessNotApplicable} // no git here
-	}
-	at := strings.TrimSpace(top)
-
-	sourcePath, err := git("-C", at, "ls-files", pattern)
-	if err != nil || strings.TrimSpace(sourcePath) == "" {
-		return freshnessResult{state: freshnessNotApplicable}
-	}
-	dir := filepath.Dir(strings.Split(strings.TrimSpace(sourcePath), "\n")[0])
-
-	// Uncommitted changes are in no build by definition, so they settle it
-	// before any commit comparison. This is the normal development loop — edit
-	// the extractor, run the installed binary — where commits alone say
-	// "current" and are wrong.
-	//
-	// Untracked files are classified by whether they are build inputs, not
-	// ignored wholesale: this directory carries no go:embed, so an untracked
-	// .go file is in the next build and in no installed one, while a coverage
-	// file, an editor backup or a .DS_Store is an input to nothing — ignoring
-	// those is what keeps a clean tree reading current, and ignoring the .go
-	// file with them is how a brand-new parser goes silently unbuilt.
-	if status, err := git("-C", at, "status", "--porcelain", "--", dir); err == nil {
-		tracked, untrackedGo := porcelainDirt(status)
-		switch {
-		case tracked:
-			return freshnessResult{
-				state:  freshnessStale,
-				detail: "the extractor sources have uncommitted changes, so no installed build contains them — reinstall with scripts/install-local.sh after committing, or expect this build to ignore them",
-			}
-		case untrackedGo != "":
-			return freshnessResult{
-				state:  freshnessStale,
-				detail: fmt.Sprintf("the extractor sources include an untracked Go file (%s), so no installed build contains it — commit it and reinstall with scripts/install-local.sh, or expect this build to ignore it", untrackedGo),
-			}
-		}
-	}
-
-	build := buildCommitOf(version)
-	if build == "" {
-		return freshnessResult{
-			state:  freshnessUnverifiable,
-			detail: "this build carries no commit stamp (released builds stamp only a version), so it cannot be checked against the extractor sources in this repository — scripts/install-local.sh stamps one",
-		}
-	}
-
-	// Does this clone even have the build's commit? `merge-base --is-ancestor`
-	// exits 1 for "not an ancestor" and 128 for "no such commit", and both
-	// reach us as the same *exec.ExitError — so asking first is the only way to
-	// keep the two apart. A branch that was rebased or squash-merged produces
-	// exactly this, and calling it stale quotes a SHA nothing was compared to.
-	if _, err := git("-C", at, "cat-file", "-e", build+"^{commit}"); err != nil {
-		return freshnessResult{
-			state: freshnessUnverifiable,
-			detail: fmt.Sprintf("this build is stamped %s, which is not a commit in this repository — it may have been rebased, squash-merged, or built from another clone, so it cannot be compared with the extractor sources here",
-				shortSHA(build)),
-		}
-	}
-
-	extractor, err := git("-C", at, "log", "-1", "--format=%H", "--", dir)
-	if err != nil || strings.TrimSpace(extractor) == "" {
-		return freshnessResult{state: freshnessNotApplicable}
-	}
-
-	// With the build's commit known to exist, a non-zero exit here means what
-	// it says: the extractor's last change is not contained in this build.
-	if _, err := git("-C", at, "merge-base", "--is-ancestor", strings.TrimSpace(extractor), build); err != nil {
-		return freshnessResult{
-			state:  freshnessStale,
-			detail: fmt.Sprintf("this build predates the extractor's last change (%s) — reinstall with scripts/install-local.sh, or a sync will report success while omitting what the newer code writes", shortSHA(extractor)),
-		}
-	}
-	return freshnessResult{state: freshnessCurrent}
-}
-
-// porcelainDirt separates the two claims a `git status --porcelain` listing
-// supports about the extractor sources: a tracked modification, and an
-// untracked file that is a build input (.go — the extractor embeds nothing
-// else). Every other untracked entry is an input to nothing and stays
-// invisible.
-func porcelainDirt(status string) (tracked bool, untrackedGo string) {
-	for _, line := range strings.Split(status, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "?? ") {
-			// porcelain quotes paths containing specials; the suffix test
-			// needs the bare name either way
-			path := strings.Trim(strings.TrimSpace(line[3:]), `"`)
-			if strings.HasSuffix(path, ".go") && untrackedGo == "" {
-				untrackedGo = filepath.Base(path)
-			}
-			continue
-		}
-		tracked = true
-	}
-	return tracked, untrackedGo
-}
-
-// buildCommitOf reads the commit out of a stamp like "0.7.0-dev+7b7b427 (…)"
-// or "0.7.0-dev+7b7b427.dirty (…)" (install-local.sh marks a build from an
-// uncommitted tree). Anything without one — a released build, or "dev" —
-// yields "".
-func buildCommitOf(version string) string {
-	_, after, found := strings.Cut(version, "+")
-	if !found {
-		return ""
-	}
-	commit := strings.TrimSpace(strings.Split(after, " ")[0])
-	commit, _, _ = strings.Cut(commit, ".")
-	if commit == "" {
-		return ""
-	}
-	return commit
-}
-
-func shortSHA(sha string) string {
-	sha = strings.TrimSpace(sha)
-	if len(sha) > 9 {
-		return sha[:9]
-	}
-	return sha
-}
-
 func copyCount(n int) string {
 	if n == 1 {
 		return "1 other copy"
@@ -312,14 +144,7 @@ func fileDigest(path string) (string, error) {
 // runningIsPathWinner reports whether the process answering this command is the
 // same file PATH resolves `modernpath` to.
 //
-// Version and the extractor verdict both describe the RUNNING binary, and they
-// print directly under a line naming copies[0] as "the one the hooks run". When
-// those are different files — `./modernpath hooks doctor` from a build
-// directory, which is the first thing anyone does — the report answers about a
-// binary the hooks will never invoke.
-//
-// An unresolvable path returns true: "cannot tell" is not "they differ", and
-// manufacturing a warning here is the defect this command exists to remove.
+// If either path cannot be resolved, compare the original paths instead.
 func runningIsPathWinner(winner string) bool {
 	exe, err := os.Executable()
 	if err != nil {
@@ -449,11 +274,9 @@ func runHooksDoctor(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Everything below describes the running process. Say so when that is not
-	// the binary named above as the one the hooks run.
 	if len(copies) > 0 && !runningIsPathWinner(copies[0]) {
 		if exe, err := os.Executable(); err == nil {
-			printWarning("You are running %s (version %s), which is NOT the copy above — the extractor report below describes this binary\n", exe, Version)
+			printWarning("You are running %s (version %s). PATH resolves modernpath to %s.\n", exe, Version, copies[0])
 		}
 	}
 

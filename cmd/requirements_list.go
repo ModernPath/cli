@@ -333,10 +333,3 @@ func writeRequirementDiscoveryHuman(out io.Writer, page requirementDiscoveryPage
 	}
 	return nil
 }
-
-func displayNullable(value *string) string {
-	if value == nil {
-		return "—"
-	}
-	return *value
-}

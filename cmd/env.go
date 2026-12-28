@@ -382,16 +382,6 @@ func healthProbe(apiURL string) (*http.Request, bool, error) {
 	return req, true, nil
 }
 
-// unauthenticatedProbeHint explains a 401 that the probe itself caused, so the
-// reader is not sent to debug a server that is answering correctly.
-func unauthenticatedProbeHint(status int, authorized bool) string {
-	if status != http.StatusUnauthorized || authorized {
-		return ""
-	}
-	return "  This host authenticates its health check; no usable credential was sent.\n" +
-		"  Run 'modernpath auth' and try again.\n"
-}
-
 func setEnvironment(cfg *config.Config, env string) error {
 	var newURL string
 

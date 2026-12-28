@@ -70,31 +70,6 @@ func TestExecutableExistsRejectsDirectoriesAndPlainFiles(t *testing.T) {
 // REQ-CROSS-100 — the doctor reported `context` and `sync` and said nothing at
 // all about the process gate, which is the family that can block a commit. An
 // unarmed gate never fires, so silence is the one state that cannot be noticed.
-func familyByName(families []familyState, name string) (familyState, bool) {
-	for _, f := range families {
-		if f.name == name {
-			return f, true
-		}
-	}
-	return familyState{}, false
-}
-
-// doctorClaudeWith writes a .claude/settings.json in a fresh workspace and
-// returns the agent the doctor would inspect: the doctor judges families from
-// the same file-derived state `hooks status` reads, so the fixtures are files.
-func doctorClaudeWith(t *testing.T, config string) agentConfig {
-	t.Helper()
-	chdirTemp(t)
-	agent := hookAgents["claude"]
-	if err := os.MkdirAll(filepath.Dir(agent.configPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(agent.configPath, []byte(config), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return agent
-}
-
 // Guard: a fully wired configuration still reads as wired, in report order.
 // The doctor and `hooks status` answer "is this family wired" about the SAME
 // file; two truth surfaces that disagree about one configuration is the defect
@@ -177,17 +152,7 @@ func TestComparisonDoesNotChangeWhichCopyWins(t *testing.T) {
 	}
 }
 
-// REQ-CROSS-105 — the hooks call the CLI by bare name, so the build that runs
-// the extractor can predate the extractor sources sitting in the repository. A
-// sync then reports success while omitting everything the new code would have
-// written, and nothing says so.
-
-// REQ-CROSS-119 — the version and the freshness verdict belong to the RUNNING
-// process, printed directly under a line naming copies[0] as "the one the hooks
-// run". When those are different files the report answers about a binary the
-// hooks will never invoke — which is the exact confusion this command exists to
-// remove, and it happens on the first `./modernpath hooks doctor` from a build
-// directory.
+// REQ-CROSS-119 — the running executable can differ from the first copy on PATH.
 func TestTheRunningBinaryIsRecognisedAsThePathWinner(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -203,7 +168,7 @@ func TestADifferentPathWinnerIsNotTheRunningBinary(t *testing.T) {
 	other := writeCopy(t, dir, "modernpath", "a different build entirely")
 
 	if runningIsPathWinner(other) {
-		t.Fatal("a different file on PATH was treated as the running process, so the version and freshness lines describe the wrong binary silently")
+		t.Fatal("a different file on PATH was identified as the running executable")
 	}
 }
 
@@ -248,28 +213,26 @@ func TestAnUnreadableWinnerEarnsNoVersionClaim(t *testing.T) {
 	}
 }
 
-// Guard: an unresolvable path must not manufacture a warning — "cannot tell" is
-// not "they differ".
-func TestAnUnresolvablePathDoesNotClaimADifference(t *testing.T) {
-	if !runningIsPathWinner(filepath.Join(t.TempDir(), "does-not-exist")) {
-		return // treating an absent winner as "not us" is fine
+func TestAnUnresolvableDifferentPathIsNotTheRunningBinary(t *testing.T) {
+	if runningIsPathWinner(filepath.Join(t.TempDir(), "does-not-exist")) {
+		t.Fatal("a missing PATH entry was identified as the running executable")
 	}
 }
 
-// The stamp shapes install-local.sh has written over time, and the release
-// shape, all read the same way: the commit is what follows "+", up to the
-// build's own suffixes.
-func TestBuildCommitOfReadsEveryStampShape(t *testing.T) {
-	for stamp, want := range map[string]string{
-		"0.5.0+7b7b427 (2026-08-13T12:29Z)":          "7b7b427",
-		"0.7.0-dev+aa162f51f (2026-09-19T13:14Z)":    "aa162f51f",
-		"0.7.0-dev+aa162f51f.dirty (2026-09-19T13Z)": "aa162f51f",
-		"0.7.0-dev": "",
-		"0.6.0":     "",
-		"dev":       "",
-	} {
-		if got := buildCommitOf(stamp); got != want {
-			t.Errorf("buildCommitOf(%q) = %q, want %q", stamp, got, want)
-		}
+func TestHooksDoctorIdentifiesDifferentRunningBinary(t *testing.T) {
+	dir := chdirTemp(t)
+	winner := writeCopy(t, dir, "modernpath", "another build")
+	t.Setenv("PATH", dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, stderr, err := runAskStreams(t, "hooks", "doctor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr, exe) || !strings.Contains(stderr, winner) || strings.Contains(stderr, "extractor report") {
+		t.Fatalf("expected a warning naming the running binary and the PATH winner, got %q", stderr)
 	}
 }

@@ -1,10 +1,8 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/fatih/color"
@@ -313,19 +311,6 @@ func expiryLine(st authStatus) string {
 	default:
 		return fmt.Sprintf("in %ds (%s)", int(d.Seconds()), st.ExpiresAt)
 	}
-}
-
-// renderAuthStatusJSON writes only the JSON object, only to stdout, so the
-// output stays parseable (REQ-CROSS-121 / REQ-CROSS-210 D13: --json owns
-// stdout, and it must not call the printInfo/printSuccess helpers, which write
-// to color.Output = stdout).
-func renderAuthStatusJSON(st authStatus) {
-	blob, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		fmt.Fprintf(os.Stdout, "{\"authenticated\":%t}\n", st.Authenticated)
-		return
-	}
-	fmt.Fprintln(os.Stdout, string(blob))
 }
 
 func renderAuthStatusHuman(st authStatus) {

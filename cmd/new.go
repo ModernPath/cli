@@ -382,13 +382,6 @@ func docsExportOf(path string) *config.DocsExport {
 	return existing.DocsExport
 }
 
-func ifThen(cond bool, a, b int) int {
-	if cond {
-		return a
-	}
-	return b
-}
-
 // SelectionResult holds the selected profile and optionally AI-determined project type
 type SelectionResult struct {
 	Profile     *TechProfile
@@ -667,19 +660,6 @@ func createEpic(baseURL string, arch *SystemResult) (int, error) {
 	}
 
 	return result.Data.ID, nil
-}
-
-func slugify(name string) string {
-	return config.Slugify(name)
-}
-
-// Helper to get current directory name
-func getCurrentDirName() string {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "my-project"
-	}
-	return filepath.Base(dir)
 }
 
 // Generate README.md with product definition

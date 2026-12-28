@@ -17,16 +17,6 @@ func sprintRuleText(t *testing.T, path string) string {
 	return buildRecordText(t, path)
 }
 
-func sprintProcessSection(t *testing.T, heading string) string {
-	t.Helper()
-	body, err := assets.ReadFile("assets/rdd/PROCESS.md")
-	if err != nil {
-		t.Errorf("the kit must embed PROCESS.md: %v", err)
-		return ""
-	}
-	return processSection(t, string(body), heading)
-}
-
 func requireSprintPhrases(t *testing.T, name, text string, phrases []string) {
 	t.Helper()
 	for _, phrase := range phrases {

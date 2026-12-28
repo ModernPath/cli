@@ -38,12 +38,6 @@ func hookCommand(args, fallback string) string {
 	return hookPrelude + `command -v "$MP" >/dev/null 2>&1 && "$MP" ` + args + ` 2>/dev/null || ` + fallback
 }
 
-// hookDetachedCommand is the fire-and-forget form the sync family uses: the
-// CLI is detached and `tail` is what the harness sees, immediately.
-func hookDetachedCommand(args, tail string) string {
-	return hookPrelude + `command -v "$MP" >/dev/null 2>&1 && ( "$MP" ` + args + ` >/dev/null 2>&1 & ) ; ` + tail
-}
-
 // runningExecutable is the file this process runs from, symlinks resolved.
 func runningExecutable() (string, error) {
 	exe, err := os.Executable()

@@ -2,7 +2,6 @@ package kit
 
 import (
 	"bytes"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,26 +136,6 @@ func d4InstalledSkill(t *testing.T, root, skill string) []byte {
 // d4Plain folds the whitespace and strips the code marks.
 func d4Plain(text string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(text, "`", "")), " ")
-}
-
-// d4Step is a skill's numbered step n, from its "n. " line up to the next
-// step's line, as d4Plain reads it.
-func d4Step(t *testing.T, body []byte, n int) string {
-	t.Helper()
-	lines := strings.Split(string(body), "\n")
-	start, end := -1, len(lines)
-	for i, line := range lines {
-		if start < 0 && strings.HasPrefix(line, fmt.Sprintf("%d. ", n)) {
-			start = i
-		} else if start >= 0 && strings.HasPrefix(line, fmt.Sprintf("%d. ", n+1)) {
-			end = i
-			break
-		}
-	}
-	if start < 0 {
-		t.Fatalf("the skill has no step %d", n)
-	}
-	return d4Plain(strings.Join(lines[start:end], "\n"))
 }
 
 // d4Section is a skill's section from its heading line up to the next

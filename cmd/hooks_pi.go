@@ -171,16 +171,6 @@ func mergePiSkills(agent agentConfig) (map[string]interface{}, error) {
 	return settings, nil
 }
 
-func piSkillsListed(skills []interface{}) bool {
-	for _, entry := range skills {
-		text, _ := entry.(string)
-		if text == piSkillsPath {
-			return true
-		}
-	}
-	return false
-}
-
 func piAnyManagedSkillsListed(skills []interface{}) bool {
 	for _, entry := range skills {
 		text, _ := entry.(string)
@@ -297,29 +287,6 @@ func piExtensionState(agent agentConfig, marker string) hookFamilyState {
 		return hookStateConfigured
 	}
 	return hookStateAbsent
-}
-
-func reportPiStatus(agent agentConfig) {
-	if contextFamilyInstalled(agent) {
-		printSuccess("  Context hook: installed (%s)\n", piExtensionPath(agent))
-	} else {
-		printWarning("  Context hook: not installed\n")
-	}
-	if piSkillsInstalled(agent) {
-		printSuccess("  Skills: pointed at %s\n", piSkillsPath)
-	} else {
-		printWarning("  Skills: not pointed at %s\n", piSkillsPath)
-	}
-	printInfo("  Trust/execution: Pi loads project .pi/ only after the project is trusted.\n")
-}
-
-func piSkillsInstalled(agent agentConfig) bool {
-	settings, err := readSettingsForMerge(agent.configPath)
-	if err != nil {
-		return false
-	}
-	skills, _ := settings["skills"].([]interface{})
-	return piSkillsListed(skills)
 }
 
 func piExtensionSource() string {

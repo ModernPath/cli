@@ -517,18 +517,6 @@ func containsSyncMarker(entries []interface{}, marker string) bool {
 	return false
 }
 
-// A family is identified by the marker its entries carry, never by a script on
-// disk. The current install writes no scripts, so a file probe reports every
-// family as absent — which is how uninstall came to skip sync and context
-// entirely while reporting "no hooks found".
-func configHasMarker(agent agentConfig, markers ...string) bool {
-	raw, err := os.ReadFile(agent.configPath)
-	if err != nil {
-		return false
-	}
-	return matchesAnyMarker(string(raw), markers)
-}
-
 type hookFamilyState string
 
 const (
@@ -665,10 +653,6 @@ func removeHookEntries(configPath string, events []string, markers ...string) (b
 	return true, nil
 }
 
-func contextFamilyInstalled(agent agentConfig) bool {
-	return contextFamilyState(agent) == hookStateConfigured
-}
-
 // uninstallContextFamily removes the context entries from the agent's own
 // event. Cursor, Codex and Claude Code all store hooks as an event map, so one
 // implementation serves all three.
@@ -794,18 +778,6 @@ func writeCodexConfig(agent agentConfig) error {
 	return writeSettingsFile(agent.configPath, settings)
 }
 
-func dropEntriesWithMarkers(entries []interface{}, markers ...string) []interface{} {
-	kept := make([]interface{}, 0, len(entries))
-	for _, entry := range entries {
-		raw, _ := json.Marshal(entry)
-		if matchesAnyMarker(string(raw), markers) {
-			continue
-		}
-		kept = append(kept, entry)
-	}
-	return kept
-}
-
 // runHooksUninstall removes every family by its marker and reports exactly the
 // ones it removed. It used to gate sync and context on a script file that this
 // version never writes, so both survived every uninstall, and the gate was
@@ -882,14 +854,6 @@ func runHooksUninstall(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("some hooks are still installed: their settings file could not be rewritten")
 	}
 	return nil
-}
-
-func reportCodexStatusFamily(label string, state hookFamilyState) {
-	if state == hookStateConfigured {
-		printSuccess("  %s: %s\n", label, state)
-		return
-	}
-	printWarning("  %s: %s\n", label, state)
 }
 
 // Keep retirement in reporting: install and uninstall still need the physical

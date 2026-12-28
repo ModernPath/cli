@@ -7,9 +7,7 @@ package cmd
 // documented script use keeps its shape.
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
 
 	"github.com/spf13/cobra"
 )
@@ -43,21 +41,6 @@ func (p listPage) window(total int, jsonOut bool) (int, int) {
 	}
 	start := min(p.offset, total)
 	return start, min(start+limit, total)
-}
-
-// emitPagedJSON prints a --json page: the rows under key, the total and
-// whether records remain after this page (has_more), so a script can tell a
-// short list from a cut one.
-func emitPagedJSON[T any](out io.Writer, key string, rows []T, end, total int) error {
-	if rows == nil {
-		rows = []T{}
-	}
-	blob, err := json.MarshalIndent(map[string]any{key: rows, "total": total, "has_more": end < total}, "", "  ")
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(out, string(blob))
-	return nil
 }
 
 // pageFooter says how much of the list was shown and how to see more; empty

@@ -36,19 +36,3 @@ func TestSR3835_2InstalledProcessNamesTheReturn(t *testing.T) {
 		}
 	}
 }
-
-// lifecycleLines returns one lifecycle of the canonical model: the line that
-// starts with the label and the indented lines that continue it.
-func lifecycleLines(process, label string) string {
-	var lines []string
-	for _, line := range strings.Split(process, "\n") {
-		if len(lines) == 0 && !strings.HasPrefix(line, label) {
-			continue
-		}
-		if len(lines) > 0 && !strings.HasPrefix(line, " ") {
-			break
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
-}

@@ -37,11 +37,6 @@ import (
 // copy. The sentences TestInstalledKitRoutesAndClosesBacklogRecords pins stay
 // as they are.
 
-func installedA6Process(t *testing.T, root string) string {
-	t.Helper()
-	return planningContextText(installedKitFile(t, root, ".modernpath", "rdd", "PROCESS.md"))
-}
-
 func installedA6Skill(t *testing.T, root, skill string) string {
 	t.Helper()
 	canonical := installedKitFile(t, root, ".modernpath", "rdd", "skills", skill, "SKILL.md")
@@ -68,15 +63,6 @@ func installA6Kit(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
-}
-
-// a6AssumedDefaultPhrases are what PROCESS.md and rdd-autopilot both say of an
-// assumed default (criterion a7fba45b).
-var a6AssumedDefaultPhrases = []string{
-	"an assumed default chosen during the build is recorded as a backlog record of kind assumption with its question",
-	"routed once to the epic being built",
-	"the server refuses any later change of its disposition without a user: source",
-	"the agent writes that source only from the person's own words, never from a template",
 }
 
 func TestA6BD44C890ProcessSaysHowAPlanningContextLocksAndOpens(t *testing.T) {

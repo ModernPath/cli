@@ -32,24 +32,6 @@ func requireBuildRecordPhrases(t *testing.T, name, text string, phrases []string
 	}
 }
 
-// processSection returns the text of one "### " or "## " section of PROCESS.md.
-func processSection(t *testing.T, process, heading string) string {
-	t.Helper()
-	start := strings.Index(process, heading+"\n")
-	if start < 0 {
-		t.Errorf("PROCESS.md has no section %q", heading)
-		return ""
-	}
-	rest := process[start+len(heading)+1:]
-	end := len(rest)
-	for _, marker := range []string{"\n## ", "\n### "} {
-		if i := strings.Index(rest, marker); i >= 0 && i < end {
-			end = i
-		}
-	}
-	return foldBuildRecordText(rest[:end])
-}
-
 // TestCase 8e4ece7f-19af-4035-afb2-86847bf24909
 func TestKitDropsDelegatedBuildAndKeepsBuildRecordInCLIReference(t *testing.T) {
 	if _, err := assets.ReadFile("assets/rdd/skills/rdd-epic-build/references/delegated-build.md"); err == nil {

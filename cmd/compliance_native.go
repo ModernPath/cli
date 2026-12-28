@@ -593,12 +593,6 @@ func selectKeys(source map[string]any, keys []string) map[string]any {
 	return selected
 }
 
-func mergeSelectedKeys(destination, source map[string]any, keys []string) {
-	for key, value := range selectKeys(source, keys) {
-		destination[key] = value
-	}
-}
-
 func writeNativePage(cmd *cobra.Command, data map[string]any, key string, selectItem func(map[string]any) (map[string]any, error)) error {
 	if data == nil {
 		return fmt.Errorf("page response is missing its data object")
@@ -669,17 +663,6 @@ func writeNativePage(cmd *cobra.Command, data map[string]any, key string, select
 	return nil
 }
 
-func nativeGet(cmd *cobra.Command, load func() (*cliEnv, error), route, what string, requireEntity bool) error {
-	env, err := load()
-	if err != nil {
-		return err
-	}
-	body, err := nativeGetData(env, route, what, requireEntity)
-	if err != nil {
-		return err
-	}
-	return json.NewEncoder(cmd.OutOrStdout()).Encode(body)
-}
 func nativeGetData(env *cliEnv, route, what string, requireEntity bool) (map[string]any, error) {
 	status, body, err := env.get(route)
 	if err != nil {

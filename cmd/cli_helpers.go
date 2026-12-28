@@ -8,12 +8,6 @@ import (
 	"time"
 )
 
-func printGapWarnings(warnings []string) {
-	for _, w := range warnings {
-		printWarning("%s", w)
-	}
-}
-
 func dataOf(decoded map[string]any) map[string]any {
 	if d, ok := decoded["data"].(map[string]any); ok {
 		return d

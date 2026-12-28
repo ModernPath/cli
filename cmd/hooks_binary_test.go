@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,17 +11,6 @@ import (
 // ran nothing and said nothing. The commands now try the workspace link first
 // and PATH second, and stay a silent, well-formed no-op when neither has a
 // binary. Run the way a harness runs them, not by reading the string.
-func runHook(t *testing.T, command, projectDir, pathDir string) string {
-	t.Helper()
-	cmd := exec.Command("sh", "-c", command)
-	cmd.Env = append(os.Environ(), "PATH="+pathDir, "CLAUDE_PROJECT_DIR="+projectDir)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("hook command failed the harness: %v (%s)", err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func writeStub(t *testing.T, path, says string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

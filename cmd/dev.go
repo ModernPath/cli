@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/manifoldco/promptui"
 	"github.com/modernpath/cli/internal/config"
 	"github.com/modernpath/cli/internal/platform"
 	"github.com/modernpath/cli/internal/zitadel"
@@ -300,32 +299,6 @@ func runDevList(cmd *cobra.Command, args []string) error {
 	fmt.Println("  modernpath dev setup <tool>      Configure MCP for tool")
 	fmt.Println()
 	return nil
-}
-
-func selectTool() (string, error) {
-	items := []string{}
-	for name, tool := range supportedTools {
-		installed := ""
-		if _, err := exec.LookPath(tool.Command); err == nil {
-			installed = " ✓"
-		}
-		items = append(items, fmt.Sprintf("%s - %s%s", name, tool.Description, installed))
-	}
-
-	prompt := promptui.Select{
-		Label:    "Select AI coding agent",
-		Items:    items,
-		HideHelp: true,
-	}
-
-	idx, _, err := prompt.Run()
-	if err != nil {
-		return "", err
-	}
-
-	// Extract tool name from selection
-	toolNames := []string{"opencode", "cursor", "claude", "codex"}
-	return toolNames[idx], nil
 }
 
 func launchTool(tool DevTool, task string, cfg *config.Config) error {

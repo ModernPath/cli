@@ -24,15 +24,6 @@ func flagNames(c *cobra.Command) []string {
 	return names
 }
 
-func findCommand(t *testing.T, root *cobra.Command, path []string) *cobra.Command {
-	t.Helper()
-	c, _, err := root.Find(path)
-	if err != nil {
-		t.Fatalf("command %v: %v", path, err)
-	}
-	return c
-}
-
 // The installed CLI reference is rendered from the binary's own command tree
 // so it cannot drift from the build that wrote it (tooling self-sufficiency
 // plan C4, USER:2026-09-12). These checks pin what makes it usable as a
@@ -350,22 +341,6 @@ func TestCLIReferencePhaseMapNamesTheBacklogDispositionWrite(t *testing.T) {
 func renderedLoop() string {
 	ref := renderCLIReference(rootCmd)
 	return ref[:strings.Index(ref, "## Global flags")]
-}
-
-// lifecycleEntry returns the lifecycle block's line that starts with prefix and
-// the indented lines that continue it.
-func lifecycleEntry(loop, prefix string) string {
-	var entry []string
-	for _, line := range strings.Split(loop, "\n") {
-		if len(entry) == 0 && !strings.HasPrefix(line, prefix) {
-			continue
-		}
-		if len(entry) > 0 && !strings.HasPrefix(line, " ") {
-			break
-		}
-		entry = append(entry, line)
-	}
-	return strings.Join(entry, "\n")
 }
 
 // glossaryRow returns the refusal glossary row keyed on the given text.
