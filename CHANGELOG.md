@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.33.0 — Roadmap, Rulebooks and agent workflows
 
 - `traces list` shows the repository and path for source files when Core
   supplies them. Use `--json` for the file ID and the new `repository_key`,
