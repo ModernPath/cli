@@ -243,6 +243,113 @@ func asJSON(t *testing.T, value any) any {
 	return out
 }
 
+// verifiesLink is a plan trace that links a TestCase to a criterion.
+func verifiesLink(testCase, criterion string) map[string]any {
+	return map[string]any{"source_type": "test_case", "source_id": testCase, "target_type": "criterion", "target_id": criterion, "link_kind": "verifies"}
+}
+
+// Tooling 1587, SR-4875 criterion 2: the completion gate counts every TestCase
+// the plan's verifies traces link to a criterion, so each is sent.
+// TestCase f5f2850b-77bb-4dc2-b142-8d2dc817d3fc
+func TestBuildRecordSendsEveryPlannedVerifier(t *testing.T) {
+	const (
+		declared  = "a2000000-0000-4000-8000-000000000001"
+		reversed  = "a2000000-0000-4000-8000-000000000002"
+		unlinked  = "a2000000-0000-4000-8000-000000000003"
+		elsewhere = "a2000000-0000-4000-8000-000000000004"
+		neverRan  = "a2000000-0000-4000-8000-000000000005"
+		otherC    = "c0000000-0000-4000-8000-0000000000ff"
+	)
+	setup := func(t *testing.T) (*buildServer, string, *cliEnv, map[string]any) {
+		state, root, env, handoff := minimalBuild(t)
+		// buildT1, whose UUID is above TestAdd, is a further verifier; the
+		// obligation declares another TestCase.
+		plan := buildPlan([][2]string{{"system_requirement", buildR1}}, [][2]string{{buildC1, declared}})
+		relates := verifiesLink(unlinked, buildC1)
+		relates["link_kind"] = "relates"
+		plan["traces"] = []any{
+			verifiesLink(declared, buildC1),
+			verifiesLink(buildT1, buildC1),
+			map[string]any{"source_type": "criterion", "source_id": buildC1, "target_type": "test_case", "target_id": strings.ToUpper(reversed), "link_kind": "verifies"},
+			verifiesLink(neverRan, buildC1),
+			relates,
+			verifiesLink(elsewhere, otherC),
+		}
+		state.plan = plan
+		buildWrite(t, root, "results/named.xml", `<testsuites><testsuite name="s">
+<testcase classname="s" name="declared `+declared+`"/>
+<testcase classname="s" name="reversed `+reversed+`"><failure message="no"/></testcase>
+<testcase classname="s" name="unlinked `+unlinked+`"/>
+<testcase classname="s" name="elsewhere `+elsewhere+`"/>
+</testsuite></testsuites>`)
+		handoff["results"] = append(handoff["results"].([]any), map[string]any{"format": "junit", "path": "results/named.xml"})
+		handoff["tests"] = []any{
+			map[string]any{"test_case_id": declared, "file": "cart/cart_test.go", "names": []any{}},
+			map[string]any{"test_case_id": reversed, "file": "cart/cart_test.go", "names": []any{}},
+		}
+		return state, root, env, handoff
+	}
+
+	t.Run("each is sent with its outcome and its test-file trace", func(t *testing.T) {
+		state, root, env, handoff := setup(t)
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff), "--json")
+		if err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		body := onlyPost(t, state)
+		want := []any{map[string]any{"criterion_id": buildC1, "tests": []any{
+			map[string]any{"test_case_id": declared, "result": "pass"},
+			map[string]any{"test_case_id": buildT1, "result": "pass"},
+			map[string]any{"test_case_id": reversed, "result": "fail"},
+		}}}
+		if !reflect.DeepEqual(body["results"], asJSON(t, want)) {
+			t.Fatalf("results sent = %v\nwant %v", body["results"], want)
+		}
+		verifies := map[string]string{}
+		for _, raw := range body["traces"].([]any) {
+			if trace := raw.(map[string]any); trace["link_kind"] == "verifies" {
+				verifies[trace["source_id"].(string)] = trace["path"].(string)
+			}
+		}
+		wantVerifies := map[string]string{declared: "cart/cart_test.go", buildT1: "cart/cart_test.go", reversed: "cart/cart_test.go"}
+		if !reflect.DeepEqual(verifies, wantVerifies) {
+			t.Fatalf("verifies traces = %v\nwant %v", verifies, wantVerifies)
+		}
+		var printed map[string]any
+		if err := json.Unmarshal([]byte(out), &printed); err != nil {
+			t.Fatal(err)
+		}
+		local := printed["local"].(map[string]any)
+		if notRecorded := fmt.Sprint(local["not_recorded"]); !strings.Contains(notRecorded, neverRan) {
+			t.Errorf("not_recorded %s does not name the verifier without a result", notRecorded)
+		}
+		ignored := fmt.Sprint(local["ignored_results"])
+		if !strings.Contains(ignored, unlinked) || !strings.Contains(ignored, elsewhere) || strings.Contains(ignored, reversed) {
+			t.Errorf("ignored_results %s must name only the TestCases the plan links to no obligation's criterion", ignored)
+		}
+	})
+
+	t.Run("none is sent for an excluded criterion", func(t *testing.T) {
+		state, root, env, handoff := setup(t)
+		handoff["excluded"] = []any{map[string]any{"criterion_id": buildC1, "reason": "Partly built."}}
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff))
+		if err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		body := onlyPost(t, state)
+		if results := body["results"].([]any); len(results) != 0 {
+			t.Fatalf("results sent for an excluded criterion: %v", results)
+		}
+		want := []any{map[string]any{"criterion_id": buildC1, "test_case_id": declared, "reason": "Partly built."}}
+		if !reflect.DeepEqual(body["excluded"], asJSON(t, want)) {
+			t.Fatalf("excluded sent = %v\nwant %v", body["excluded"], want)
+		}
+		if n := strings.Count(out, buildC1); n != 1 {
+			t.Fatalf("the output names the excluded criterion %d times, want once:\n%s", n, out)
+		}
+	})
+}
+
 // ---------------------------------------------------------------- C2
 
 func outcomesByName(results []testResult) map[string]string {
@@ -418,7 +525,7 @@ func TestBuildRecordReadsTheCoreAppJUnitReport(t *testing.T) {
 	repo := &headRepo{root: t.TempDir(), tracked: map[string]bool{file: true}, contents: map[string][]string{file: source}}
 	declared := []string{}
 	for _, at := range []int{1, 4} {
-		name, ok := declarationBelow(source, at)
+		name, _, ok := declarationBelow(source, at)
 		if !ok {
 			t.Fatalf("no declaration below line %d", at)
 		}

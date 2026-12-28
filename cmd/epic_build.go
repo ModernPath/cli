@@ -85,12 +85,30 @@ line above a test declaration at HEAD (Go func TestX(, a C# method after
 [Fact], [Theory], [TestMethod] or [Test], ExUnit test "name", JavaScript
 it("name" or test("name"), when the result names that test and comes from the
 declaring file's own package, type or file; the handoff's tests list, for
-other forms such as NUnit [TestCase] or names in single quotes. A TRX result
+other forms such as NUnit [TestCase] or names in single quotes. A result
+counts for a tests entry only when it comes from the entry's file. When the
+result file does not say, it counts and the output says it was matched by name
+only, unless another test can claim that name. A pass counts only when every
+test of that name in the file has a result, and a TestCase with a listed
+result that does not count is not recorded as a pass; a failure that may be
+its own always counts. A listed pass that carries another TestCase's UUID is
+skipped. For a Go result the file means its package.
+A result that two tests of the same name could have given, such as "loads" in
+two suites of one file, is refused as ambiguous. A TRX result
 names a C# test by the TestMethod name of its test definition when it carries
 one, so an xUnit DisplayName does not matter; without one, by its testName.
-Each plan criterion takes its TestCase's outcome; one without a result is
-listed as not recorded. A TestCase that is neither in the plan nor named by a
-regression entry is not sent.
+Each criterion of the plan's verification takes the outcome of its declared
+TestCase and of every other TestCase a verifies trace of the plan links to it;
+the completion-review gate asks for each of them. One without a result is
+listed as not recorded. The gate also counts a verifies trace the store holds
+and the plan leaves out: record that outcome with evidence record. A result
+whose comment above the test names only TestCases no obligation declares also
+goes to another TestCase the tests list names for it. A
+TestCase that no obligation declares and no regression entry names is not sent
+when every criterion it verifies in the plan is excluded. A TestCase that is none of these and that no
+regression entry names is not sent. The other TestCases need a server with
+this change: an earlier one refuses the whole request with trace_not_in_plan
+or test_case_not_obligation.
 
 excluded: a plan criterion the build left partly built, with the reason. Its
 outcome is not sent. The server writes a gap record routed to the Epic and
@@ -113,7 +131,8 @@ gets an implements trace and no warning.
 Refused, with nothing sent: an epic_id that is not this Epic, a head that is
 not the checkout HEAD, a traced file or a regression test file with
 uncommitted changes, a path not tracked at HEAD, a missing or unreadable
-result file, an ambiguous source match, a TestCase with no test file unless
+result file, an ambiguous source match unless nothing of that TestCase is
+sent, a TestCase with no test file unless
 every criterion it proves is excluded, results or regression results for more
 than 50 criteria, more than 50 excluded entries, an excluded criterion that is
 not in the plan's verification or is listed twice or has no reason, a
@@ -201,8 +220,11 @@ func repoPath(p string) string {
 }
 
 type buildLocal struct {
-	NotRecorded        []map[string]any `json:"not_recorded"`
-	IgnoredResults     []map[string]any `json:"ignored_results"`
+	NotRecorded    []map[string]any `json:"not_recorded"`
+	IgnoredResults []map[string]any `json:"ignored_results"`
+	// MatchedByName lists the results the tests list matched although the
+	// result file does not say which file they come from.
+	MatchedByName      []map[string]any `json:"matched_by_name_only"`
 	PackagesNotRecord  []packageFailure `json:"packages_not_recorded"`
 	PackagesFailedPass []packageFailure `json:"packages_failed_after_passing"`
 	PathsNotInDiff     []string         `json:"paths_not_in_diff"`
@@ -210,9 +232,12 @@ type buildLocal struct {
 	// ExcludedUntraced the TestCases whose obligations are all excluded and
 	// for which no single test file was found; RegressionUnchecked the
 	// regression TestCases with a result and no file to check (Epic 428).
-	Excluded            []map[string]any `json:"excluded"`
-	ExcludedUntraced    []string         `json:"excluded_untraced"`
-	RegressionUnchecked []string         `json:"regression_unchecked"`
+	Excluded         []map[string]any `json:"excluded"`
+	ExcludedUntraced []string         `json:"excluded_untraced"`
+	// ExcludedUnused lists the further TestCases left out because every
+	// criterion they verify in the plan is excluded.
+	ExcludedUnused      []string `json:"excluded_unused"`
+	RegressionUnchecked []string `json:"regression_unchecked"`
 }
 
 // dirtyFiles are the given repository paths that git status reports changed.
@@ -279,8 +304,8 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 		return fmt.Errorf("build handoff base %s is not a commit of this checkout; nothing was sent", handoff.Base)
 	}
 
-	local := buildLocal{NotRecorded: []map[string]any{}, IgnoredResults: []map[string]any{}, PackagesNotRecord: []packageFailure{}, PackagesFailedPass: []packageFailure{}, PathsNotInDiff: []string{},
-		Excluded: []map[string]any{}, ExcludedUntraced: []string{}, RegressionUnchecked: []string{}}
+	local := buildLocal{NotRecorded: []map[string]any{}, IgnoredResults: []map[string]any{}, MatchedByName: []map[string]any{}, PackagesNotRecord: []packageFailure{}, PackagesFailedPass: []packageFailure{}, PathsNotInDiff: []string{},
+		Excluded: []map[string]any{}, ExcludedUntraced: []string{}, ExcludedUnused: []string{}, RegressionUnchecked: []string{}}
 	var results []testResult
 	for _, entry := range handoff.Results {
 		switch entry.Format {
@@ -339,8 +364,14 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 			}
 		}
 	}
-	type obligation struct{ criterion, testCase string }
-	var obligations []obligation
+	type obligation struct {
+		criterion, testCase string
+		declared            bool
+	}
+	// obligations hold each criterion's declared TestCase; verifiers hold them
+	// and every further TestCase a verifies trace of the plan links to an
+	// obligation's criterion, since the completion gate asks for each of them.
+	var obligations, verifiers []obligation
 	planTestCases := map[string]bool{}
 	var testCaseOrder []string
 	verification, _ := plan["verification"].(map[string]any)
@@ -350,12 +381,41 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 			continue
 		}
 		tc := strings.ToLower(str(c, "test_case_id"))
-		obligations = append(obligations, obligation{criterion: str(c, "id"), testCase: tc})
+		obligations = append(obligations, obligation{criterion: str(c, "id"), testCase: tc, declared: true})
 		if !planTestCases[tc] {
 			planTestCases[tc] = true
 			testCaseOrder = append(testCaseOrder, tc)
 		}
 		planCriteria[strings.ToLower(str(c, "id"))] = true
+	}
+	linked := map[string][]string{}
+	for _, raw := range anySlice(plan["traces"]) {
+		trace, ok := raw.(map[string]any)
+		if !ok || str(trace, "link_kind") != "verifies" {
+			continue
+		}
+		source, target := strings.ToLower(str(trace, "source_id")), strings.ToLower(str(trace, "target_id"))
+		switch str(trace, "source_type") + " " + str(trace, "target_type") {
+		case "test_case criterion":
+			linked[target] = append(linked[target], source)
+		case "criterion test_case":
+			linked[source] = append(linked[source], target)
+		}
+	}
+	for _, o := range obligations {
+		verifiers = append(verifiers, o)
+		sent := map[string]bool{o.testCase: true}
+		for _, tc := range linked[strings.ToLower(o.criterion)] {
+			if sent[tc] {
+				continue
+			}
+			sent[tc] = true
+			verifiers = append(verifiers, obligation{criterion: o.criterion, testCase: tc})
+			if !planTestCases[tc] {
+				planTestCases[tc] = true
+				testCaseOrder = append(testCaseOrder, tc)
+			}
+		}
 	}
 
 	// Excluded entries: plan criteria the build left partly built. Each
@@ -387,12 +447,12 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 		excludedReason[criterion] = strings.TrimSpace(entry.Reason)
 		excludedItems = append(excludedItems, map[string]any{"criterion_id": criterion, "test_case_id": testCase, "reason": strings.TrimSpace(entry.Reason)})
 	}
-	// allExcluded: every obligation of the TestCase is excluded.
+	// allExcluded: every criterion the TestCase verifies is excluded.
 	allExcluded := map[string]bool{}
 	for _, tc := range testCaseOrder {
 		allExcluded[tc] = true
 	}
-	for _, o := range obligations {
+	for _, o := range verifiers {
 		if _, excluded := excludedReason[strings.ToLower(o.criterion)]; !excluded {
 			allExcluded[o.testCase] = false
 		}
@@ -436,6 +496,17 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 	if err != nil {
 		return err
 	}
+	// further: the TestCases only a verifies trace of the plan names.
+	further := map[string]bool{}
+	for _, tc := range testCaseOrder {
+		further[tc] = !regressionTestCases[tc]
+	}
+	for _, o := range obligations {
+		further[o.testCase] = false
+	}
+	// A further TestCase whose criteria are all excluded has nothing to send:
+	// neither its comment nor its test file may stop the build.
+	unused := func(tc string) bool { return further[tc] && allExcluded[tc] }
 	scanned := append([]string{}, testCaseOrder...)
 	for _, tc := range regressionOrder {
 		if !planTestCases[tc] {
@@ -446,23 +517,50 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 	if err != nil {
 		return err
 	}
-	match, err := matchResults(repo, results, declarations, handoff.Tests)
+	match, err := matchResults(repo, results, declarations, handoff.Tests, further, unused)
 	if err != nil {
 		return err
 	}
 	outcomes := map[string]string{}
+	explained := map[int]bool{}
+	for _, r := range match.refused {
+		if unused(r.testCase) || !planTestCases[r.testCase] && !regressionTestCases[r.testCase] {
+			continue
+		}
+		explained[r.result] = true
+		local.IgnoredResults = append(local.IgnoredResults, map[string]any{"file": results[r.result].File, "name": results[r.result].Name, "test_case_id": r.testCase, "reason": r.reason})
+	}
+	for _, r := range match.nameOnly {
+		if planTestCases[r.testCase] && !unused(r.testCase) || regressionTestCases[r.testCase] {
+			local.MatchedByName = append(local.MatchedByName, map[string]any{"file": results[r.result].File, "name": results[r.result].Name, "test_case_id": r.testCase})
+		}
+	}
 	for i, result := range results {
 		ids := match.testCases[i]
+		if len(ids) == 0 && explained[i] {
+			continue
+		}
 		if len(ids) == 0 {
 			local.IgnoredResults = append(local.IgnoredResults, map[string]any{"file": result.File, "name": result.Name, "reason": "no TestCase"})
 			continue
 		}
 		for _, tc := range ids {
 			if !planTestCases[tc] && !regressionTestCases[tc] {
-				local.IgnoredResults = append(local.IgnoredResults, map[string]any{"file": result.File, "name": result.Name, "test_case_id": tc, "reason": "TestCase not in the plan"})
+				local.IgnoredResults = append(local.IgnoredResults, map[string]any{"file": result.File, "name": result.Name, "test_case_id": tc, "reason": "no verifies trace or obligation of the plan links the TestCase to a criterion of its verification"})
 				continue
 			}
 			outcomes[tc] = worseOutcome(outcomes[tc], result.Outcome)
+		}
+	}
+	noOutcome := func(tc, otherwise string) string {
+		if match.withheld[tc] {
+			return "a result the tests list names for it could not be counted"
+		}
+		return otherwise
+	}
+	for tc := range match.withheld {
+		if outcomes[tc] == "pass" {
+			delete(outcomes, tc)
 		}
 	}
 
@@ -532,6 +630,10 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 	}
 	for _, tc := range testCaseOrder {
 		if outcomes[tc] == "" {
+			continue
+		}
+		if unused(tc) {
+			local.ExcludedUnused = append(local.ExcludedUnused, tc)
 			continue
 		}
 		type testFile struct{ key, path string }
@@ -626,7 +728,7 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 	for _, entry := range regression {
 		outcome := outcomes[entry.testCase]
 		if outcome == "" {
-			local.NotRecorded = append(local.NotRecorded, map[string]any{"criterion_id": entry.criterion, "test_case_id": entry.testCase, "regression": true, "reason": "no test result matched its regression TestCase"})
+			local.NotRecorded = append(local.NotRecorded, map[string]any{"criterion_id": entry.criterion, "test_case_id": entry.testCase, "regression": true, "reason": noOutcome(entry.testCase, "no test result matched its regression TestCase")})
 			continue
 		}
 		group, ok := regressionByCriterion[entry.criterion]
@@ -640,14 +742,16 @@ func runEpicBuildRecord(cmd *cobra.Command, load func() (*cliEnv, error), addres
 
 	sentResults := []map[string]any{}
 	byCriterion := map[string]map[string]any{}
-	for _, o := range obligations {
+	for _, o := range verifiers {
 		if reason, excluded := excludedReason[strings.ToLower(o.criterion)]; excluded {
-			local.Excluded = append(local.Excluded, map[string]any{"criterion_id": o.criterion, "test_case_id": o.testCase, "reason": reason})
+			if o.declared {
+				local.Excluded = append(local.Excluded, map[string]any{"criterion_id": o.criterion, "test_case_id": o.testCase, "reason": reason})
+			}
 			continue
 		}
 		outcome := outcomes[o.testCase]
 		if outcome == "" {
-			local.NotRecorded = append(local.NotRecorded, map[string]any{"criterion_id": o.criterion, "test_case_id": o.testCase, "reason": "no test result matched its TestCase"})
+			local.NotRecorded = append(local.NotRecorded, map[string]any{"criterion_id": o.criterion, "test_case_id": o.testCase, "reason": noOutcome(o.testCase, "no test result matched its TestCase")})
 			continue
 		}
 		group, ok := byCriterion[o.criterion]
@@ -772,24 +876,30 @@ func writeBuildRecordText(out io.Writer, id int64, answer map[string]any, local 
 		}
 	}
 	for _, tc := range local.ExcludedUntraced {
-		fmt.Fprintf(out, "TestCase %s: every obligation is excluded and it has no test file to trace; no trace was sent\n", tc)
+		fmt.Fprintf(out, "TestCase %s: every criterion it verifies in the plan is excluded and it has no test file to trace; no trace was sent\n", tc)
+	}
+	for _, tc := range local.ExcludedUnused {
+		fmt.Fprintf(out, "TestCase %s: every criterion it verifies in the plan is excluded; nothing was sent for it\n", tc)
 	}
 	for _, tc := range local.RegressionUnchecked {
 		fmt.Fprintf(out, "Regression TestCase %s: no file was found for it, so it was not checked for uncommitted changes\n", tc)
 	}
 	if len(local.NotRecorded) > 0 {
-		fmt.Fprintln(out, "Obligations not recorded:")
+		fmt.Fprintln(out, "Tests not recorded:")
 		for _, n := range local.NotRecorded {
 			fmt.Fprintf(out, "  criterion %v, TestCase %v: %v\n", n["criterion_id"], n["test_case_id"], n["reason"])
 		}
 	}
 	unmatched := 0
+	for _, r := range local.MatchedByName {
+		fmt.Fprintf(out, "Matched by name only: %v (%v) to TestCase %v; the result file does not say which file the test is in\n", r["name"], r["file"], r["test_case_id"])
+	}
 	for _, r := range local.IgnoredResults {
 		if r["test_case_id"] == nil {
 			unmatched++
 			continue
 		}
-		fmt.Fprintf(out, "Result ignored: %v (%v): TestCase %v is not in the plan\n", r["name"], r["file"], r["test_case_id"])
+		fmt.Fprintf(out, "Result ignored: %v (%v): TestCase %v: %v\n", r["name"], r["file"], r["test_case_id"], r["reason"])
 	}
 	if unmatched > 0 {
 		fmt.Fprintf(out, "Results ignored: %d results matched no TestCase (--json lists them)\n", unmatched)

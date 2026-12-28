@@ -652,3 +652,516 @@ func TestBuildRecordTracesUnchangedPaths(t *testing.T) {
 		}
 	})
 }
+
+// Tooling 1587, SR-4875 criteria 2 and 3: the plan's further verifiers beside
+// the handoff's other sections.
+// TestCase f5f2850b-77bb-4dc2-b142-8d2dc817d3fc
+func TestBuildRecordFurtherVerifiersKeepWhatWasRecorded(t *testing.T) {
+	const declared = "a3000000-0000-4000-8000-000000000001"
+
+	t.Run("a tests entry still gives its result to the declared TestCase when the comment above the test names a further one", func(t *testing.T) {
+		state, root, env, handoff := minimalBuild(t)
+		plan := buildPlan([][2]string{{"system_requirement", buildR1}}, [][2]string{{buildC1, declared}})
+		plan["traces"] = []any{verifiesLink(buildT1, buildC1)}
+		state.plan = plan
+		handoff["tests"] = []any{map[string]any{"test_case_id": declared, "file": "cart/cart_test.go", "names": []any{"TestAdd"}}}
+		if out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff)); err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		want := []any{map[string]any{"criterion_id": buildC1, "tests": []any{
+			map[string]any{"test_case_id": declared, "result": "pass"},
+			map[string]any{"test_case_id": buildT1, "result": "pass"},
+		}}}
+		if got := onlyPost(t, state)["results"]; !reflect.DeepEqual(got, asJSON(t, want)) {
+			t.Fatalf("results sent = %v\nwant %v", got, want)
+		}
+	})
+
+	t.Run("a tests entry does not add a TestCase to a result whose comment names a declared one", func(t *testing.T) {
+		state, root, env, handoff := minimalBuild(t)
+		state.plan["traces"] = []any{verifiesLink(declared, buildC1)}
+		handoff["tests"] = []any{map[string]any{"test_case_id": declared, "file": "cart/cart_test.go", "names": []any{"TestAdd"}}}
+		if out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff)); err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		if got := fmt.Sprint(onlyPost(t, state)["results"]); strings.Contains(got, declared) {
+			t.Fatalf("results sent = %v", got)
+		}
+	})
+
+	t.Run("the text output gives the reason for a TestCase it leaves out", func(t *testing.T) {
+		state, root, env, handoff := minimalBuild(t)
+		plan := buildPlan([][2]string{{"system_requirement", buildR1}}, [][2]string{{buildC1, declared}})
+		relates := verifiesLink(gapT2, buildC1)
+		relates["link_kind"] = "relates"
+		plan["traces"] = []any{relates}
+		state.plan = plan
+		buildWrite(t, root, "results/named.xml", `<testsuites><testsuite name="s"><testcase classname="s" name="x `+gapT2+`"/></testsuite></testsuites>`)
+		handoff["results"] = []any{map[string]any{"format": "junit", "path": "results/named.xml"}}
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff))
+		if err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		if strings.Contains(out, "is not in the plan") || !strings.Contains(out, gapT2) || !strings.Contains(out, "no verifies trace") {
+			t.Fatalf("the output must say that no verifies trace links %s:\n%s", gapT2, out)
+		}
+	})
+
+	t.Run("an excluded criterion takes no further result while the TestCase's other criterion does", func(t *testing.T) {
+		state, root, env, handoff := gapsBuild(t)
+		// gapT2 is declared for the excluded criterion 3 and a further
+		// verifier of criterion 1; gapT1 is the reverse.
+		state.plan["traces"] = []any{verifiesLink(gapT2, crit(1)), verifiesLink(gapT1, crit(3))}
+		handoff["excluded"] = []any{map[string]any{"criterion_id": crit(3), "reason": "No parser yet."}}
+		if out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff)); err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		body := onlyPost(t, state)
+		want := []any{
+			map[string]any{"criterion_id": crit(1), "tests": []any{
+				map[string]any{"test_case_id": gapT1, "result": "pass"}, map[string]any{"test_case_id": gapT2, "result": "pass"}}},
+			map[string]any{"criterion_id": crit(2), "tests": []any{map[string]any{"test_case_id": gapT1, "result": "pass"}}},
+		}
+		if !reflect.DeepEqual(body["results"], asJSON(t, want)) {
+			t.Fatalf("results sent = %v\nwant %v", body["results"], want)
+		}
+		if paths := tracePaths(body, "verifies"); len(paths[gapT1]) != 1 || len(paths[gapT2]) != 1 {
+			t.Fatalf("verifies traces = %v", paths)
+		}
+	})
+
+	// Two packages each have a TestAdd whose comment names its own further
+	// TestCase; the handoff's tests list names both by the same short name.
+	sameName := func(t *testing.T, goResults string, excludeFirst bool) (map[string]any, string) {
+		t.Helper()
+		const second = "a3000000-0000-4000-8000-000000000002"
+		plan := buildPlan([][2]string{{"system_requirement", buildR1}}, [][2]string{{crit(1), gapT1}, {crit(2), gapT2}})
+		first := crit(1)
+		if excludeFirst {
+			first = crit(2)
+		}
+		plan["traces"] = []any{verifiesLink(declared, first), verifiesLink(second, crit(1))}
+		state, server := newBuildServer(t, plan)
+		source := func(pkg, testCase string) string {
+			return "package " + pkg + "\n\nimport \"testing\"\n\n// TestCase " + testCase + "\nfunc TestAdd(t *testing.T) {}\n"
+		}
+		root, env, base, head := buildWorkspace(t, server, map[string]string{"README.md": "# shop\n"},
+			map[string]string{"go.mod": "module example.com/shop\n\ngo 1.24\n", "a/a_test.go": source("a", declared), "b/b_test.go": source("b", second)})
+		buildWrite(t, root, "results/go.json", goResults)
+		handoff := map[string]any{"epic_id": 427, "head": head, "base": base,
+			"results": []any{map[string]any{"format": "go-test-json", "path": "results/go.json"}},
+			"tests": []any{
+				map[string]any{"test_case_id": declared, "file": "a/a_test.go", "names": []any{"TestAdd"}},
+				map[string]any{"test_case_id": second, "file": "b/b_test.go", "names": []any{"TestAdd"}},
+			}}
+		if excludeFirst {
+			handoff["excluded"] = []any{map[string]any{"criterion_id": crit(2), "reason": "Partly built."}}
+		}
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff))
+		if err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		got := map[string]any{}
+		for _, raw := range onlyPost(t, state)["results"].([]any) {
+			for _, test := range raw.(map[string]any)["tests"].([]any) {
+				got[test.(map[string]any)["test_case_id"].(string)] = test.(map[string]any)["result"]
+			}
+		}
+		return got, out
+	}
+
+	t.Run("same-named tests of two packages keep their own outcomes", func(t *testing.T) {
+		got, _ := sameName(t, `{"Action":"fail","Package":"example.com/shop/a","Test":"TestAdd"}
+{"Action":"pass","Package":"example.com/shop/b","Test":"TestAdd"}
+`, false)
+		want := map[string]any{declared: "fail", "a3000000-0000-4000-8000-000000000002": "pass"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("outcomes sent = %v\nwant %v", got, want)
+		}
+	})
+
+	t.Run("a further verifier that did not run takes no outcome from a same-named test", func(t *testing.T) {
+		got, _ := sameName(t, `{"Action":"pass","Package":"example.com/shop/a","Test":"TestAdd"}
+`, false)
+		if want := map[string]any{declared: "pass"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("outcomes sent = %v\nwant %v", got, want)
+		}
+	})
+
+	t.Run("a test whose further verifier is left out gives its outcome to no same-named one", func(t *testing.T) {
+		got, out := sameName(t, `{"Action":"pass","Package":"example.com/shop/a","Test":"TestAdd"}
+`, true)
+		if len(got) != 0 {
+			t.Fatalf("outcomes sent = %v, want none", got)
+		}
+		if !strings.Contains(out, "TestCase "+declared+": every criterion it verifies in the plan is excluded; nothing was sent for it") {
+			t.Fatalf("the output must name the TestCase it left out:\n%s", out)
+		}
+	})
+
+	t.Run("an ambiguous comment stops the build only for a further verifier with something to send", func(t *testing.T) {
+		for _, exclude := range []bool{false, true} {
+			state, root, env, handoff := gapsBuild(t)
+			state.plan["traces"] = []any{verifiesLink(declared, crit(3))}
+			buildWrite(t, root, "src/x.test.ts", "// "+declared+"\nit(\"adds\", () => {})\n")
+			buildGit(t, root, "add", "-A")
+			buildGit(t, root, "commit", "-q", "-m", "ambiguous")
+			handoff["head"] = buildGit(t, root, "rev-parse", "HEAD")
+			buildWrite(t, root, "results/js.xml", `<testsuites><testsuite name="s"><testcase classname="src/x.test.ts" name="one > adds"/><testcase classname="src/x.test.ts" name="two > adds"/></testsuite></testsuites>`)
+			handoff["results"] = append(handoff["results"].([]any), map[string]any{"format": "junit", "path": "results/js.xml"})
+			if !exclude {
+				gapsRefused(t, state, root, env, handoff, declared, "matches more than one result unit or name")
+				continue
+			}
+			handoff["excluded"] = []any{map[string]any{"criterion_id": crit(3), "reason": "No parser yet."}}
+			if out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff)); err != nil {
+				t.Fatalf("build record: %v\n%s", err, out)
+			}
+		}
+	})
+
+	t.Run("a further verifier whose criteria are all excluded sends no trace and cannot stop the build", func(t *testing.T) {
+		state, root, env, handoff := gapsBuild(t)
+		state.plan["traces"] = []any{verifiesLink(declared, crit(3))}
+		buildWrite(t, root, "a/one.txt", declared+"\n")
+		buildWrite(t, root, "a/two.txt", declared+"\n")
+		buildGit(t, root, "add", "-A")
+		buildGit(t, root, "commit", "-q", "-m", "two files")
+		handoff["head"] = buildGit(t, root, "rev-parse", "HEAD")
+		handoff["excluded"] = []any{map[string]any{"criterion_id": crit(3), "reason": "No parser yet."}}
+		buildWrite(t, root, "results/named.xml", `<testsuites><testsuite name="s"><testcase classname="s" name="x `+declared+`"/></testsuite></testsuites>`)
+		handoff["results"] = append(handoff["results"].([]any), map[string]any{"format": "junit", "path": "results/named.xml"})
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff))
+		if err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		body := onlyPost(t, state)
+		if _, traced := tracePaths(body, "verifies")[declared]; traced || strings.Contains(fmt.Sprint(body["results"]), declared) {
+			t.Fatalf("sent for an excluded criterion's further verifier: %v", body)
+		}
+		if !strings.Contains(out, "TestCase "+declared+": every criterion it verifies in the plan is excluded; nothing was sent for it") {
+			t.Fatalf("the output must name the TestCase it left out:\n%s", out)
+		}
+	})
+
+	t.Run("a regression TestCase that is also a further verifier is sent in both sections with its trace", func(t *testing.T) {
+		state, root, env, handoff := gapsBuild(t)
+		state.plan["traces"] = []any{verifiesLink(gapR1, crit(1))}
+		handoff["regression"] = []any{map[string]any{"criterion_id": regressionCriterion(1), "test_case_id": gapR1}}
+		if out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff)); err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		body := onlyPost(t, state)
+		if !strings.Contains(fmt.Sprint(body["results"]), gapR1) || !strings.Contains(fmt.Sprint(body["regression_results"]), gapR1) || len(tracePaths(body, "verifies")[gapR1]) != 1 {
+			t.Fatalf("request = %v", body)
+		}
+	})
+
+	t.Run("a further verifier in several files with nothing to choose one is refused", func(t *testing.T) {
+		state, root, env, handoff := gapsBuild(t)
+		state.plan["traces"] = []any{verifiesLink(declared, crit(1))}
+		buildWrite(t, root, "a/one.txt", declared+"\n")
+		buildWrite(t, root, "a/two.txt", declared+"\n")
+		buildGit(t, root, "add", "-A")
+		buildGit(t, root, "commit", "-q", "-m", "two files")
+		handoff["head"] = buildGit(t, root, "rev-parse", "HEAD")
+		buildWrite(t, root, "results/named.xml", `<testsuites><testsuite name="s"><testcase classname="s" name="x `+declared+`"/></testsuite></testsuites>`)
+		handoff["results"] = append(handoff["results"].([]any), map[string]any{"format": "junit", "path": "results/named.xml"})
+		gapsRefused(t, state, root, env, handoff, declared, "a/one.txt", "a/two.txt")
+	})
+}
+
+// Tooling 1878, SR-4875 criterion 2: a result proves only the test it comes
+// from. Each case runs one of two tests that share a name.
+// TestCase f5f2850b-77bb-4dc2-b142-8d2dc817d3fc
+func TestBuildRecordResultProvesOnlyItsOwnTest(t *testing.T) {
+	const second = "a3000000-0000-4000-8000-000000000002"
+	junit := func(cases string) string {
+		return `<testsuites><testsuite name="s">` + cases + `</testsuite></testsuites>`
+	}
+	type entry struct {
+		testCase, file string
+		names          []any
+	}
+	// run records one build: gapT1 is declared for criterion 1, second is
+	// declared for criterion 2 or a further verifier of criterion 1.
+	run := func(t *testing.T, declared bool, files map[string]string, format, results string, entries ...entry) (map[string]any, string, error) {
+		t.Helper()
+		obligations := [][2]string{{crit(1), gapT1}}
+		if declared {
+			obligations = append(obligations, [2]string{crit(2), second})
+		}
+		plan := buildPlan([][2]string{{"system_requirement", buildR1}}, obligations)
+		if !declared {
+			plan["traces"] = []any{verifiesLink(second, crit(1))}
+		}
+		state, server := newBuildServer(t, plan)
+		root, env, base, head := buildWorkspace(t, server, map[string]string{"README.md": "# shop\n"}, files)
+		buildWrite(t, root, "results/r", results)
+		handoff := map[string]any{"epic_id": 427, "head": head, "base": base,
+			"results": []any{map[string]any{"format": format, "path": "results/r"}}}
+		var tests []any
+		for _, e := range entries {
+			tests = append(tests, map[string]any{"test_case_id": e.testCase, "file": e.file, "names": e.names})
+		}
+		if tests != nil {
+			handoff["tests"] = tests
+		}
+		out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff))
+		if err != nil {
+			if len(state.posts()) != 0 {
+				t.Fatalf("a refused build was sent: %v", state.posts())
+			}
+			return nil, out, err
+		}
+		got := map[string]any{}
+		sent, _ := onlyPost(t, state)["results"].([]any)
+		for _, raw := range sent {
+			for _, test := range raw.(map[string]any)["tests"].([]any) {
+				got[test.(map[string]any)["test_case_id"].(string)] = test.(map[string]any)["result"]
+			}
+		}
+		return got, out, nil
+	}
+	wantOutcomes := func(t *testing.T, want map[string]any, got map[string]any, out string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("build record: %v\n%s", err, out)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("outcomes sent = %v\nwant %v\n%s", got, want, out)
+		}
+	}
+	onlyFirst := map[string]any{gapT1: "pass"}
+	goMod := "module example.com/shop\n\ngo 1.24\n"
+	goTest := func(pkg string) string {
+		return "package " + pkg + "\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {}\n"
+	}
+
+	for _, declared := range []bool{true, false} {
+		role := map[bool]string{true: "declared", false: "further"}[declared]
+
+		t.Run("a Go result goes only to the tests entry of its own package: "+role, func(t *testing.T) {
+			got, out, err := run(t, declared, map[string]string{"go.mod": goMod, "a/a_test.go": goTest("a"), "b/b_test.go": goTest("b")},
+				"go-test-json", `{"Action":"pass","Package":"example.com/shop/a","Test":"TestAdd"}`+"\n",
+				entry{gapT1, "a/a_test.go", []any{"TestAdd"}}, entry{second, "b/b_test.go", []any{"TestAdd"}})
+			wantOutcomes(t, onlyFirst, got, out, err)
+			if !strings.Contains(out, second+": the tests list names it for b/b_test.go, but it comes from example.com/shop/a") {
+				t.Fatalf("the output must say why the result does not count for %s:\n%s", second, out)
+			}
+		})
+
+		t.Run("two same-named tests of one file with their own comments are refused: "+role, func(t *testing.T) {
+			_, out, err := run(t, declared, map[string]string{"src/a.test.ts": "describe(\"cart\", () => {\n  // " + gapT1 + "\n  it(\"loads\", () => {});\n});\ndescribe(\"order\", () => {\n  // " + second + "\n  it(\"loads\", () => {});\n});\n"},
+				"junit", junit(`<testcase classname="src/a.test.ts" name="cart &gt; loads"/>`))
+			if err == nil {
+				t.Fatalf("one result passed two tests:\n%s", out)
+			}
+			for _, part := range []string{"cart > loads", "src/a.test.ts:3", "src/a.test.ts:7", "nothing was sent"} {
+				if !strings.Contains(err.Error(), part) {
+					t.Fatalf("the refusal must name %q: %v", part, err)
+				}
+			}
+		})
+	}
+
+	t.Run("a same-named test of the file without a comment makes the match ambiguous too", func(t *testing.T) {
+		for name, other := range map[string]string{"double quotes": `it("loads", () => {});`, "single quotes": `it('loads', () => {});`, "test.only": "test.only(`loads`, () => {});"} {
+			_, out, err := run(t, true, map[string]string{"src/a.test.ts": "describe(\"cart\", () => {\n  // " + gapT1 + "\n  it(\"loads\", () => {});\n});\ndescribe(\"order\", () => {\n  " + other + "\n});\n"},
+				"junit", junit(`<testcase classname="src/a.test.ts" name="order &gt; loads"/>`))
+			if err == nil || !strings.Contains(err.Error(), "src/a.test.ts:6") {
+				t.Fatalf("%s: want a refusal naming the other test, got %v\n%s", name, err, out)
+			}
+		}
+	})
+
+	t.Run("same-named ExUnit tests and C# methods of two types are refused; overloads are not", func(t *testing.T) {
+		exunit := "defmodule Shop.CartTest do\n  describe \"a\" do\n    # " + gapT1 + "\n    test \"loads\" do\n    end\n  end\n\n  describe \"b\" do\n    test \"loads\" do\n    end\n  end\nend\n"
+		if _, out, err := run(t, true, map[string]string{"test/cart_test.exs": exunit}, "junit", junit(`<testcase classname="Elixir.Shop.CartTest" name="test b loads"/>`)); err == nil {
+			t.Fatalf("ExUnit: want a refusal\n%s", out)
+		}
+		trx := func(class string) string {
+			return `<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results><UnitTestResult testId="1" testName="Shop.` + class + `.Works" outcome="Passed"/></Results><TestDefinitions><UnitTest id="1" name="Works"><TestMethod className="Shop.` + class + `" name="Works"/></UnitTest></TestDefinitions></TestRun>`
+		}
+		twoTypes := "namespace Shop;\npublic class A\n{\n    // " + gapT1 + "\n    [Fact]\n    public void Works() {}\n}\npublic class B\n{\n    [Fact]\n    public void Works() {}\n}\n"
+		if _, out, err := run(t, true, map[string]string{"tests/A.cs": twoTypes}, "trx", trx("B")); err == nil {
+			t.Fatalf("C#: want a refusal\n%s", out)
+		}
+		overloads := "namespace Shop;\npublic class A\n{\n    // " + gapT1 + "\n    [Theory]\n    public void Works(int a) {}\n    [Theory]\n    public void Works(string a) {}\n}\n"
+		got, out, err := run(t, true, map[string]string{"tests/A.cs": overloads}, "trx", trx("A"))
+		wantOutcomes(t, onlyFirst, got, out, err)
+	})
+
+	t.Run("one test may carry several TestCases and one TestCase several tests", func(t *testing.T) {
+		got, out, err := run(t, true, map[string]string{"src/a.test.ts": "// " + gapT1 + "\n// " + second + "\nit(\"loads\", () => {});\n"},
+			"junit", junit(`<testcase classname="src/a.test.ts" name="cart &gt; loads"/>`))
+		wantOutcomes(t, map[string]any{gapT1: "pass", second: "pass"}, got, out, err)
+		got, out, err = run(t, true, map[string]string{"src/a.test.ts": "// " + gapT1 + "\nit(\"loads\", () => {});\n// " + gapT1 + "\nit(\"saves\", () => {});\n"},
+			"junit", junit(`<testcase classname="src/a.test.ts" name="cart &gt; loads"/>`))
+		wantOutcomes(t, onlyFirst, got, out, err)
+	})
+
+	t.Run("a result that names another file or module is not the tests entry's", func(t *testing.T) {
+		files := map[string]string{"a/test_x.py": "def test_loads(): pass\n", "b/test_x.py": "def test_loads(): pass\n",
+			"a/one_test.exs": "defmodule Shop.OneTest do\nend\n", "b/two_test.exs": "defmodule Shop.TwoTest do\nend\n"}
+		for name, c := range map[string]struct{ result, first, second string }{
+			"file attribute": {`<testcase classname="x" file="a/test_x.py" name="loads"/>`, "a/test_x.py", "b/test_x.py"},
+			"classname path": {`<testcase classname="a/test_x.py" name="loads"/>`, "a/test_x.py", "b/test_x.py"},
+			"pytest module":  {`<testcase classname="a.test_x" name="loads"/>`, "a/test_x.py", "b/test_x.py"},
+			"pytest class":   {`<testcase classname="a.test_x.TestCart" name="loads"/>`, "a/test_x.py", "b/test_x.py"},
+			"ExUnit module":  {`<testcase classname="Elixir.Shop.OneTest" name="loads"/>`, "a/one_test.exs", "b/two_test.exs"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				got, out, err := run(t, true, files, "junit", junit(c.result), entry{gapT1, c.first, []any{"loads"}}, entry{second, c.second, []any{"loads"}})
+				wantOutcomes(t, onlyFirst, got, out, err)
+				// The wrong file alone takes nothing either.
+				got, out, err = run(t, true, files, "junit", junit(c.result), entry{second, c.second, []any{"loads"}})
+				wantOutcomes(t, map[string]any{}, got, out, err)
+			})
+		}
+	})
+
+	t.Run("a result that names no file counts for the only entry with its name, and the output says so", func(t *testing.T) {
+		files := map[string]string{"src/cart.ts": "export class Cart {}\n", "src/a.test.ts": "it('loads', () => {});\n", "src/b.test.ts": "it('loads', () => {});\n"}
+		one := junit(`<testcase classname="Cart" name="loads"/>`)
+		got, out, err := run(t, true, files, "junit", one, entry{gapT1, "src/a.test.ts", []any{"loads"}})
+		wantOutcomes(t, onlyFirst, got, out, err)
+		if !strings.Contains(out, "Matched by name only") || !strings.Contains(out, gapT1) {
+			t.Fatalf("the output must name the match nothing confirms:\n%s", out)
+		}
+		got, out, err = run(t, true, files, "junit", one, entry{gapT1, "src/a.test.ts", []any{"loads"}}, entry{second, "src/b.test.ts", []any{"loads"}})
+		wantOutcomes(t, map[string]any{}, got, out, err)
+		got, out, err = run(t, true, files, "junit", junit(`<testcase classname="Cart" name="loads"/><testcase classname="Order" name="loads"/>`), entry{gapT1, "src/a.test.ts", []any{"loads"}})
+		wantOutcomes(t, map[string]any{}, got, out, err)
+	})
+
+	t.Run("a failure that may be the TestCase's own is never dropped for a pass", func(t *testing.T) {
+		java := "package pkg;\nclass CartTest {\n  @Nested class A {\n    @Test void loads() {}\n    @Test void saves() {}\n  }\n  @Nested class B {\n    @Test\n    void loads() {}\n  }\n}\n"
+		got, out, err := run(t, true, map[string]string{"src/CartTest.java": java}, "junit",
+			junit(`<testcase classname="pkg.CartTest$A" name="loads()"/><testcase classname="pkg.CartTest$B" name="loads()"><failure/></testcase><testcase classname="pkg.CartTest$A" name="saves()"/>`),
+			entry{gapT1, "src/CartTest.java", []any{"loads()", "saves()"}})
+		wantOutcomes(t, map[string]any{gapT1: "fail"}, got, out, err)
+
+		// Suite titles do not tell the file: the failure still counts.
+		files := map[string]string{"src/a.test.ts": "it('loads', () => {});\nit('saves', () => {});\n"}
+		got, out, err = run(t, true, files, "junit",
+			junit(`<testcase classname="Cart" name="loads"/><testcase classname="Order" name="loads"><failure/></testcase><testcase classname="Cart" name="saves"/>`),
+			entry{gapT1, "src/a.test.ts", []any{"loads", "saves"}})
+		wantOutcomes(t, map[string]any{gapT1: "fail"}, got, out, err)
+	})
+
+	t.Run("a listed failure counts beside a confirmed pass and on another TestCase's test", func(t *testing.T) {
+		files := map[string]string{"src/a.test.ts": "it('loads', () => {});\nit('saves', () => {});\n"}
+		e := entry{gapT1, "src/a.test.ts", []any{"loads"}}
+		got, out, err := run(t, true, files, "junit",
+			junit(`<testcase classname="src/a.test.ts" name="loads"/><testcase classname="Cart" name="loads"><failure/></testcase>`), e)
+		wantOutcomes(t, map[string]any{gapT1: "fail"}, got, out, err)
+		got, out, err = run(t, true, files, "junit",
+			junit(`<testcase classname="src/a.test.ts" name="loads"/><testcase classname="Cart" name="loads"/>`), e)
+		wantOutcomes(t, onlyFirst, got, out, err)
+
+		// loads carries the UUID of second; the entry lists it for gapT1 too.
+		files = map[string]string{"src/a.test.ts": "// " + second + "\nit(\"loads\", () => {});\nit(\"saves\", () => {});\n"}
+		got, out, err = run(t, true, files, "junit",
+			junit(`<testcase classname="src/a.test.ts" name="loads"><failure/></testcase><testcase classname="src/a.test.ts" name="saves"/>`),
+			entry{gapT1, "src/a.test.ts", []any{"loads", "saves"}})
+		wantOutcomes(t, map[string]any{gapT1: "fail", second: "fail"}, got, out, err)
+	})
+
+	t.Run("a failure of the listed name in another file is named in the output", func(t *testing.T) {
+		files := map[string]string{"src/CartTest.java": "package pkg;\nclass CartTest {\n  @Test void loads() {}\n}\n", "src/SubCartTest.java": "package pkg;\nclass SubCartTest extends CartTest {}\n"}
+		got, out, err := run(t, true, files, "junit",
+			junit(`<testcase classname="pkg.CartTest" name="loads"/><testcase classname="pkg.SubCartTest" name="loads"><failure/></testcase>`),
+			entry{gapT1, "src/CartTest.java", []any{"loads"}})
+		wantOutcomes(t, onlyFirst, got, out, err)
+		if !strings.Contains(out, "it comes from pkg.SubCartTest") {
+			t.Fatalf("the output must name the failure it does not count:\n%s", out)
+		}
+	})
+
+	t.Run("two results of one file and name in one result file are its two tests", func(t *testing.T) {
+		files := map[string]string{"src/a.test.ts": "describe('A', () => {\n  it('loads', () => {});\n});\ndescribe('B', () => {\n  it('loads', () => {});\n});\n"}
+		one := `<testcase classname="src/a.test.ts" name="loads"/>`
+		e := entry{gapT1, "src/a.test.ts", []any{"loads"}}
+		got, out, err := run(t, true, files, "junit", junit(one+one), e)
+		wantOutcomes(t, onlyFirst, got, out, err)
+		got, out, err = run(t, true, files, "junit", junit(one), e)
+		wantOutcomes(t, map[string]any{}, got, out, err)
+	})
+
+	t.Run("a TestCase with a result that cannot be counted is not a pass by its other results", func(t *testing.T) {
+		files := map[string]string{"go.mod": goMod, "a/a_test.go": goTest("a"), "b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {}\n\nfunc TestSub(t *testing.T) {}\n"}
+		pass := func(pkg, name string) string {
+			return `{"Action":"pass","Package":"example.com/shop/` + pkg + `","Test":"` + name + `"}` + "\n"
+		}
+		e := entry{gapT1, "b/b_test.go", []any{"TestAdd", "TestSub"}}
+		got, out, err := run(t, true, files, "go-test-json", pass("a", "TestAdd")+pass("b", "TestSub"), e)
+		wantOutcomes(t, map[string]any{}, got, out, err)
+		if !strings.Contains(out, gapT1+": the tests list names it for b/b_test.go, but it comes from example.com/shop/a") {
+			t.Fatalf("the output must give the reason:\n%s", out)
+		}
+		got, out, err = run(t, true, files, "go-test-json", pass("a", "TestAdd")+pass("b", "TestAdd")+pass("b", "TestSub"), e)
+		wantOutcomes(t, onlyFirst, got, out, err)
+	})
+
+	t.Run("one of two same-named tests of the entry's file proves neither; both together do", func(t *testing.T) {
+		for name, c := range map[string]struct{ file, source, one, two, test string }{
+			"pytest": {"a/test_x.py", "class TestA:\n    def test_loads(self): pass\nclass TestB:\n    async def test_loads(self): pass\n", "a.test_x.TestA", "a.test_x.TestB", "test_loads"},
+			"Java":   {"src/CartTest.java", "package pkg;\nclass CartTest {\n  @Nested class A {\n    @Test void loads() {}\n  }\n  @Nested class B {\n    @Test\n    void loads() {}\n  }\n}\n", "pkg.CartTest$A", "pkg.CartTest$B", "loads()"},
+			"suites": {"src/a.test.ts", "describe('A', () => {\n  it('loads', () => {});\n});\ndescribe('B', () => {\n  it('loads', () => {});\n});\n", "A", "B", "loads"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				files := map[string]string{c.file: c.source}
+				result := func(unit string) string { return `<testcase classname="` + unit + `" name="` + c.test + `"/>` }
+				first, other := entry{gapT1, c.file, []any{c.test}}, entry{second, c.file, []any{c.test}}
+				got, out, err := run(t, true, files, "junit", junit(result(c.one)), first, other)
+				wantOutcomes(t, map[string]any{}, got, out, err)
+				got, out, err = run(t, true, files, "junit", junit(result(c.one)+result(c.two)), first, other)
+				wantOutcomes(t, map[string]any{gapT1: "pass", second: "pass"}, got, out, err)
+			})
+		}
+	})
+
+	t.Run("a comment takes no result of a longer-named test", func(t *testing.T) {
+		files := map[string]string{"src/a.test.ts": "// " + gapT1 + "\nit(\"adds\", () => {});\nit(\"really adds\", () => {});\n"}
+		if _, out, err := run(t, true, files, "junit", junit(`<testcase classname="src/a.test.ts" name="cart &gt; really adds"/>`)); err == nil {
+			t.Fatalf("want a refusal\n%s", out)
+		}
+		got, out, err := run(t, true, files, "junit", junit(`<testcase classname="src/a.test.ts" name="cart &gt; adds"/>`))
+		wantOutcomes(t, onlyFirst, got, out, err)
+	})
+
+	t.Run("a result matched by its comment counts whatever file the tests entry names", func(t *testing.T) {
+		for _, declared := range []bool{true, false} {
+			files := map[string]string{"go.mod": goMod, "a/a_test.go": "package a\n\nimport \"testing\"\n\n// " + second + "\nfunc TestAdd(t *testing.T) {}\n", "b/b_test.go": goTest("b")}
+			got, out, err := run(t, declared, files, "go-test-json", `{"Action":"pass","Package":"example.com/shop/a","Test":"TestAdd"}`+"\n", entry{second, "b/b_test.go", []any{"TestAdd"}})
+			wantOutcomes(t, map[string]any{second: "pass"}, got, out, err)
+		}
+	})
+
+	t.Run("a C# result of the commented method's own type is not ambiguous", func(t *testing.T) {
+		source := "namespace Shop;\npublic class A\n{\n    // " + gapT1 + "\n    [Fact]\n    public void Works() {}\n}\npublic class B\n{\n    [Fact]\n    public void Works() {}\n}\n"
+		got, out, err := run(t, true, map[string]string{"tests/A.cs": source}, "trx", `<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results><UnitTestResult testId="1" testName="Shop.A.Works" outcome="Passed"/></Results><TestDefinitions><UnitTest id="1" name="Works"><TestMethod className="Shop.A" name="Works"/></UnitTest></TestDefinitions></TestRun>`)
+		wantOutcomes(t, onlyFirst, got, out, err)
+	})
+}
+
+// TestCase f5f2850b-77bb-4dc2-b142-8d2dc817d3fc
+func TestBuildRecordLeftOutVerifierDoesNotRefuseALongerNamedTest(t *testing.T) {
+	const further = "a3000000-0000-4000-8000-000000000001"
+	state, root, env, handoff := gapsBuild(t)
+	state.plan["traces"] = []any{verifiesLink(further, crit(3))}
+	buildWrite(t, root, "src/a.test.ts", "// "+further+"\nit(\"adds\", () => {});\n// "+gapT1+"\nit(\"really adds\", () => {});\n")
+	buildGit(t, root, "add", "-A")
+	buildGit(t, root, "commit", "-q", "-m", "ts")
+	handoff["head"] = buildGit(t, root, "rev-parse", "HEAD")
+	handoff["excluded"] = []any{map[string]any{"criterion_id": crit(3), "reason": "No parser yet."}}
+	buildWrite(t, root, "results/js.xml", `<testsuites><testsuite name="s"><testcase classname="src/a.test.ts" name="cart &gt; adds"/><testcase classname="src/a.test.ts" name="cart &gt; really adds"/></testsuite></testsuites>`)
+	handoff["results"] = []any{map[string]any{"format": "junit", "path": "results/js.xml"}}
+	if out, err := runBuildRecord(t, env, "--file", writeHandoff(t, root, handoff)); err != nil {
+		t.Fatalf("build record: %v\n%s", err, out)
+	}
+	if got := fmt.Sprint(onlyPost(t, state)["results"]); !strings.Contains(got, gapT1) || strings.Contains(got, further) {
+		t.Fatalf("results sent = %v", got)
+	}
+}

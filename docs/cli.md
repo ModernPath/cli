@@ -3750,10 +3750,23 @@ A test result takes its TestCase from a `test_case_id` trait or property, a
 full TestCase UUID in the test name, or a full TestCase UUID on the line above
 the test's declaration at HEAD (`// TestCase <uuid>` above `func TestX(`, a C#
 `[Fact]` method, an ExUnit `test "name"` or a JavaScript `it("name"`); the
-`tests` list covers other forms. A TRX result names a C# test by the
+`tests` list covers other forms, and gives a pass only to the TestCase whose
+file it comes from (for Go, whose package), when every test of that name in the
+file has a result. When the result file does not say where a test is, the name
+decides if no other test can claim it, and the output says "Matched by name
+only". A TestCase with a listed result that does not count is not recorded as a
+pass, and the output gives the reason; a failure that may be its own counts. A
+listed pass that carries another TestCase's UUID is skipped. A
+result that two tests of one file could have given, one of them with a UUID
+comment, is refused: put the TestCase UUID in the test name. A TRX result names a C# test by the
 `TestMethod` name of its test definition when it carries one, so an xUnit
-`DisplayName` does not matter. Each plan criterion takes its TestCase's
-outcome; a criterion without a result is listed as not recorded. A go package
+`DisplayName` does not matter. Each criterion of the plan's verification takes
+the outcome of its declared test and of every other test a `verifies` trace of
+the plan links to it; one without a result is listed as not recorded. A server
+without this change refuses the whole request with `trace_not_in_plan` or
+`test_case_not_obligation` when the plan has such other tests. The completion gate also counts a `verifies` trace
+that the store holds and the plan leaves out: record that outcome with
+`evidence record`. A go package
 that fails before its tests run is listed and records nothing; build failures
 are attributed from Go 1.24 output. Capture `go test -json` from standard
 output only (`go test -json ./... > results/go.json`): a line that is not JSON,

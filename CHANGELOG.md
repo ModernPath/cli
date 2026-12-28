@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- `epics build record` sends the outcome and the test-file trace of every
+  TestCase the plan's `verifies` traces link to a criterion of its
+  verification, not only the declared one, so a criterion with several tests
+  no longer stays `criterion_coverage_incomplete` at completion review. A
+  TestCase it leaves out is reported with the reason that applies. These tests
+  now follow the rules of a declared one, so the command refuses, sending
+  nothing, a result of one with no test file, with its UUID in several files
+  and nothing to choose one, or with uncommitted changes in its file. The
+  server refuses one that also verifies an in-progress requirement another
+  member holds (`requirement_locked`), until that requirement leaves
+  IN_PROGRESS or is taken over. Needs a server with the same change: an
+  earlier one refuses the whole request with `trace_not_in_plan` or
+  `test_case_not_obligation` for such a plan (Tooling 1587, SR-4875, SR-4876).
+- **`epics build record`: a test that did not run no longer takes a same-named
+  test's pass.** A `tests` entry of the build handoff matched by test name
+  alone. A pass now counts for an entry only when it comes from the entry's
+  file (for Go, its package) and every test of that name in the file has a
+  result. When the result file does not say where a test is, the name decides
+  if no other test can claim it, and the output says "Matched by name only". A
+  TestCase with a listed result that does not count is not recorded as a pass,
+  with the reason; a failure that may be its own still counts. A
+  listed pass that carries another TestCase's UUID is skipped. A result that
+  two tests of one file could have given, such as `loads` in two suites, is
+  refused instead of passing the one with the UUID comment, or both. This also
+  applies to declared tests, so a handoff that recorded before can now leave a
+  test out or be refused; for an inherited test, name the file of the class
+  that runs it. A UUID in the test name or a `test_case_id` trait always
+  decides (Tooling 1878, SR-4875).
+
 ## v0.33.0 — Roadmap, Rulebooks and agent workflows
 
 Released on 2026-12-28 from monorepo commit `05832963f8`.

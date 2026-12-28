@@ -41,6 +41,8 @@ type headRepo struct {
 	root, head string
 	tracked    map[string]bool
 	contents   map[string][]string
+	// declaredUnits caches unitDeclaredAtHead.
+	declaredUnits map[string]bool
 }
 
 func newHeadRepo(root, head string) (*headRepo, error) {
@@ -48,7 +50,7 @@ func newHeadRepo(root, head string) (*headRepo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("git ls-tree %s failed: %v", head, err)
 	}
-	repo := &headRepo{root: root, head: head, tracked: map[string]bool{}, contents: map[string][]string{}}
+	repo := &headRepo{root: root, head: head, tracked: map[string]bool{}, contents: map[string][]string{}, declaredUnits: map[string]bool{}}
 	for _, name := range strings.Split(string(out), "\x00") {
 		if name != "" {
 			repo.tracked[name] = true
@@ -120,8 +122,8 @@ func (r *headRepo) scanTestCaseLines(ids []string) (map[string][]string, []testD
 				seen[id+"\x00"+file] = true
 				carriers[id] = append(carriers[id], file)
 			}
-			if name, ok := declarationBelow(r.lines(file), lineNo-1); ok {
-				declarations = append(declarations, testDeclaration{testCase: id, file: file, name: name, line: lineNo + 1})
+			if name, at, ok := declarationBelow(r.lines(file), lineNo-1); ok {
+				declarations = append(declarations, testDeclaration{testCase: id, file: file, name: name, line: at + 1})
 			}
 		}
 	}
@@ -155,11 +157,11 @@ func isCommentLine(line string) bool {
 
 // declarationBelow is the test declared on the first line below lines[at]
 // that is not blank, a comment, a C# attribute or an ExUnit @tag or
-// @describetag line. Anything else there, such as a describe block, declares
-// no test.
-func declarationBelow(lines []string, at int) (string, bool) {
+// @describetag line, and that line's index. Anything else there, such as a
+// describe block, declares no test.
+func declarationBelow(lines []string, at int) (string, int, bool) {
 	if at < 0 || at >= len(lines) {
-		return "", false
+		return "", 0, false
 	}
 	testAttribute := false
 	// Attributes directly above the UUID line belong to the same method.
@@ -200,17 +202,17 @@ func declarationBelow(lines []string, at int) (string, bool) {
 		}
 		for _, form := range []*regexp.Regexp{goTestDeclaration, exunitTestDeclaration, jsTestDeclaration} {
 			if m := form.FindStringSubmatch(line); m != nil {
-				return m[1], true
+				return m[1], j, true
 			}
 		}
 		if testAttribute {
 			if m := csharpMethod.FindStringSubmatch(line); m != nil {
-				return m[1], true
+				return m[1], j, true
 			}
 		}
-		return "", false
+		return "", 0, false
 	}
-	return "", false
+	return "", 0, false
 }
 
 // resultNamesDeclaration: the normalized result name equals the declared
@@ -358,6 +360,211 @@ func (r *headRepo) resultFromFile(result testResult, file string) bool {
 	return false
 }
 
+// sameNamedTests returns the lines of file, other than line, that declare a
+// test that could have given result as well as the test name declared at line:
+// one of the same name or, in ExUnit and JavaScript, of a longer name with the
+// same ending. Of C# methods only those of another type count, since overloads
+// share one result name, and none when the result's type is the declared one's.
+func (r *headRepo) sameNamedTests(result testResult, file, name string, line int) []int {
+	lines := r.lines(file)
+	if line < 1 || line > len(lines) {
+		return nil
+	}
+	quoted := regexp.QuoteMeta(name)
+	at := strings.TrimSpace(lines[line-1])
+	var form *regexp.Regexp
+	csharp := false
+	switch {
+	case goTestDeclaration.MatchString(at):
+		return nil // A Go package has one test of a name.
+	case exunitTestDeclaration.MatchString(at):
+		form = regexp.MustCompile(`^(?:test|property)\s+"((?:[^"]* )?` + quoted + `)"`)
+	case jsTestDeclaration.MatchString(at):
+		form = regexp.MustCompile(`^(?:it|test)(?:\.\w+)*\(\s*["'` + "`" + `]((?:[^"'` + "`" + `]* )?` + quoted + `)["'` + "`" + `]`)
+	default:
+		csharp = true
+		form = regexp.MustCompile(`^(?:[\w<>\[\],.?]+\s+)+` + quoted + `\s*(?:<[^>]*>)?\s*\(`)
+	}
+	typeAbove := func(at int) string {
+		for ; at >= 0; at-- {
+			text := strings.TrimSpace(lines[at])
+			if m := csType.FindStringSubmatch(text); m != nil && !isCommentLine(text) {
+				return m[1]
+			}
+		}
+		return ""
+	}
+	resultType := genericArity.ReplaceAllString(result.Unit, "")
+	resultType = resultType[strings.LastIndexAny(resultType, ".+")+1:]
+	if csharp && resultType == typeAbove(line-1) {
+		return nil
+	}
+	var found []int
+	for i, raw := range lines {
+		if i == line-1 {
+			continue
+		}
+		m := form.FindStringSubmatch(strings.TrimSpace(raw))
+		if m == nil || !csharp && !resultNamesDeclaration(result.Normalized, m[1]) {
+			continue
+		}
+		if csharp {
+			attribute := false
+			for j := i - 1; j >= 0; j-- {
+				above := strings.TrimSpace(lines[j])
+				if !isAttributeLine(above) && !isCommentLine(above) {
+					break
+				}
+				attribute = attribute || csharpTestAttribute.MatchString(above)
+			}
+			if !attribute || typeAbove(i) == typeAbove(line-1) {
+				continue
+			}
+		}
+		found = append(found, i+1)
+	}
+	return found
+}
+
+// resultOrigin says whether a result comes from a file: it does, it comes
+// from another one, or the result file does not tell.
+type resultOrigin int
+
+const (
+	originUnknown resultOrigin = iota
+	originFile
+	originElsewhere
+)
+
+// origin is the resultOrigin of result for file, a tests entry's file.
+func (r *headRepo) origin(result testResult, file string) resultOrigin {
+	if file == "" {
+		return originUnknown
+	}
+	if r.resultFromFile(result, file) {
+		return originFile
+	}
+	if outer, _, nested := strings.Cut(result.Unit, "$"); nested && result.Format == "junit" && outer != "" {
+		// A Java nested class is in its outer class's file.
+		result.Unit = outer
+		return r.origin(result, file)
+	}
+	switch result.Format {
+	case "go-test-json":
+		if _, ok := r.goImportPath(file); ok {
+			return originElsewhere
+		}
+	case "trx":
+		if r.unitDeclaredAtHead(result) {
+			return originElsewhere
+		}
+	case "junit":
+		for _, p := range []string{result.UnitFile, result.Unit} {
+			if p != "" && r.tracked[r.joinResultPath(result.Root, p)] {
+				return originElsewhere
+			}
+		}
+		if module := r.pythonModuleFile(result); module != "" {
+			if module == file {
+				return originFile
+			}
+			return originElsewhere
+		}
+		// A bare name can be a describe block's; only a qualified one is
+		// taken for a module or class.
+		if strings.Contains(result.Unit, ".") && !strings.ContainsAny(result.Unit, "/\\ ") && r.unitDeclaredAtHead(result) {
+			return originElsewhere
+		}
+	}
+	return originUnknown
+}
+
+// pythonModuleFile is the tracked .py file that a pytest classname, a dotted
+// module path with an optional class after it, names; empty when none.
+func (r *headRepo) pythonModuleFile(result testResult) string {
+	if result.Unit == "" || strings.ContainsAny(result.Unit, "/\\ ") {
+		return ""
+	}
+	segments := strings.Split(result.Unit, ".")
+	for n := len(segments); n > 0; n-- {
+		if p := r.joinResultPath(result.Root, path.Join(segments[:n]...)+".py"); r.tracked[p] {
+			return p
+		}
+	}
+	return ""
+}
+
+// unitDeclaredAtHead: some file at HEAD declares the module, class or type a
+// result names as its unit.
+func (r *headRepo) unitDeclaredAtHead(result testResult) bool {
+	key := result.Format + "\x00" + result.Unit
+	if declared, ok := r.declaredUnits[key]; ok {
+		return declared
+	}
+	declares := r.declaresModule
+	if result.Format == "trx" {
+		declares = r.declaresDotNetType
+	}
+	segments := strings.FieldsFunc(genericArity.ReplaceAllString(result.Unit, ""), func(c rune) bool { return c == '.' || c == '+' })
+	declared := false
+	if len(segments) > 0 {
+		// Exit code 1 is no match; any other failure leaves the unit unknown.
+		out, _ := exec.Command("git", "-C", r.root, "grep", "-I", "-l", "-z", "-w", "-F", "-e", segments[len(segments)-1], r.head, "--").Output()
+		for _, name := range strings.Split(string(out), "\x00") {
+			if file := strings.TrimPrefix(name, r.head+":"); file != "" && declares(file, result.Unit) {
+				declared = true
+				break
+			}
+		}
+	}
+	r.declaredUnits[key] = declared
+	return declared
+}
+
+// testsOfName counts the tests of file that a tests entry's name can stand
+// for, as far as the common forms show: 0 when none is recognized. A name
+// that carries its type or suite needs no count.
+func (r *headRepo) testsOfName(file, name string) int {
+	leaf := name
+	if i := strings.IndexAny(leaf, "(["); i > 0 {
+		leaf = leaf[:i]
+	}
+	if file == "" || leaf == "" || strings.Contains(name, " > ") {
+		return 0
+	}
+	quoted := regexp.QuoteMeta(leaf)
+	python := regexp.MustCompile(`^(?:async\s+)?def\s+` + quoted + `\s*\(`)
+	js := regexp.MustCompile(`^(?:it|test)(?:\.\w+)*\(\s*["'` + "`" + `]` + regexp.QuoteMeta(name) + `["'` + "`" + `]`)
+	method := regexp.MustCompile(`^((?:@\w+(?:\([^)]*\))?\s+)*)(?:[\w<>\[\],.?]+\s+)+` + quoted + `\s*\(`)
+	lines := r.lines(file)
+	count := 0
+	for i, raw := range lines {
+		line := strings.TrimSpace(raw)
+		if python.MatchString(line) || js.MatchString(line) {
+			count++
+			continue
+		}
+		m := method.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		marked := testAnnotation.MatchString(m[1])
+		for j := i - 1; j >= 0 && !marked; j-- {
+			above := strings.TrimSpace(lines[j])
+			if !strings.HasPrefix(above, "@") && !isAttributeLine(above) && !isCommentLine(above) {
+				break
+			}
+			marked = testAnnotation.MatchString(above) || csharpTestAttribute.MatchString(above)
+		}
+		if marked {
+			count++
+		}
+	}
+	return count
+}
+
+var testAnnotation = regexp.MustCompile(`@(?:\w+\.)*(?:Test|ParameterizedTest|RepeatedTest)\b`)
+
 func resultUnitKey(result testResult) string {
 	if result.UnitFile != "" {
 		return result.Unit + " (file " + result.UnitFile + ")"
@@ -378,10 +585,29 @@ type handoffTestEntry struct {
 type resultMatch struct {
 	testCases     [][]string
 	declaredFiles map[string][]string
+	// nameOnly are matches by the tests list that the result file does not
+	// confirm; refused are those it contradicts or leaves ambiguous: every one
+	// of a TestCase in withheld, else only results other than a pass.
+	nameOnly, refused []listMatch
+	withheld          map[string]bool
 }
 
-func matchResults(repo *headRepo, results []testResult, declarations []testDeclaration, tests []handoffTestEntry) (resultMatch, error) {
-	match := resultMatch{testCases: make([][]string, len(results)), declaredFiles: map[string][]string{}}
+// listMatch is one result a tests entry names.
+type listMatch struct {
+	result           int
+	testCase, reason string
+}
+
+// matchResults gives each result its TestCases. A result proves only the test
+// it comes from (Tooling 1878): one that several tests of different TestCases
+// could have given is refused, and the tests list gives a result only to the
+// TestCase whose file it comes from. The tests list covers the results that
+// nothing else matched, and those the source rule matched only to further
+// TestCases: a UUID comment of a further TestCase must not take a result from
+// the TestCase the handoff names for it. An unused TestCase, of which nothing
+// is sent, still marks its results as matched, but its comment refuses nothing.
+func matchResults(repo *headRepo, results []testResult, declarations []testDeclaration, tests []handoffTestEntry, further map[string]bool, unused func(string) bool) (resultMatch, error) {
+	match := resultMatch{testCases: make([][]string, len(results)), declaredFiles: map[string][]string{}, withheld: map[string]bool{}}
 	for i, result := range results {
 		if ids := fullUUIDs(result.TestCaseID); len(ids) > 0 {
 			match.testCases[i] = []string{ids[0]}
@@ -393,6 +619,24 @@ func matchResults(repo *headRepo, results []testResult, declarations []testDecla
 	for i := range results {
 		early[i] = match.testCases[i] != nil
 	}
+	type place struct {
+		file string
+		line int
+	}
+	declaredAt := map[place][]string{}
+	for _, declaration := range declarations {
+		at := place{declaration.file, declaration.line}
+		declaredAt[at] = append(declaredAt[at], declaration.testCase)
+	}
+	ambiguous := func(result testResult, one, other testDeclaration) error {
+		otherCase := "a test without a TestCase of this build"
+		if other.testCase != "" {
+			otherCase = "TestCase " + other.testCase
+		}
+		return fmt.Errorf("TestCase %s: the result %q in %s can come from the test %q declared at %s:%d or from the one at %s:%d (%s); put the TestCase UUID in the test name or a test_case_id trait; nothing was sent",
+			one.testCase, result.Name, resultUnitKey(result), one.name, one.file, one.line, other.file, other.line, otherCase)
+	}
+	matchedBy := map[int][]testDeclaration{}
 	for _, declaration := range declarations {
 		var matched []int
 		units := map[string][]string{}
@@ -417,17 +661,42 @@ func matchResults(repo *headRepo, results []testResult, declarations []testDecla
 		if len(matched) == 0 {
 			continue
 		}
-		if len(unitOrder) > 1 || len(units[unitOrder[0]]) > 1 {
+		if !unused(declaration.testCase) && (len(unitOrder) > 1 || len(units[unitOrder[0]]) > 1) {
 			var named []string
 			for _, unit := range unitOrder {
 				for _, name := range units[unit] {
 					named = append(named, fmt.Sprintf("%q in %s", name, unit))
 				}
 			}
-			return resultMatch{}, fmt.Errorf("TestCase %s: the test %q declared at %s:%d matches more than one result unit or name: %s; name the result in the build handoff's tests list or the test name; nothing was sent",
+			return resultMatch{}, fmt.Errorf("TestCase %s: the test %q declared at %s:%d matches more than one result unit or name: %s; put the TestCase UUID in the test name or a test_case_id trait; nothing was sent",
 				declaration.testCase, declaration.name, declaration.file, declaration.line, strings.Join(named, ", "))
 		}
+		if !unused(declaration.testCase) {
+			for _, i := range matched {
+				for _, line := range repo.sameNamedTests(results[i], declaration.file, declaration.name, declaration.line) {
+					others := declaredAt[place{declaration.file, line}]
+					if contains(others, declaration.testCase) {
+						continue
+					}
+					other := testDeclaration{file: declaration.file, line: line}
+					if len(others) > 0 {
+						other.testCase = others[0]
+					}
+					return resultMatch{}, ambiguous(results[i], declaration, other)
+				}
+			}
+		}
 		for _, i := range matched {
+			for _, other := range matchedBy[i] {
+				samePlace := other.file == declaration.file && other.line == declaration.line
+				// Nothing of an unused one is sent, and the other's own
+				// file was searched above.
+				oneUnused := unused(other.testCase) || unused(declaration.testCase)
+				if !samePlace && !oneUnused && other.testCase != declaration.testCase {
+					return resultMatch{}, ambiguous(results[i], other, declaration)
+				}
+			}
+			matchedBy[i] = append(matchedBy[i], declaration)
 			if !contains(match.testCases[i], declaration.testCase) {
 				match.testCases[i] = append(match.testCases[i], declaration.testCase)
 			}
@@ -436,20 +705,138 @@ func matchResults(repo *headRepo, results []testResult, declarations []testDecla
 			match.declaredFiles[declaration.testCase] = append(match.declaredFiles[declaration.testCase], declaration.file)
 		}
 	}
-	for i, result := range results {
-		if match.testCases[i] != nil {
-			continue
+	matchTestsList(repo, results, tests, further, early, &match)
+	return match, nil
+}
+
+// matchTestsList applies the tests list. A pass needs proof: it is given only
+// when the result comes from the entry's file and every test of that name in
+// the file has a result. When the result file does not tell the file, the name
+// decides if no other test can claim it. A result other than a pass that may
+// be the TestCase's own still counts against it. withheld names the TestCases
+// for which a listed name has results and none counted: their other results
+// make no pass.
+func matchTestsList(repo *headRepo, results []testResult, tests []handoffTestEntry, further map[string]bool, early []bool, match *resultMatch) {
+	sourceMatched := make([]bool, len(results))
+	settled := make([]bool, len(results))
+	for i := range results {
+		sourceMatched[i], settled[i] = match.testCases[i] != nil, early[i]
+		for _, tc := range match.testCases[i] {
+			settled[i] = settled[i] || !further[tc]
 		}
-		for _, entry := range tests {
-			if contains(entry.Names, result.Name) {
-				id := strings.ToLower(entry.TestCaseID)
+	}
+	file := func(entry handoffTestEntry) string {
+		if entry.File == "" {
+			return ""
+		}
+		return repoPath(entry.File)
+	}
+	type listed struct{ testCase, name string }
+	counted := map[listed]bool{}
+	var refused []listMatch
+	for _, entry := range tests {
+		id := strings.ToLower(entry.TestCaseID)
+		for n, name := range entry.Names {
+			if contains(entry.Names[:n], name) {
+				continue
+			}
+			count := func(i int) {
+				counted[listed{id, name}] = true
 				if !contains(match.testCases[i], id) {
 					match.testCases[i] = append(match.testCases[i], id)
 				}
 			}
+			refuse := func(i int, reason string) {
+				refused = append(refused, listMatch{result: i, testCase: id, reason: fmt.Sprintf("the tests list names it for %s, but %s", orDash(entry.File), reason)})
+			}
+			var confirmed, unknown []int
+			for i, result := range results {
+				if result.Name != name {
+					continue
+				}
+				if contains(match.testCases[i], id) {
+					counted[listed{id, name}] = true // By its UUID, comment or another entry.
+					continue
+				}
+				if settled[i] {
+					// Another TestCase's test: its failure still counts here.
+					if result.Outcome != "pass" && repo.origin(result, file(entry)) == originFile {
+						count(i)
+					}
+					continue
+				}
+				switch repo.origin(result, file(entry)) {
+				case originFile:
+					confirmed = append(confirmed, i)
+				case originElsewhere:
+					refuse(i, "it comes from "+resultUnitKey(result)+"; name the file of that package, type or module if the test runs there")
+				default:
+					unknown = append(unknown, i)
+				}
+			}
+			own := confirmed
+			if len(own) == 0 {
+				own = unknown
+			}
+			if len(own) == 0 {
+				continue
+			}
+			units := map[string]bool{}
+			// ran is how many tests of the name the results cover: per unit,
+			// the most that one result file reports.
+			ran, perUnit, perFile := 0, map[string]int{}, map[string]int{}
+			for _, i := range own {
+				unit := resultUnitKey(results[i])
+				units[unit] = true
+				perFile[unit+"\x00"+results[i].File]++
+				if n := perFile[unit+"\x00"+results[i].File]; n > perUnit[unit] {
+					perUnit[unit] = n
+					ran++
+				}
+			}
+			if len(confirmed) > 0 {
+				for _, i := range unknown {
+					if results[i].Outcome != "pass" && !(sourceMatched[i] && further[id]) {
+						count(i)
+					}
+				}
+			}
+			declared := repo.testsOfName(file(entry), name)
+			for _, i := range own {
+				reason := ""
+				if ran < declared {
+					reason = fmt.Sprintf("%d tests in that file have this name and the results cover %d", declared, ran)
+				} else if len(confirmed) == 0 {
+					claimed := sourceMatched[i] && further[id] || len(units) > max(declared, 1)
+					for _, other := range tests {
+						claimed = claimed || strings.ToLower(other.TestCaseID) != id && file(other) != file(entry) &&
+							contains(other.Names, name) && repo.origin(results[i], file(other)) != originElsewhere
+					}
+					if claimed {
+						reason = "the result file does not say which file it comes from and another test can have that name"
+					}
+				}
+				mayBeOwn := !(sourceMatched[i] && further[id] && len(confirmed) == 0)
+				if reason != "" && (results[i].Outcome == "pass" || !mayBeOwn) {
+					refuse(i, reason+"; put the TestCase UUID in the test name or a test_case_id trait")
+					continue
+				}
+				count(i)
+				if len(confirmed) == 0 {
+					match.nameOnly = append(match.nameOnly, listMatch{result: i, testCase: id})
+				}
+			}
 		}
 	}
-	return match, nil
+	for _, r := range refused {
+		isCounted := counted[listed{r.testCase, results[r.result].Name}]
+		if !isCounted {
+			match.withheld[r.testCase] = true
+		}
+		if !isCounted || results[r.result].Outcome != "pass" {
+			match.refused = append(match.refused, r)
+		}
+	}
 }
 
 // outcomeRank orders outcomes: several results of one TestCase give the
