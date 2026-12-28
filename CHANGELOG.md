@@ -1,6 +1,10 @@
 # Changelog
 
+## Unreleased
+
 ## v0.33.0 — Roadmap, Rulebooks and agent workflows
+
+Released on 2026-12-28 from monorepo commit `05832963f8`.
 
 - `traces list` shows the repository and path for source files when Core
   supplies them. Use `--json` for the file ID and the new `repository_key`,
