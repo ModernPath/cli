@@ -395,7 +395,7 @@ func TestEpicConfirmRemovalPostsTheFileAndPrintsTheRecord(t *testing.T) {
 		if r.Method != "POST" || r.URL.Path != "/api/work/epics/287/confirm-removal" || !reflect.DeepEqual(got, input) {
 			t.Errorf("confirm-removal must post the unchanged file to /confirm-removal: %s %s %#v", r.Method, r.URL.Path, got)
 		}
-		_, _ = w.Write([]byte(`{"data":{"id":"77777777-7777-4777-8777-777777777777","sequence":3,"phase":"removal_confirmation","content":{"requirement_kind":"system_requirement","requirement_id":"66666666-6666-4666-8666-666666666666","reason":"The export was removed","source":"USER:2026-10-29: the export is gone","comment":"Checked the callers"},"actor_id":9,"actor":{"id":9,"name":"Domain Owner"},"inserted_at":"2026-10-29T10:00:00Z"}}`))
+		_, _ = w.Write([]byte(`{"data":{"id":"77777777-7777-4777-8777-777777777777","sequence":3,"phase":"removal_confirmation","content":{"requirement_kind":"system_requirement","requirement_id":"66666666-6666-4666-8666-666666666666","reason":"The export was removed","source":"USER:2026-10-29: the export is gone","comment":"Checked the callers"},"actor_id":9,"actor":{"id":9,"name":"Workspace Member"},"inserted_at":"2026-10-29T10:00:00Z"}}`))
 	}))
 	defer server.Close()
 	body, _ := json.Marshal(input)
