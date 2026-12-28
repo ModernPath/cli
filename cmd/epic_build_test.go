@@ -1021,6 +1021,37 @@ func TestBuildRecordTraceRefusals(t *testing.T) {
 	})
 }
 
+// SR-5442 criterion 2d761bc0: a trace_endpoints_held refusal prints the
+// server's message, which names the holding trace, with and without --dry-run.
+// TestCase 473b6572-1c43-48e4-ab0e-fcce875c90d8
+func TestBuildRecordPrintsTheHoldingTrace(t *testing.T) {
+	const holder = "aaaaaaaa-1111-4222-8333-444444444444"
+	for _, args := range [][]string{nil, {"--dry-run"}} {
+		t.Run(strings.Join(append([]string{"args"}, args...), " "), func(t *testing.T) {
+			state, root, env, handoff := minimalBuild(t)
+			state.status = 409
+			state.reply = `{"error":{"code":"trace_endpoints_held","holder":{"id":"` + holder + `","link_kind":"relates","status":"stale"},` +
+				`"message":"Trace ` + holder + ` (link kind relates, status stale) holds this trace's endpoints in the same direction.",` +
+				`"section":"traces","index":0,"item":{"source_type":"system_requirement","source_id":"` + buildR1 + `","path":"cart/cart.go"}}}`
+			_, err := runBuildRecord(t, env, append([]string{"--file", writeHandoff(t, root, handoff)}, args...)...)
+			if err == nil {
+				t.Fatal("a 409 refusal must exit non-zero")
+			}
+			var line string
+			for _, l := range strings.Split(err.Error(), "\n") {
+				if strings.Contains(l, "trace_endpoints_held") {
+					line = l
+				}
+			}
+			for _, want := range []string{"trace_endpoints_held", holder, "relates", "stale"} {
+				if !strings.Contains(line, want) {
+					t.Errorf("the refusal line does not name %q:\n%s", want, err)
+				}
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------- C5
 
 // TestCase 638d531d-26b3-4fdd-99cb-863c5bd9ee32

@@ -56,7 +56,8 @@ func TestCLIReferencePhaseMapNamesTheConstraintReviewCommands(t *testing.T) {
 		{"| Constraints |", "`constraints review show <epic-id>"},
 		{"| Constraints |", "`constraints link approve <epic-id> --file approve.json --reason \"USER:<date>: ...\""},
 		{"| Constraints |", "`requirements get <ref> --fields link_state`"},
-		{"| Constraints |", "`traces list --relation governed_by`"},
+		// Epic 629 H1: --entity-type is required; governed_by is read from the requirement's side.
+		{"| Constraints |", "`traces list --entity-type system_requirement --entity-id <id> --relation governed_by`"},
 		{"| Constraints |", "Never reviewed, Review proposed, Approved on <date> by <person>, Outdated"},
 	} {
 		if row := phaseRow(t, loop, want.row); !strings.Contains(row, want.text) {

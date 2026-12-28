@@ -507,11 +507,21 @@ func TestTraceListStatusSelectsActiveStaleOrAllTraces(t *testing.T) {
 		`{"id":"t1","status":"active","source":{"type":"source_file","id":"file"},"relation":"implements","target":{"type":"system_requirement","id":"abc"}},` +
 		`{"id":"t2","status":"stale","source":{"type":"system_requirement","id":"def"},"relation":"derives","target":{"type":"user_requirement","id":"ghi"}}` +
 		`],"next_cursor":null}}`
+	// SR-5443: the server's answer to status=deleted holds only deleted rows,
+	// one of which keeps trace_status active in the store.
+	const deletedPage = `{"data":{"items":[` +
+		`{"id":"t3","status":"deleted","deleted_at":"2026-12-01T10:00:00Z","source":{"type":"test_case","id":"tc"},"relation":"verifies","target":{"type":"source_file","id":"file"}},` +
+		`{"id":"t4","status":"deleted","deleted_at":"2026-12-02T10:00:00Z","source":{"type":"system_requirement","id":"abc"},"relation":"implements","target":{"type":"source_file","id":"gone"}}` +
+		`],"next_cursor":null}}`
 	run := func(t *testing.T, args ...string) (url.Values, string, error) {
 		t.Helper()
 		var query url.Values
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			query = r.URL.Query()
+			if query.Get("status") == "deleted" {
+				_, _ = w.Write([]byte(deletedPage))
+				return
+			}
 			_, _ = w.Write([]byte(page))
 		}))
 		defer server.Close()
@@ -556,15 +566,90 @@ func TestTraceListStatusSelectsActiveStaleOrAllTraces(t *testing.T) {
 		})
 	}
 
+	// SR-5443 criterion 08c19f77: deleted is sent and each deleted row is
+	// printed with its status.
+	// TestCase 6ebe915d-0982-4833-af12-8f0152fd3c4e
+	t.Run("sends deleted and prints each deleted row with its status", func(t *testing.T) {
+		query, out, err := run(t, "--status", "deleted")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if query.Get("status") != "deleted" {
+			t.Errorf("status = %q, want deleted", query.Get("status"))
+		}
+		want := "id=t3  relation=verifies  source=test_case:tc  status=deleted  target=source_file:file\n" +
+			"id=t4  relation=implements  source=system_requirement:abc  status=deleted  target=source_file:gone\n"
+		if out != want {
+			t.Errorf("rows =\n%s\nwant\n%s", out, want)
+		}
+	})
+
+	// SR-5443: --json keeps each deleted row's deleted_at; the text rows above
+	// stay as they are.
+	// TestCase 6ebe915d-0982-4833-af12-8f0152fd3c4e
+	t.Run("--json keeps the deleted_at of each deleted row", func(t *testing.T) {
+		_, out, err := run(t, "--status", "deleted", "--json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := json.Unmarshal([]byte(out), &page); err != nil {
+			t.Fatalf("output is not JSON: %v\n%s", err, out)
+		}
+		if len(page.Items) != 2 {
+			t.Fatalf("items = %v, want two", page.Items)
+		}
+		for i, want := range []string{"2026-12-01T10:00:00Z", "2026-12-02T10:00:00Z"} {
+			if page.Items[i]["deleted_at"] != want {
+				t.Errorf("item %d deleted_at = %v, want %s", i, page.Items[i]["deleted_at"], want)
+			}
+		}
+	})
+
+	// TestCase 6ebe915d-0982-4833-af12-8f0152fd3c4e
 	t.Run("refuses an unknown status before any request", func(t *testing.T) {
-		query, _, err := run(t, "--status", "deleted")
-		if err == nil || !strings.Contains(err.Error(), "--status must be active, stale or all") {
+		query, _, err := run(t, "--status", "removed")
+		if err == nil || !strings.Contains(err.Error(), "--status must be active, stale, deleted or all") {
 			t.Fatalf("err = %v, want an unknown --status refused", err)
 		}
 		if query != nil {
 			t.Errorf("a request was sent: %v", query)
 		}
 	})
+}
+
+// SR-5443 criterion 08c19f77: the help names every status and says all
+// excludes deleted traces.
+// TestCase 6ebe915d-0982-4833-af12-8f0152fd3c4e
+func TestTraceListHelpNamesTheDeletedStatus(t *testing.T) {
+	list := newTraceListCommand(func() (*cliEnv, error) { return nil, nil })
+	usage := list.Flags().Lookup("status").Usage
+	if usage != "trace status to list (active, stale, deleted or all; all excludes deleted traces)" {
+		t.Errorf("--status usage = %q", usage)
+	}
+	for _, want := range []string{"--status deleted lists the deleted traces", "--status all lists active and stale traces, never a deleted one"} {
+		if !strings.Contains(strings.Join(strings.Fields(list.Long), " "), want) {
+			t.Errorf("help does not say %q:\n%s", want, list.Long)
+		}
+	}
+}
+
+// SR-5443 criterion 08c19f77: the CLI reference that modernpath install
+// renders names the four statuses and says all excludes deleted traces.
+// TestCase 6ebe915d-0982-4833-af12-8f0152fd3c4e
+func TestRenderedReferenceNamesTheTraceStatuses(t *testing.T) {
+	ref := strings.Join(strings.Fields(renderCLIReference(rootCmd)), " ")
+	for _, want := range []string{
+		"trace status to list (active, stale, deleted or all; all excludes deleted traces)",
+		"--status all lists active and stale traces, never a deleted one",
+		"--status deleted lists the deleted traces only",
+	} {
+		if !strings.Contains(ref, want) {
+			t.Errorf("the rendered CLI reference does not say %q", want)
+		}
+	}
 }
 
 func TestTraceListRefusesAnEmptyEntityID(t *testing.T) {

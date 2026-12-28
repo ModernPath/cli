@@ -367,6 +367,115 @@ func TestUR270_3GlossaryNamesTheTraceRefusals(t *testing.T) {
 	}
 }
 
+// SR-5442 criterion 2d761bc0: the trace_endpoints_held row says the build
+// record revives a stale or deleted trace of the same kind unless the approved
+// plan removes it, and names the holder only when it is of the same System.
+// TestCase 473b6572-1c43-48e4-ab0e-fcce875c90d8
+func TestGlossaryNamesTheTraceEndpointsHeldRefusal(t *testing.T) {
+	cells := strings.Split(strings.Trim(glossaryRow(t, renderedLoop(), "trace_endpoints_held"), "| "), " | ")
+	if len(cells) != 4 || cells[1] != "server 409" {
+		t.Fatalf("the trace_endpoints_held row must give origin server 409, the cause and what clears it: %q", cells)
+	}
+	row := strings.Join(cells, " | ")
+	for _, want := range []string{
+		"stale or deleted trace of the same link kind is revived",
+		"is revived unless the approved plan removes it",
+		"names the holder by id, link kind and status only when it belongs to the same System",
+		"an active `implements` trace of a requirement to the file, in either direction, and an active trace of any link kind of a TestCase to its file are kept",
+		"an inactive trace in the other direction does not block",
+		"traces list --entity-type <type> [--entity-id <id>] --status deleted",
+	} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the trace_endpoints_held row does not say %q: %s", want, row)
+		}
+	}
+	// Epic 629 G1: --entity-type is required, so every traces list hint names it.
+	assertTraceListHintsNameTheEntityType(t, "the trace_endpoints_held row", row)
+}
+
+// Epic 629 G1, H1: each `traces list` the text suggests with flags carries
+// --entity-type, the flag the command requires (`traces list --help` aside).
+func assertTraceListHintsNameTheEntityType(t *testing.T, where, text string) {
+	t.Helper()
+	text = strings.Join(strings.Fields(text), " ")
+	for i := strings.Index(text, "traces list --"); i >= 0; {
+		hint := text[i:]
+		if end := strings.IndexAny(hint, "`|"); end >= 0 {
+			hint = hint[:end]
+		}
+		if !strings.HasPrefix(hint, "traces list --entity-type ") && !strings.HasPrefix(hint, "traces list --help") {
+			t.Errorf("%s suggests %q without --entity-type", where, hint)
+		}
+		next := strings.Index(text[i+1:], "traces list --")
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+}
+
+// Epic 629 H1: no `traces list` example anywhere in the rendered reference
+// lacks --entity-type.
+// TestCase 473b6572-1c43-48e4-ab0e-fcce875c90d8
+func TestRenderedReferenceTraceListHintsNameTheEntityType(t *testing.T) {
+	assertTraceListHintsNameTheEntityType(t, "the rendered CLI reference", renderCLIReference(rootCmd))
+}
+
+// Epic 629 H1: the Unreleased CHANGELOG entries give runnable traces list
+// examples.
+// TestCase 473b6572-1c43-48e4-ab0e-fcce875c90d8
+func TestUnreleasedChangelogTraceListHintsNameTheEntityType(t *testing.T) {
+	body, err := os.ReadFile("../CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	start := strings.Index(text, "## Unreleased")
+	if start < 0 {
+		// A release cut renamed the section: nothing is unreleased to check.
+		return
+	}
+	section := text[start:]
+	if end := strings.Index(section[1:], "\n## "); end >= 0 {
+		section = section[:1+end]
+	}
+	assertTraceListHintsNameTheEntityType(t, "the CHANGELOG's Unreleased section", section)
+}
+
+// SR-5442, Epic 629 F9/G1: the CLI guide says what the build record keeps,
+// revives and refuses, and its recovery hint names the required flags.
+// TestCase 473b6572-1c43-48e4-ab0e-fcce875c90d8
+func TestCLIGuideDescribesTheTraceEndpointsHeldRefusal(t *testing.T) {
+	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
+		body, err := os.ReadFile(path)
+		// docs/cli.md lies outside this module; its identical kit copy is always checked.
+		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		guide := strings.Join(strings.Fields(string(body)), " ")
+		start := strings.Index(guide, "An active `implements` trace of a requirement")
+		if start < 0 {
+			t.Fatalf("%s has no build-record holder paragraph", path)
+		}
+		paragraph := guide[start:]
+		paragraph = paragraph[:strings.Index(paragraph, "In a linked git worktree")]
+		for _, want := range []string{
+			"An active `implements` trace of a requirement to the file, in either direction, and an active trace of any link kind of a TestCase to its file are kept",
+			"An inactive trace in the other direction does not block",
+			"names its id, link kind and status only when that trace belongs to the same System",
+			"`traces list --entity-type <type> [--entity-id <id>] --status deleted`",
+		} {
+			if !strings.Contains(paragraph, want) {
+				t.Errorf("%s does not say %q:\n%s", path, want, paragraph)
+			}
+		}
+		assertTraceListHintsNameTheEntityType(t, path, paragraph)
+	}
+}
+
 // UR-271.5: the lifecycle block and the rdd-completion-review row name the
 // return as the recorded not-yet step out of IN_REVIEW.
 func TestUR271_5LifecycleAndCompletionRowNameTheReturn(t *testing.T) {

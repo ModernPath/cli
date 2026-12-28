@@ -84,6 +84,16 @@ func TestProcessCapsAPlanningCycleAtThreePlanReviews(t *testing.T) {
 	}, nil)
 }
 
+// The cap sentence of the process keeps approval as reviewed open for a
+// current review, as review-of-the-change.md does.
+func TestProcessCapSentenceKeepsApprovalOfACurrentReview(t *testing.T) {
+	root := planningLoopInstall(t)
+	process := planningLoopFiles(t, root, "assets/rdd/AGENTS.md", ".modernpath/rdd/AGENTS.md")
+	requirePlanningLoopText(t, process, []string{
+		"leaves the Epic unapproved while its last plan review failed or is no longer current; a current review that passed, or whose material findings the person resolved, can still be approved as reviewed.",
+	}, []string{"say that keeping the cap without another review leaves the Epic unapproved."})
+}
+
 // TestCase 5798d95b-ef03-40ae-b0b4-592c4972fc3a
 func TestColdReviewSkillCountsThePlanReviews(t *testing.T) {
 	root := planningLoopInstall(t)
@@ -97,6 +107,6 @@ func TestColdReviewSkillCountsThePlanReviews(t *testing.T) {
 func TestEntryReviewSkillPresentsTheChoicesOfTheCap(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-plan"), []string{
-		"If the 3-review cap is reached, present the cap choices instead of offering a further review.",
+		"If the 3-review cap is reached, do not offer or request a further review on your own; present the cap choices of [review of the change](references/review-of-the-change.md): approve as-is (recording human resolutions for open material findings), request one more revision with review, split the Epic, or reject. The cap stops the agent, not the person: a revision or review beyond the cap starts only on the person's word for this plan, recorded with its `USER:` source.",
 	}, nil)
 }

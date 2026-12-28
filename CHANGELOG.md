@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **`epics build record` revives a held trace and names the one it cannot
+  revive.** A stale or deleted trace of the same System and link kind that
+  already joins a TestCase or requirement and its file in the same direction,
+  and that the approved plan does not remove, no longer refuses the build
+  record with `trace_endpoints_held`: the server makes it active again, audits
+  it and lists it as `restored` (a dry run answers the same). Any other holder
+  is still refused, and the printed message now names its id, link kind and
+  status; a holder of another System is not named. `traces list
+  --entity-type <type> [--entity-id <id>] --status deleted` lists deleted
+  traces, and its `--json` rows keep each trace's `deleted_at`; `--status all`
+  still leaves them out. Needs a
+  server with the same change: an older one refuses the revival with
+  `trace_endpoints_held` and `--status deleted` with a 400 (Epic 629,
+  SR-5441, SR-5442, SR-5443).
 - `epics build record` sends the outcome and the test-file trace of every
   TestCase the plan's `verifies` traces link to a criterion of its
   verification, not only the declared one, so a criterion with several tests

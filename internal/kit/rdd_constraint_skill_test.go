@@ -261,7 +261,8 @@ func TestRddConstraintSkillNamesTheRulebookKeyAndTheReviewersReadNone(t *testing
 }
 
 // Epic 556 (SR-5171 criterion 926bbfb4): the records of the kit-owning
-// workspace describe the Rulebook: the CLI CHANGELOG under Unreleased, the
+// workspace describe the Rulebook: the CLI CHANGELOG (in any section, since a
+// release cut moves the entry out of Unreleased), the
 // data model, the API contract, the feature page and the terminology row
 // Rulebook after Workspace constraint. Skips in any other checkout.
 // TestCase 60af815b-fb19-4109-a2ad-eff29f8dabb9
@@ -278,17 +279,9 @@ func TestRulebookRecordsDescribeTheTableTheRoutesAndTheTerm(t *testing.T) {
 		return string(body)
 	}
 	changelog := read("modernpath-core", "tools", "modernpath", "CHANGELOG.md")
-	start := strings.Index(changelog, "## Unreleased")
-	if start < 0 {
-		t.Fatal("the CLI CHANGELOG has no ## Unreleased section")
-	}
-	unreleased := changelog[start:]
-	if next := strings.Index(unreleased[1:], "\n## "); next >= 0 {
-		unreleased = unreleased[:next+1]
-	}
 	for _, want := range []string{"`rulebooks list [--workspace] [--json]`", "`rulebook`", "`--rulebook <name>`", "Epic 556"} {
-		if !strings.Contains(unreleased, want) {
-			t.Errorf("the CHANGELOG's Unreleased section lacks %q", want)
+		if !strings.Contains(changelog, want) {
+			t.Errorf("the CLI CHANGELOG lacks %q", want)
 		}
 	}
 	data := read("docs", "data", "40-data-model.md")

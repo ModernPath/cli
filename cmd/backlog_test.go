@@ -411,6 +411,73 @@ func TestBacklogCreateFocusUsesOneAuthenticatedRequest(t *testing.T) {
 	}
 }
 
+// SR-4647: backlog update sends candidate_route as given, a string or null,
+// and refuses any other value before loading the workspace or sending.
+// TestCase cf00ed59-d318-476e-92ef-9a4c655bf975
+func TestBacklogUpdateCommandSendsOrRefusesCandidateRoute(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	var sent []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if r.Method != "PATCH" || r.URL.Path != "/api/v1/backlog/"+id {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		sent = append(sent, body)
+		_, _ = w.Write([]byte(`{"data":{"backlog":{"id":"` + id + `","system_id":4,"disposition":"OPEN"}}}`))
+	}))
+	defer server.Close()
+	run := func(file string) (int, error) {
+		loads := 0
+		cmd := newBacklogCommand(func() (*cliEnv, error) { loads++; return nativeCLIEnv(t, server, 4), nil })
+		cmd.SetArgs([]string{"update", id, "--file", "-", "--json"})
+		cmd.SetIn(strings.NewReader(file))
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		return loads, cmd.Execute()
+	}
+	for _, file := range []string{`{"candidate_route":"Route to the planning Epic"}`, `{"candidate_route":null}`} {
+		if _, err := run(file); err != nil {
+			t.Fatalf("%s refused: %v", file, err)
+		}
+	}
+	if len(sent) != 2 || sent[0]["candidate_route"] != "Route to the planning Epic" {
+		t.Fatalf("sent: %#v", sent)
+	}
+	if value, ok := sent[1]["candidate_route"]; !ok || value != nil {
+		t.Fatalf("null not sent: %#v", sent[1])
+	}
+	for _, file := range []string{`{"candidate_route":"` + strings.Repeat("r", 256) + `"}`, `{"candidate_route":42}`} {
+		loads, err := run(file)
+		if err == nil || !strings.Contains(err.Error(), "candidate_route") || loads != 0 {
+			t.Fatalf("%s: err %v, workspace loads %d", file[:30], err, loads)
+		}
+	}
+	if len(sent) != 2 {
+		t.Fatalf("invalid value sent: %#v", sent[2:])
+	}
+}
+
+// SR-4647: the update file takes candidate_route, a string of at most 255
+// characters or null; any other value is refused before a request.
+// TestCase cf00ed59-d318-476e-92ef-9a4c655bf975
+func TestBacklogCandidateRouteUpdateValidation(t *testing.T) {
+	for _, value := range []any{"Route to the planning Epic", strings.Repeat("é", 255), nil} {
+		if err := validateBacklogUpdate(map[string]any{"candidate_route": value, "notes_md": "n"}); err != nil {
+			t.Fatalf("valid candidate_route refused: %v", err)
+		}
+	}
+	for _, value := range []any{strings.Repeat("r", 256), 42, true, map[string]any{}} {
+		err := validateBacklogUpdate(map[string]any{"candidate_route": value})
+		if err == nil || !strings.Contains(err.Error(), "candidate_route") {
+			t.Fatalf("invalid candidate_route %v: %v", value, err)
+		}
+	}
+	if err := validateBacklogUpdate(map[string]any{"candidate_route": "r", "title": "t"}); err == nil {
+		t.Fatal("unsupported field accepted beside candidate_route")
+	}
+}
+
 func TestBacklogInitiativeUpdateAndFilter(t *testing.T) {
 	id := "11111111-1111-4111-8111-111111111111"
 	initiative := "22222222-2222-4222-8222-222222222222"

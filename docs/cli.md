@@ -3011,7 +3011,10 @@ Trace entity types use the stored names: `user_requirement`,
 `file_analysis`, `subsystem`, `epic`, `criterion`, `criterion_test_result`, or
 `modernization_test_result`. Without `--entity-id`, `traces list` reads the
 traces of every entity of the type, one page per request. It lists active
-traces; `--status stale` or `--status all` lists the stale traces too. Each row
+traces; `--status stale` lists the stale traces and `--status all` lists active
+and stale traces, never a deleted one. `--status deleted` lists the deleted
+traces only, also one whose other end is gone, such as a trace that holds the
+endpoints of a build record; an older server refuses it. Each row
 is `id`, `source`, `relation` and `target`, in the text output and with
 `--json`; `id` is the id of the trace as the server returned it, and each text
 line starts with `id=`. For a source file, the text shows the stored repository
@@ -3430,7 +3433,8 @@ routing or closure target's title after the disposition, as
 
 Route or close a discovery with
 `modernpath backlog update <uuid> --file resolution.json --json`.
-The JSON object accepts only `notes_md`, `disposition` and `disposition_ref`;
+The JSON object accepts only `notes_md`, `disposition`, `disposition_ref`,
+`initiative_id` and `candidate_route`;
 omitted fields are preserved. Notes replace existing notes, and an empty reference
 clears the reference, except on an assumed default after its first routing. For
 example:
@@ -3834,6 +3838,20 @@ answered. A dry run answers no `next_gate`, and neither does an older server.
 The answer of `epics build record` holds the stored traces and results and
 counts as their read-back; `next_gate` records no gate check.
 
+An active `implements` trace of a requirement to the file, in either
+direction, and an active trace of any link kind of a TestCase to its file are
+kept. When a stale or deleted trace of the same System and link kind already
+joins them in the same direction, and the approved plan's `remove_traces` does
+not list it, the build record makes it active again, audits it and lists it as
+`restored`; a dry run answers the same. An inactive trace in the other
+direction does not block. Any other trace holding those endpoints in the same
+direction refuses the build record with `trace_endpoints_held`; the printed
+message names its id, link kind and status only when that trace belongs to the
+same System, and a trace of another System is refused without being named.
+Read a deleted holder with
+`traces list --entity-type <type> [--entity-id <id>] --status deleted`, or an
+active or stale one with `--status all`.
+
 In a linked git worktree without its own `.modernpath` folder, store commands
 use the main checkout's binding and credential, and `epics build record`
 compares `head` with the worktree's HEAD. `docs sync`, `search`, `ask`,
@@ -4053,6 +4071,14 @@ This field does not change disposition or Epic routing.
 `backlog get --full --json` serves the association and Initiative name.
 `backlog list --initiative INITIATIVE-UUID --json` lists the Initiative's records.
 `INITIATIVE-UUID` is the Initiative's native UUID.
+
+### Backlog candidate route
+
+`backlog update` accepts `candidate_route`: a string of at most 255 characters
+stores the record's candidate route, and null clears it. Omission preserves it.
+The command refuses a longer value or one that is neither a string nor null
+before it sends the update. A server before this change refuses the field as
+an unsupported Backlog update field.
 
 ## Older servers
 

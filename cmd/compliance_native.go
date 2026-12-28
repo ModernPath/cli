@@ -168,7 +168,10 @@ func newTraceListCommand(load func() (*cliEnv, error)) *cobra.Command {
 bound System; deleted traces are left out. A trace to a source file is stale
 when a later analysis no longer finds the file, and a governed_by trace is
 stale when its constraint is deactivated: --status stale lists the stale
-traces and --status all lists both, and each row then shows its status.
+traces and --status all lists active and stale traces, never a deleted one.
+--status deleted lists the deleted traces only, also one whose other end is
+gone, such as a trace that holds the endpoints of a build record. With a status
+other than active, each row shows its status.
 Without --entity-id, list the traces whose source or target is any entity of
 the type: each request returns one page for the whole type, so a read of many
 entities does not need one request per entity. An active trace is left out
@@ -198,7 +201,7 @@ link to the replay, are written only by roadmap recording.`}
 	cmd.Flags().Int("limit", 20, "page size (1–200)")
 	cmd.Flags().String("cursor", "", "continue from a previous page")
 	cmd.Flags().String("relation", "", "filter by trace relation (implements, verifies, derives, relates, modernizes or governed_by)")
-	cmd.Flags().String("status", "active", "trace status to list (active, stale or all)")
+	cmd.Flags().String("status", "active", "trace status to list (active, stale, deleted or all; all excludes deleted traces)")
 	cmd.MarkFlagRequired("entity-type")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		allowed := map[string]bool{"user_requirement": true, "system_requirement": true, "test_case": true, "system_document": true, "source_file": true, "file_analysis": true, "subsystem": true, "epic": true, "criterion": true, "criterion_test_result": true, "modernization_test_result": true}
@@ -209,8 +212,9 @@ link to the replay, are written only by roadmap recording.`}
 			return fmt.Errorf("--entity-id is empty; omit it to list the traces of every entity of the type")
 		}
 		status, _ := cmd.Flags().GetString("status")
-		if status != "active" && status != "stale" && status != "all" {
-			return fmt.Errorf("--status must be active, stale or all")
+		// SR-5443: deleted lists the deleted traces; all is active and stale.
+		if status != "active" && status != "stale" && status != "deleted" && status != "all" {
+			return fmt.Errorf("--status must be active, stale, deleted or all")
 		}
 		env, err := load()
 		if err != nil {
@@ -245,10 +249,15 @@ link to the replay, are written only by roadmap recording.`}
 			return err
 		}
 		data, _ := body["data"].(map[string]any)
+		machine, _ := cmd.Flags().GetBool("json")
 		return writeNativePage(cmd, data, "items", func(item map[string]any) (map[string]any, error) {
 			row := map[string]any{"id": item["id"], "source": item["source"], "relation": item["relation"], "target": item["target"]}
 			if status != "active" {
 				row["status"] = item["status"]
+			}
+			// SR-5443: --json keeps a deleted row's deleted_at; text rows do not print it.
+			if deletedAt, ok := item["deleted_at"]; ok && deletedAt != nil && machine {
+				row["deleted_at"] = deletedAt
 			}
 			return row, nil
 		})

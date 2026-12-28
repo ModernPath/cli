@@ -23,7 +23,8 @@ func newBacklogCommand(load func() (*cliEnv, error)) *cobra.Command {
 	parent := &cobra.Command{Use: "backlog", Short: "Create, read and update Backlog discoveries in the bound System"}
 	update := &cobra.Command{Use: "update <uuid>", Short: "Update Backlog notes, disposition or Initiative", Args: cobra.ExactArgs(1),
 		Long: `Update a Backlog record from a JSON object using --file or --file - for stdin.
-Allowed fields: notes_md, disposition, disposition_ref, initiative_id.
+Allowed fields: notes_md, disposition, disposition_ref, initiative_id, candidate_route.
+candidate_route is a string of at most 255 characters, or null to clear it.
 initiative_id groups the record under one active Initiative of the same System, independently
 of disposition or routing. Send a UUID to assign or move, null to clear.
 Omitted fields are preserved.
@@ -520,7 +521,7 @@ func refuseDifferenceAcceptance(env *cliEnv, id string) error {
 
 func validateBacklogUpdate(payload map[string]any) error {
 	if len(payload) == 0 {
-		return fmt.Errorf("Backlog update requires notes_md, disposition, disposition_ref or initiative_id")
+		return fmt.Errorf("Backlog update requires notes_md, disposition, disposition_ref, initiative_id or candidate_route")
 	}
 	for key, value := range payload {
 		if key == "difference" {
@@ -533,6 +534,17 @@ func validateBacklogUpdate(payload map[string]any) error {
 			id, ok := value.(string)
 			if !ok || !requirementUUIDPattern.MatchString(id) {
 				return fmt.Errorf("initiative_id must be a UUID or null")
+			}
+			continue
+		}
+		// SR-4647: candidate_route is a string of at most 255 characters or null.
+		if key == "candidate_route" {
+			if value == nil {
+				continue
+			}
+			text, ok := value.(string)
+			if !ok || utf8.RuneCountInString(text) > 255 {
+				return fmt.Errorf("candidate_route must be a string of at most 255 characters or null")
 			}
 			continue
 		}
