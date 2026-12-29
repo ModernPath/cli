@@ -174,6 +174,32 @@ func TestConstraintsLinkAttestPostsTheEvidenceAndPrintsTheMarks_419af260(t *test
 	}
 	t.Chdir(env.Root)
 
+	// SR-5193 8fa816f1 (backlog 1961): a linked worktree of the workspace's repository
+	// supplies its own HEAD. The binding resolves to the main checkout, but the evidence
+	// is about the code checked out in the worktree, one commit ahead.
+	worktree := filepath.Join(t.TempDir(), "wt")
+	gitIn(t, env.Root, "worktree", "add", "-q", "-b", "wt", worktree)
+	if err := os.WriteFile(filepath.Join(worktree, "change.txt"), []byte("change"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, worktree, "add", "change.txt")
+	gitIn(t, worktree, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "change")
+	worktreeHead := gitIn(t, worktree, "rev-parse", "HEAD")
+	t.Chdir(worktree)
+	calls = nil
+	if _, err := runConstraints(t, load, validAgentAttestFile, "link", "attest", "554", "--file", "-", "--agent", "claude-code"); err != nil {
+		t.Fatal(err)
+	}
+	evidence, _ = calls[0].body["evidence"].([]any)
+	entry, _ = evidence[0].(map[string]any)
+	if entry["commit"] != worktreeHead || worktreeHead == wantHead {
+		t.Fatalf("in a linked worktree the entry must carry the worktree's HEAD %s (main checkout %s), got %#v", worktreeHead, wantHead, entry["commit"])
+	}
+	if entry["dirty"] != false {
+		t.Fatalf("the dirty flag must be the clean worktree's, got %#v", entry["dirty"])
+	}
+	t.Chdir(env.Root)
+
 	// --git-sha replaces HEAD, lowercased, with no dirty flag; --json prints the rows as served.
 	calls = nil
 	out, err = runConstraints(t, load, validAgentAttestFile, "link", "attest", "554", "--file", "-", "--agent", "claude-code", "--git-sha", strings.ToUpper(attestCommit), "--json")
@@ -286,6 +312,18 @@ func TestLinkEvidenceWordsRenderEveryMark_419af260(t *testing.T) {
 	if got := linkEvidenceWords(evidenceLink("EC-7", 2, "test", nil)); got != "" {
 		t.Errorf("a link without evidence must render no mark, got %q", got)
 	}
+}
+
+// gitIn runs git in dir with a fixed identity and returns its trimmed output.
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // gitInitWithCommit makes dir a git repository with one commit and returns its HEAD.

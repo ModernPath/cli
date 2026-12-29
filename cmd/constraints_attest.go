@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"github.com/modernpath/cli/internal/config"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -45,8 +46,9 @@ kind the link was approved with. Any other top-level key is refused locally. Wit
 entry is the person's attestation: --reason "USER:<date>: ..." carries their words and the other
 keys are optional. With --agent <slug> it is the agent's: an attestation needs model, rationale,
 confidence (high, medium or low) and confidence_reason, a measurement needs value and target
-(unit optional); files, the paths read, are optional. The commit is the connected repository's HEAD, read at the workspace root the CLI is bound to (with
-its dirty flag) or --git-sha <sha>, put into every entry. Use ` + "`--file -`" + ` to read the object
+(unit optional); files, the paths read, are optional. The commit is the connected repository's HEAD, read at the workspace root the CLI is bound to, or
+at the top of a linked worktree of that repository when the command runs in one (with its dirty
+flag), or --git-sha <sha>, put into every entry. Use ` + "`--file -`" + ` to read the object
 from standard input.`
 
 // newConstraintLinkAttestCommand is `constraints link attest`.
@@ -209,8 +211,9 @@ func isBlankString(value any) bool {
 // constraintAttestCommit is the commit every entry carries: --git-sha when
 // given (checked, lowercased, no dirty flag), else the checkout's HEAD with
 // its dirty flag from `git status --porcelain`, both read at the connected repository's
-// root (the workspace root the CLI is bound to), never the current directory; a missing
-// commit is a local refusal.
+// root (the workspace root the CLI is bound to) or, when the current directory is a
+// linked worktree of that repository, at the worktree's top; a missing commit is a
+// local refusal.
 func constraintAttestCommit(cmd *cobra.Command) (string, *bool, error) {
 	if cmd.Flags().Changed("git-sha") {
 		override, _ := cmd.Flags().GetString("git-sha")
@@ -379,5 +382,39 @@ func constraintAttestRoot() string {
 	if err != nil || dir == "" {
 		return ""
 	}
-	return filepath.Dir(dir)
+	root := filepath.Dir(dir)
+	if worktree := sameRepositoryCheckout(root); worktree != "" {
+		return worktree
+	}
+	return root
+}
+
+// sameRepositoryCheckout is the top of the current directory's checkout when it
+// shares root's git common directory, as a linked worktree of the workspace's
+// repository does (SR-5193 8fa816f1), and "" otherwise: another repository
+// nested in the workspace never supplies the commit.
+func sameRepositoryCheckout(root string) string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	top := gitOut(cwd, "rev-parse", "--show-toplevel")
+	here := gitOut(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	there := gitOut(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if top == "" || here == "" || !sameGitPath(here, there) {
+		return ""
+	}
+	return top
+}
+
+func sameGitPath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return ra == rb
 }

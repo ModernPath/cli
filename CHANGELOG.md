@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`constraints link attest` in a linked worktree.** The commit is now the
+  HEAD of the linked worktree the command runs in, not the main checkout's, so
+  attestations made from a worktree name the code they are about. Another
+  repository nested in the workspace still never supplies the commit
+  (SR-5193, backlog 1961).
 - **Proof Set of a modernization in place.** `modernization proof-set
   set|show|copy|delete` keeps the steps, such as a test suite, that must stay
   green; `set` warns about text that looks like a secret. `modernization record`
