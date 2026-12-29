@@ -4006,8 +4006,12 @@ or `comparison` with the `surface` `output`, `data` or `screen`: what the step
 compares with the legacy system. A changed file is stored as the next version, the
 same file changes nothing. `copy` takes the steps of
 another Release of the System, not its baseline or its runs. `delete` removes a
-Proof Set nobody confirmed. A step that a person confirmed in a baseline is not
-removed and keeps its kind (`baseline_step_needs_person`). Everyone in the
+Proof Set nobody confirmed. A step that a person confirmed in a baseline is taken
+out, or gets another kind, only on a person's word
+(`baseline_step_needs_person`): `--dry-run` names these steps, the exceptions that
+end with them and a digest, and the write takes `--words`, `--reason`, `--agent`
+and `--digest`. A confirmed step that the file makes optional still holds the close
+until a person confirms a new baseline of it. Everyone in the
 workspace can read a Proof Set: when a text looks like it holds a secret, `set`
 prints `Warning: step <key>: <field> looks like it holds a secret` and still
 sends it, so name an environment variable instead.
@@ -4079,8 +4083,9 @@ modernpath modernization baseline --release-id 12 \
 
 The dry run prints each step with its counts, who recorded it, the agent's note,
 the skipped tests that would be accepted, the reference revision it would set, and
-a digest. A red test, or a required step without a run at the commit, refuses the
-baseline (`baseline_not_green`). When anything the digest covers has changed, the
+a digest. A red test that no person accepted, or a required step without a run at the
+commit, refuses the baseline (`baseline_not_green`). The run that the newest baseline
+of a step already confirmed is confirmed again as it is. When anything the digest covers has changed, the
 write is refused with `dry_run_outdated`.
 
 **The status.** `modernization proof --release-id 12` reads each step as green,
@@ -4088,7 +4093,33 @@ red or not up to date. A step is up to date when its newest run holds the
 baseline's commit and the merge commit of every done Epic of the Release;
 whatever is missing or unclear is never green. `--step <key>` lists the tests
 that differ from the baseline, the red ones first, 200 on a page (`--page`).
-`--json` prints the server's answer.
+`--json` prints the server's answer. A required step that is not green holds every
+close of the Release (`proof_set_not_green`), also the one that `releases activate
+--close-current` makes; `proof` names these steps.
+
+**Accepting a red test.** Usually a red is fixed. When it is meant, such as a test
+removed with its feature, a person accepts it in their own words:
+
+```sh
+modernpath modernization except --release-id 12 --step unit \
+  --test "Billing.OldReport totals" --epic 77 --dry-run
+modernpath modernization except --release-id 12 --step unit \
+  --test "Billing.OldReport totals" --epic 77 \
+  --words "We removed the report." --reason "USER:2026-12-29: We removed the report." \
+  --agent claude-code --digest sha256:<the digest the dry run printed>
+```
+
+`--test` is the test's name, or its unit and its name joined by one space, and can be
+repeated. `--file` takes 1 to 200 tests instead: `{"tests": ["prints", {"unit":
+"Billing.OldReport", "name": "totals"}]}`. Every named test is accepted or none. A
+test is taken from the run that counts, else from the newest run of the step. `--epic`
+names the Epic that changed it on purpose.
+
+An exception holds while the test stays as it was accepted: missing, skipped, with
+the same number of cases, or failing in any way until it passes again. The first
+later run in which it is not ends the exception for good, whatever its commit or
+branch. `record` prints which exceptions a run ends. The step then reads `green with
+1 exception`. `--withdraw` takes back an exception given by mistake.
 
 `modernization history --system-id <id>` lists the commits at which every
 recorded result passed. Each line gives how many of the results recorded at

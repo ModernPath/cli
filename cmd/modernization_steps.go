@@ -94,11 +94,13 @@ func writeStepRecord(out io.Writer, data map[string]any) {
 		fmt.Fprintln(out, "Dry run: nothing was written.")
 	}
 	run, _ := data["run"].(map[string]any)
+	versionBaseline := false
 	if set, ok := data["proof_set"].(map[string]any); ok {
 		release, _ := data["release"].(map[string]any)
 		baseline := "no baseline yet"
 		if has, _ := set["has_baseline"].(bool); has {
 			baseline = "compared with the baseline"
+			versionBaseline = true
 		}
 		fmt.Fprintf(out, "%s · commit %s · Proof Set version %d, %s\n", releaseTitle(release), str(run, "sha"), number(set, "number"), baseline)
 	}
@@ -117,9 +119,22 @@ func writeStepRecord(out io.Writer, data map[string]any) {
 			text += againstBaseline(comparison)
 		case !compared:
 			text += " · not compared with the baseline"
+		case versionBaseline:
+			// The version has a baseline, and a step added since has none.
+			text += " · this step has no baseline yet"
+		}
+		if excepted := number(step, "excepted"); excepted > 0 {
+			text += fmt.Sprintf(" · %d accepted", excepted)
 		}
 		fmt.Fprintf(out, "%-*s  %s\n", width, key, text)
 		writeRedTests(out, objects(step["red_tests"]), number(comparison, "red"))
+		for _, test := range objects(step["ended_exceptions"]) {
+			if dry {
+				fmt.Fprintf(out, "  This would end the exception of %s: the test is no longer as the person accepted it.\n", testTitle(test))
+			} else {
+				fmt.Fprintf(out, "  The exception of %s ended: the test is no longer as the person accepted it.\n", testTitle(test))
+			}
+		}
 	}
 	if results, _ := data["results"].([]any); len(results) > 0 {
 		fmt.Fprintf(out, "Linked tests: %d\n", len(results))

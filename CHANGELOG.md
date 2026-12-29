@@ -18,6 +18,18 @@
   date, and `--step` lists its differences. Files without steps work as before.
   Needs a server with the same change; an older one stores nothing and the
   command says so (Epic 630, SR-5444 to SR-5449).
+- **Accept a red test in a person's own words.** `modernization except` records,
+  after a dry run with a digest, that a person accepts named red tests of a step
+  (`--test`, repeatable, or `--file`; `--epic` names the Epic that changed them
+  on purpose). The first later run in which a test is not as accepted ends its
+  exception. `--withdraw` takes it back. `modernization proof`, `record` and
+  `baseline` print exceptions. `modernization proof-set set` and `copy` take
+  `--words`, `--reason` and `--digest` to take out a confirmed step or change its
+  kind. `releases activate` names the Release and the steps when the Proof Set
+  refuses the close (`proof_set_not_green`). `releases set-reference-revision`
+  also works when only a baseline of a Proof Set is recorded. Needs a server with
+  the same change; an older one stores nothing and the command says so (Epic 631,
+  SR-5450 to SR-5452).
 - **`roadmap apply` names who holds a requirement that refuses a
   `move_epic`.** With and without `--dry-run`, each `requirement_locked`
   entry of the server's answer prints as `operation <n> (<op>):

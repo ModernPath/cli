@@ -19,8 +19,10 @@ dry run and records their own words.
 
 The commit is --commit, else the Release's reference revision, else the commit
 checked out here. When the Release has no reference revision yet, the baseline's
-commit becomes it. A red test, or a required step without a run at the commit,
-refuses the baseline (baseline_not_green).
+commit becomes it. A red test that no person accepted (modernization except), or
+a required step without a run at the commit, refuses the baseline
+(baseline_not_green). The run that the newest baseline of a step already
+confirmed is confirmed again as it is.
 
 --dry-run prints what the person would confirm and a digest of it. The write
 takes that digest and is refused when anything it covers has changed since
@@ -34,8 +36,10 @@ const modernizationProofHelp = `Read each step of the Release's Proof Set: green
 A step is up to date when its newest run holds the baseline's commit and the
 merge commit of every done Epic of the Release. It is then green when no test is
 red against the baseline. A test is red when it failed, is missing, was skipped,
-lost a case, or is new and does not pass. Whatever is missing or unclear is never
-green.
+lost a case, or is new and does not pass. A red test that a person accepted
+(modernization except) does not make the step red: it is listed as an exception.
+Whatever is missing or unclear is never green. A required step that is not green
+holds the close of the Release.
 
 --step lists the tests of one step that differ from the baseline, the red ones
 first, 200 on a page.
@@ -109,7 +113,13 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		confirms, _ := step["confirms"].(bool)
 		switch reason := str(step, "reason"); {
 		case confirms:
-			fmt.Fprintf(out, "%-*s  green  %s\n", width, key, testCounts(run))
+			// A run confirmed before is confirmed again with the reds it holds.
+			state, reds := "green", objects(step["red_tests"])
+			if before, _ := step["confirmed_before"].(bool); before && len(reds) > 0 {
+				state = "confirmed before, with " + pluralCount(len(reds), "red test", "red tests")
+			}
+			fmt.Fprintf(out, "%-*s  %s  %s\n", width, key, state, testCounts(run))
+			writeRedTests(out, reds, len(reds))
 			skipped += len(objects(step["skipped_tests"]))
 			partly += len(objects(step["partly_skipped_tests"]))
 		case reason != "":
@@ -121,6 +131,15 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		if run != nil {
 			fmt.Fprintf(out, "  Recorded %s%s\n", proofTime(str(run, "recorded_at")), proofBy(run["person"], str(run, "agent")))
 			writeAgentNote(out, run)
+		}
+		for _, test := range objects(step["accepted_tests"]) {
+			fmt.Fprintf(out, "  %s\n", acceptedTest(test, test))
+		}
+		if stops, _ := step["stops_being_required"].(bool); stops {
+			fmt.Fprintln(out, "  With this baseline the close no longer needs this step.")
+		}
+		if stays, _ := step["stays_required"].(bool); stays {
+			fmt.Fprintln(out, "  The close still needs this step: it gets no new baseline.")
 		}
 	}
 	if skipped > 0 {
@@ -139,9 +158,7 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		}
 		return
 	}
-	digest := terminalLine(str(data, "digest"))
-	fmt.Fprintf(out, "Digest: %s\n", digest)
-	fmt.Fprintf(out, "Next: show this to the person. Only on their explicit word, run it again without --dry-run, with --digest %s, their own words as --words and a USER: source with them as --reason.\n", digest)
+	writeNextWord(out, data)
 }
 
 func writeReferenceSet(out io.Writer, release, data map[string]any, format string) {
@@ -214,11 +231,26 @@ func writeProof(out io.Writer, data map[string]any) {
 			}
 		} else if run != nil {
 			text = testCounts(run) + againstBaseline(run["comparison"])
+			if excepted := number(run, "excepted"); excepted > 0 {
+				status += " with " + pluralCount(excepted, "exception", "exceptions")
+			}
 		}
 		fmt.Fprintf(out, "%-*s  %-14s  %s\n", width, terminalLine(str(step, "key")), status, terminalLine(sentence(text)+notRequired(step)))
 		if run != nil {
 			fmt.Fprintf(out, "  Run %s at %s%s\n", proofTime(str(run, "recorded_at")), str(run, "commit"), proofBy(run["person"], str(run, "agent")))
 			writeAgentNote(out, run)
+		}
+		exceptions := objects(step["exceptions"])
+		for _, exception := range exceptions {
+			fmt.Fprintf(out, "  Accepted: %s\n", exceptionLine(exception))
+		}
+		if more := number(step, "exceptions_total") - len(exceptions); more > 0 {
+			fmt.Fprintf(out, "  and %s\n", pluralCount(more, "more exception", "more exceptions"))
+		}
+	}
+	if held, ok := data["close"].(map[string]any); ok {
+		if blocked, _ := held["blocked"].(bool); blocked {
+			fmt.Fprintf(out, "The Release cannot close until these steps are green: %s\n", listedWords(held["steps"]))
 		}
 	}
 }
@@ -241,6 +273,8 @@ func writeDifferences(out io.Writer, data map[string]any) {
 	for _, test := range objects(data["differences"]) {
 		if red, _ := test["red"].(bool); red {
 			fmt.Fprintf(out, "  %s\n", redTest(test))
+		} else if accepted, ok := test["accepted"].(map[string]any); ok {
+			fmt.Fprintf(out, "  %s\n", acceptedTest(test, accepted))
 		} else {
 			fmt.Fprintf(out, "  %s: %s\n", str(test, "group"), testTitle(test))
 		}

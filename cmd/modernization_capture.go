@@ -177,7 +177,7 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 	cmd.Flags().String("agent", "", "the coding agent that records the steps, beside the signed-in person (only with steps)")
 	cmd.Flags().Bool("dry-run", false, "check the file and print what it would record, with each red test; write nothing")
 	cmd.Flags().Bool("json", false, "emit JSON")
-	root.AddCommand(cmd, newModernizationBaseline(load), newModernizationProof(load), newProofSetCommand(load))
+	root.AddCommand(cmd, newModernizationBaseline(load), newModernizationProof(load), newModernizationExcept(load), newProofSetCommand(load))
 
 	history := &cobra.Command{
 		Use: "history", Short: "Read bounded history for a legacy System or the Release's own System, with or without a Release",

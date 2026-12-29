@@ -22,7 +22,8 @@ change of it is a new version.
   1. proof-set set           store the steps
   2. record --file           record a run of the steps
   3. baseline                a person confirms the runs at one commit
-  4. proof                   read each step: green, red or not up to date`
+  4. proof                   read each step: green, red or not up to date
+  5. except                  a person accepts a red test in their own words`
 
 const proofSetSetHelp = `Store a JSON file as the Proof Set of a Modernization Release in place. The file
 holds the whole Proof Set, 1 to 20 steps in order:
@@ -36,8 +37,13 @@ holds the whole Proof Set, 1 to 20 steps in order:
 
 kind is tests, or comparison with the surface output, data or screen: what the
 step compares with the legacy system. The same file again changes nothing; a
-changed one is stored as the next version. A step that a person confirmed in a
-baseline is not removed and keeps its kind (baseline_step_needs_person).
+changed one is stored as the next version.
+
+A step that a person confirmed in a baseline is taken out, or gets another kind,
+only on a person's word (baseline_step_needs_person). The dry run names such a
+step, the exceptions that end with it, and a digest; the write then takes
+--words, --reason, --agent and --digest. A confirmed step that the file makes
+optional still holds the close until a person confirms a new baseline of it.
 
 Everyone in the workspace can read a Proof Set. When a text looks like it holds
 a secret, the command warns and still sends it: name an environment variable,
@@ -51,6 +57,7 @@ func newProofSetCommand(load func() (*cliEnv, error)) *cobra.Command {
 	set := &cobra.Command{Use: "set", Short: "Store the Proof Set of a Modernization Release from a file", Long: proofSetSetHelp, Args: cobra.NoArgs}
 	set.Flags().String("file", "", "Proof Set JSON file, or - for stdin (required)")
 	set.MarkFlagRequired("file")
+	proofSetWord(set)
 	proofSetWrite(set, load, http.MethodPut, "/proof-set", func(cmd *cobra.Command) (map[string]any, error) {
 		file, _ := cmd.Flags().GetString("file")
 		payload, err := readObjectInput(cmd, file)
@@ -69,9 +76,10 @@ func newProofSetCommand(load func() (*cliEnv, error)) *cobra.Command {
 	})
 
 	copied := &cobra.Command{Use: "copy", Short: "Store the steps of another Release's Proof Set", Args: cobra.NoArgs,
-		Long: "Store the steps of the current Proof Set of another Release of the same System as\nthe next version. Its baseline and its runs stay with that Release.\nExample: modernpath modernization proof-set copy --release-id 12 --from-release 9 --dry-run"}
+		Long: "Store the steps of the current Proof Set of another Release of the same System as\nthe next version. Its baseline and its runs stay with that Release. A copy that\ntakes out a confirmed step or changes its kind needs a person's word, as\nproof-set set does.\nExample: modernpath modernization proof-set copy --release-id 12 --from-release 9 --dry-run"}
 	copied.Flags().Int("from-release", 0, "the Release whose Proof Set is copied (required)")
 	copied.MarkFlagRequired("from-release")
+	proofSetWord(copied)
 	proofSetWrite(copied, load, http.MethodPost, "/proof-set/copy", func(cmd *cobra.Command) (map[string]any, error) {
 		from, _ := cmd.Flags().GetInt("from-release")
 		if from < 1 {
@@ -122,6 +130,12 @@ func proofFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("json", false, "emit JSON")
 }
 
+// proofSetWord gives cmd the flags of a person's word, which only the loss of a
+// confirmed step needs.
+func proofSetWord(cmd *cobra.Command) {
+	personWordFlags(cmd, "taking out a confirmed step or changing its kind", "the dry run printed", "")
+}
+
 // proofSetWrite makes cmd a write of the Proof Set: its own part of the body
 // comes from body, and it takes --agent and --dry-run.
 func proofSetWrite(cmd *cobra.Command, load func() (*cliEnv, error), method, path string, body func(*cobra.Command) (map[string]any, error)) {
@@ -142,6 +156,14 @@ func proofSetWrite(cmd *cobra.Command, load func() (*cliEnv, error), method, pat
 		}
 		if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
 			payload["dry_run"] = true
+		} else if cmd.Flags().Changed("words") || cmd.Flags().Changed("reason") || cmd.Flags().Changed("digest") {
+			word, err := personDecisionPayload(cmd, proofCommandName(cmd), "change")
+			if err != nil {
+				return err
+			}
+			for key, value := range word {
+				payload[key] = value
+			}
 		}
 		data, err := proofRequest(cmd, load, method, path, "", payload)
 		if err != nil {
@@ -182,6 +204,33 @@ func writeProofSetWrite(out io.Writer, data map[string]any) {
 		fmt.Fprintf(out, "Stored as version %d.\n", number(set, "number"))
 	}
 	writeProofSetSteps(out, set)
+	writeProofSetLoss(out, data, dry)
+}
+
+// writeProofSetLoss names the confirmed steps a push takes out or gives another
+// kind and the exceptions that end, and asks for the person's word.
+func writeProofSetLoss(out io.Writer, data map[string]any, dry bool) {
+	steps := objects(data["needs_person"])
+	if len(steps) > 0 {
+		if dry {
+			fmt.Fprintln(out, "A person confirmed these steps, so this needs their word:")
+		} else {
+			fmt.Fprintln(out, "Changed on the person's word:")
+		}
+	}
+	for _, step := range steps {
+		change := "it is taken out"
+		if str(step, "change") == "kind" {
+			change = fmt.Sprintf("its kind changes from %s to %s", str(step, "from"), str(step, "to"))
+		}
+		fmt.Fprintf(out, "  %s: %s\n", terminalLine(str(step, "step")), terminalLine(change))
+	}
+	for _, exception := range objects(data["ended_exceptions"]) {
+		fmt.Fprintf(out, "This ends the exception of %s: %s\n", terminalLine(str(exception, "step")), testTitle(exception))
+	}
+	if dry && len(steps) > 0 {
+		writeNextWord(out, data)
+	}
 }
 
 func writeProofSetSteps(out io.Writer, set map[string]any) {

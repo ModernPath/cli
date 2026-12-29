@@ -267,10 +267,31 @@ func releaseFailure(status int, body map[string]any) error {
 	switch code {
 	case "incumbent_has_unfinished_work":
 		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)+unfinishedReleases(body)))
+	case "proof_set_not_green":
+		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)+stepsNotGreen(body)))
 	case "pin_required", "pin_not_set", "invalid_pin", "pin_locked", "locked", "release_open", "incumbent_changed", "not_found", "system_not_found", "forbidden", "base_release", "invalid_close_current", "invalid_incumbent", "invalid_reason":
 		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)))
 	}
 	return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d)", status)))
+}
+
+// stepsNotGreen names, from the named fields only (the activation sends a PIN,
+// so its body is never printed), the Release that would close and each step of
+// its Proof Set that holds it (Epic 631, SR-5451 criterion ca15667a).
+func stepsNotGreen(body map[string]any) string {
+	release, _ := body["release"].(map[string]any)
+	var text strings.Builder
+	fmt.Fprintf(&text, "\n%s cannot close: its Proof Set is not green.", terminalLine(str(release, "name")))
+	for _, step := range objects(body["steps"]) {
+		state := "not up to date"
+		if str(step, "status") == "red" {
+			state = pluralCount(number(step, "red"), "red test", "red tests")
+		} else if reason, _ := step["reason"].(map[string]any); str(reason, "message") != "" {
+			state += ": " + str(reason, "message")
+		}
+		fmt.Fprintf(&text, "\n  %s: %s", terminalLine(str(step, "step")), terminalLine(state))
+	}
+	return text.String()
 }
 
 // unfinishedReleases names, from the named fields only (the activation sends a
@@ -400,11 +421,14 @@ words_required, words_too_long (over 2,000 characters), human_source_required
 characters), digest_required (a write without the dry run's digest),
 release_not_modernization, release_closed, legacy_system_deleted,
 invalid_revision, results_not_recorded (no legacy test result of the legacy
-System is recorded yet) and dry_run_outdated (what the dry run showed has
+System is recorded yet, and its Proof Set has no confirmed baseline) and
+dry_run_outdated (what the dry run showed has
 changed since); the command prints the code and the server's sentence and
 exits non-zero. A change in place also moves every other open in-place
-Release of the System that shares the revision. The revision already set
-writes nothing.
+Release of the System that shares the revision. Each of these Releases with a
+baseline in its Proof Set then needs its steps recorded at the new revision and
+a new baseline before it can close; the message names them. The revision
+already set writes nothing.
 
 A dry run prints "Dry run: nothing was written.", the server's message,
 "Digest: <digest>" and the next step: show this to the person and, only on
