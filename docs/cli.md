@@ -2900,21 +2900,29 @@ of the schema read sends nothing and exits non-zero.
 
 A decision definition stores its question once; answers reference its
 existing decision ID and retain answer/source. No review uploads a presentation.
+A single `epics gates declare-decision` prints the stored record: the decision ID
+is its `content.id`, not its top-level `id`. Add it to
+`plan.verification.decisions` and save the plan before you record the answer.
 Give each declared question a one-line title that names the choice (`title`, 1 to
 120 characters, no control character), and its alternatives in `options`, with
 the recommended one marked: 2 to 6 `{"key","text","recommended"}` objects, each
-key 1 to 8 ASCII letters or digits, unique and case-sensitive, each text 1 to
-1000 characters, `recommended` true on at most one. The background stays in the
+key a string of 1 to 8 ASCII letters or digits, unique and case-sensitive, each
+text a string of 1 to 1000 characters that is not blank, `recommended` optional
+and true on at most one. The background stays in the
 question text. Any other shape is refused with `invalid_human_decision` and
-nothing is written; the answer stays free text.
+nothing is written; the refusal names the field and what to fix in it, and
+`epics gates declare-decision --help` shows each field's rule with an example
+refusal. The answer stays free text.
 `epics gates declare-decision` and `epics gates decision` also take a batch,
 `{"items":[...]}` of the single objects: 1 to 200 distinct items, written in
 input order in one call, all or nothing. A batch declare returns
-`{"items":[{"index","id","question","title","options","addressee"}]}`, with `title` null
+`{"items":[{"index","id","question","title","options","addressee"}]}`, where each
+item's `id` is a decision ID, with `title` null
 and `options` empty for a question declared without them, and `addressee {id, name}`
 only for an item that names one. A refused batch writes nothing and names the
 item: `<code> — item <index> (<identity>) — <field>: <message>`, the `<field>:`
-part only when the refusal names one. A refused single declare-decision reads
+part only when the refusal names one. `<index>` counts from 0, so item 1 is the
+second question. A refused single declare-decision reads
 `<code> — <field>: <message>`.
 An answer for a decision declared in this planning cycle that the saved plan
 does not list is refused with `decision_not_in_plan`: add its ID to

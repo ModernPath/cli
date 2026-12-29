@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// Epic 382 (SR-4625-0, criterion f8d17252, test case f1f06ddd): the kit's
-// rdd-plan skill, PROCESS.md and CLI guide, as modernpath install renders
-// them, tell an agent to give each declared question a one-line title naming
-// the choice, to put its alternatives in options with the recommended one
+// Epic 382 (SR-4625, criterion 09248c80, test case f1f06ddd): the kit's
+// rdd-epic-plan skill and CLI guide, as modernpath install renders them,
+// tell an agent to give each declared question a one-line title naming the
+// choice, to put its alternatives in options with the recommended one
 // marked, and to keep its background in the question text. Your move shows
 // the title on a two-line card; the question text is read in the drawer.
 func TestKitSaysEachDecisionHasAOneLineTitleOptionsAndItsBackgroundInTheQuestion(t *testing.T) {
@@ -47,7 +47,7 @@ func TestKitSaysEachDecisionHasAOneLineTitleOptionsAndItsBackgroundInTheQuestion
 	}
 }
 
-// Epic 388 (SR-4625-2, criterion f8d17252, test case f1f06ddd): the CLI guide
+// Epic 388 (SR-4625, criterion 09248c80, test case f1f06ddd): the CLI guide
 // shows the batch declare reply with its addressee and a refused item with
 // the field at fault, as the help does.
 func TestCLIGuideShowsTheBatchReplyAddresseeAndTheRefusedField(t *testing.T) {

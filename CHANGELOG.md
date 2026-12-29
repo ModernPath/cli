@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `epics gates declare-decision --help` shows the question file, the rule for
+  each field and an example refusal. Until now it listed only the flags, and the
+  rules were only in `epics gates --help`. It also says where the decision ID
+  is: `content.id` of a single reply, each item's `id` in a batch reply. Run
+  `modernpath install` to refresh the CLI reference (SR-4625).
+- Server: a refused `epics gates declare-decision` says what to fix in the
+  field at fault, and names an option by its place, for example
+  `options: The first option has the key "tested_no_cap". Use a key of 1 to 8
+  ASCII letters or digits, such as A or B.` It used to print the message for
+  answering a decision. A key that is not a string, such as `1`, is refused as
+  such, and a single question that is not a JSON object gets the message a batch
+  item gets. The code and the field are unchanged; scripts that match the exact
+  refusal text see the new message (SR-4625).
 - **`epics build record` revives a held trace and names the one it cannot
   revive.** A stale or deleted trace of the same System and link kind that
   already joins a TestCase or requirement and its file in the same direction,

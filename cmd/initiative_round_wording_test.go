@@ -232,7 +232,7 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 		}
 	})
 
-	// Epic 382 (SR-4625-0, criterion f8d17252): the input example shows the
+	// Epic 382 (SR-4625, criterion 09248c80): the input example shows the
 	// optional title and options, and the batch reply lists them.
 	t.Run("epics gates declare-decision help shows title and options", func(t *testing.T) {
 		raw := help(t, "epics", "gates")
@@ -260,7 +260,7 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 		}
 	})
 
-	// Epic 388 (SR-4625-2, criterion f8d17252): the batch reply names the
+	// Epic 388 (SR-4625, criterion 09248c80): the batch reply names the
 	// addressee only for an item that names one, and a refused item names its
 	// field only when the refusal names one.
 	t.Run("epics gates declare-decision help shows the addressee in the batch reply and the refused field", func(t *testing.T) {

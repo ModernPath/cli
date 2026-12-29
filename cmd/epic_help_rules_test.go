@@ -67,6 +67,36 @@ func TestEpicGatesReviewHelpShowsTheFindingShape(t *testing.T) {
 	})
 }
 
+// SR-4625, criterion f5431133 (TestCase 6ce918d0-a9ab-4b96-ab43-aa96fa1d2f01):
+// an agent that read epics gates declare-decision --help found only its
+// flags, made up option keys and was refused (customer incident 2026-12-21).
+// The command's own help, and its section of the CLI reference, state the
+// question file, each field's rule and an example refusal.
+func TestEpicGatesDeclareDecisionHelpStatesTheQuestionRules(t *testing.T) {
+	phrases := []string{
+		"The reply is the stored record: the decision ID is its content.id, not its top-level id.",
+		"Add content.id to plan.verification.decisions and save the plan, then record the person's answer with epics gates decision.",
+		"In a batch reply, each item's id is a decision ID.",
+		`{"question": "<the background and the question>", "title": "<one line that names the choice>", "options": [{"key": "A", "text": "<first alternative>", "recommended": true}, {"key": "B", "text": "<second alternative>"}], "addressee": "<email of the workspace member the question waits for>"}`,
+		"question is required. title, options and addressee are optional, and a question takes no other field.",
+		"question the background and the question, as a string that is not blank.",
+		"title one line of 1 to 120 characters after trimming, with no line break or other control character.",
+		"options 2 to 6 alternatives. An option needs key and text, can have recommended, and takes no other field:",
+		`key a string of 1 to 8 ASCII letters or digits, such as "A" or "B", different in each option ("A" and "a" are different)`,
+		"text a string of 1 to 1000 characters that is not blank",
+		"recommended optional: true or false, false when left out; true on at most one option",
+		"addressee the email of a member of the Epic's workspace",
+		`invalid_human_decision — options: The first option has the key "tested_no_cap". Use a key of 1 to 8 ASCII letters or digits, such as A or B.`,
+		`{"items":[{"index","id","question","title","options","addressee"}]}`,
+		"<code> — item <index> (<identity>) — <field>: <message>",
+		"<index> counts from 0, so item 1 is the second question, while an option is named by its place, first to sixth.",
+		"The <field>: part is printed only when the refusal names a field.",
+	}
+	requireHelpPhrases(t, "epics gates declare-decision --help", helpText(t, "epics", "gates", "declare-decision"), phrases)
+	section := referenceSection(t, renderCLIReference(rootCmd), "modernpath epics gates declare-decision")
+	requireHelpPhrases(t, "the CLI reference's declare-decision section", strings.Join(strings.Fields(section), " "), phrases)
+}
+
 // An empty list printed nothing at all (F-3-12): the person could not tell an
 // empty System from a failed read.
 func TestEpicListWithNoEpicsSaysSo(t *testing.T) {

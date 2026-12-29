@@ -361,6 +361,59 @@ A file that passes is sent unchanged. On a server without the schema route
 the command says so once and sends the file unchecked; any other failure of
 the schema read sends nothing. Use epics gates schema review --phase <phase>
 <id> for an example file with the Epic's current ids.`,
+	// SR-4625 (criterion f5431133): the rules are the ones
+	// Core.Planning.EpicPhaseRecords check_question applies, and the example
+	// refusal is its message for a key it refuses.
+	"declare-decision": `Declare a decision question of a PROPOSED Epic. The reply is the stored
+record: the decision ID is its content.id, not its top-level id. Add
+content.id to plan.verification.decisions and save the plan, then record
+the person's answer with epics gates decision. In a batch reply, each
+item's id is a decision ID.
+
+The file (--file, or standard input) is one JSON object:
+
+  {"question": "<the background and the question>",
+   "title": "<one line that names the choice>",
+   "options": [{"key": "A", "text": "<first alternative>", "recommended": true},
+               {"key": "B", "text": "<second alternative>"}],
+   "addressee": "<email of the workspace member the question waits for>"}
+
+question is required. title, options and addressee are optional, and a
+question takes no other field.
+
+  question   the background and the question, as a string that is not blank.
+  title      one line of 1 to 120 characters after trimming, with no line
+             break or other control character. Your move shows it on the
+             decision card.
+  options    2 to 6 alternatives. An option needs key and text, can have
+             recommended, and takes no other field:
+               key          a string of 1 to 8 ASCII letters or digits, such as
+                            "A" or "B", different in each option ("A" and "a"
+                            are different)
+               text         a string of 1 to 1000 characters that is not blank
+               recommended  optional: true or false, false when left out; true
+                            on at most one option
+  addressee  the email of a member of the Epic's workspace, matched without
+             regard to case or surrounding spaces. The reply names them as
+             addressee {id, name}.
+
+The server refuses a question that breaks a rule with invalid_human_decision
+and writes nothing. The refusal names the field and says what to fix, for
+example:
+
+  invalid_human_decision — options: The first option has the key "tested_no_cap". Use a key of 1 to 8 ASCII letters or digits, such as A or B.
+
+A batch, {"items": [<question>, ...]}, declares 1 to 200 distinct questions in
+input order in one call, all or nothing. It prints
+{"items":[{"index","id","question","title","options","addressee"}]}, with
+title null and options empty for a question declared without them, and
+addressee {id, name} only for an item that names one. A refused batch writes
+nothing and names the item:
+<code> — item <index> (<identity>) — <field>: <message>
+
+<index> counts from 0, so item 1 is the second question, while an option is
+named by its place, first to sixth. The <field>: part is printed only when
+the refusal names a field.`,
 }
 
 const epicGatesHelp = `Check Epic readiness and record independent reviews and human decisions.
@@ -394,7 +447,8 @@ trimming, with no control character; Your move shows it on the decision card.
 options are 2 to 6 options of "key" (1 to 8 ASCII letters or digits, unique,
 case-sensitive), "text" (1 to 1000 characters) and an optional boolean
 "recommended", true on at most one. Keep the background in the question text.
-Any other shape is refused with invalid_human_decision and nothing is written.
+Any other shape is refused with invalid_human_decision, which names the field
+and what to fix, and nothing is written; declare-decision --help has an example.
   decision: {"decision_id":"declared UUID","answer":"human decision","source":"USER:..."}
   confirm-removal: {"requirement_kind":"user_requirement|system_requirement","requirement_id":"uuid","source":"USER:...","reason":"optional comment"}
 confirm-removal records a removal_confirmation for one retire entry of the
