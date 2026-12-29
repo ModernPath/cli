@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -13,7 +15,7 @@ import (
 )
 
 func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
-	root := &cobra.Command{Use: "modernization", Short: "Capture and read historical modernization test results"}
+	root := &cobra.Command{Use: "modernization", Short: "Record and read modernization test results, and prove what must stay green"}
 	cmd := &cobra.Command{
 		Use:   "record",
 		Short: "Atomically capture test outcomes, with their commit chain, for a Modernization Release",
@@ -32,6 +34,36 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 			if err := validateModernizationCapture(payload); err != nil {
 				return err
 			}
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+			agent, _ := cmd.Flags().GetString("agent")
+			_, withSteps := payload["steps"]
+			if agent != "" {
+				if !withSteps {
+					return fmt.Errorf("--agent needs a file with steps: a record of linked tests only keeps no agent")
+				}
+				if err := checkAgentName(agent); err != nil {
+					return err
+				}
+			}
+			if withSteps {
+				dir := "."
+				if file != "-" {
+					dir = filepath.Dir(file)
+				}
+				if payload["steps"], err = modernizationSteps(payload["steps"], dir); err != nil {
+					return err
+				}
+				run := map[string]any{"channel": "cli", "cli_version": Version}
+				if agent != "" {
+					run["agent"] = agent
+				}
+				payload["run"] = run
+			}
+			// Sent only when asked for: an older server refuses the field, and so
+			// never stores what was meant as a dry run.
+			if dryRun {
+				payload["dry_run"] = true
+			}
 			// Epic 460 (H3): a --legacy-checkout that is not a git checkout is
 			// refused before anything is sent.
 			legacyCheckout, _ := cmd.Flags().GetString("legacy-checkout")
@@ -44,6 +76,9 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 			checkout, err := modernizationCheckoutCommit(".", sha)
 			if err != nil {
 				return err
+			}
+			if withSteps && !checkout.Held {
+				return fmt.Errorf("a record with steps needs the commit chain of %s: %s", terminalLine(sha), checkout.Reason)
 			}
 			// Epic 460 (H3): the commit's message, author and date, from this
 			// folder when it holds the commit, else from --legacy-checkout.
@@ -95,7 +130,7 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 			// sent once more without it. The new server refuses bad details with
 			// invalid_commit_details, which is not sent again.
 			recordedWithoutDetails := false
-			if _, sent := payload["commit_details"]; sent && status == http.StatusUnprocessableEntity && str(body, "error") == "invalid_modernization_results" {
+			if _, sent := payload["commit_details"]; sent && !withSteps && !dryRun && status == http.StatusUnprocessableEntity && str(body, "error") == "invalid_modernization_results" {
 				delete(payload, "commit_details")
 				status, body, err = env.write("POST", route, payload)
 				if err != nil {
@@ -104,7 +139,16 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 				recordedWithoutDetails = status >= 200 && status < 300
 			}
 			if status < 200 || status >= 300 {
-				return serverRefusal("modernization record refused", status, body)
+				if str(body, "error") == "invalid_modernization_results" {
+					// A server that knows steps refuses a faulty body with another code.
+					if withSteps {
+						return fmt.Errorf("the server does not know steps yet. Nothing was stored. (server %d: %s)", status, refusalText(body))
+					}
+					if dryRun {
+						return fmt.Errorf("%w\nAn older server does not know --dry-run and answers the same. Nothing was stored.", serverRefusal("modernization record refused", status, body))
+					}
+				}
+				return proofRefusal("modernization record refused", status, body)
 			}
 			data, ok := body["data"].(map[string]any)
 			if !ok {
@@ -119,6 +163,9 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 			if recordedWithoutDetails {
 				fmt.Fprintln(cmd.ErrOrStderr(), "the server keeps no commit details yet; the run was recorded without them.")
 			}
+			if withSteps || dryRun {
+				return proofPrint(cmd, data, func(out io.Writer) { writeStepRecord(out, data) })
+			}
 			return writeRecord(cmd, data)
 		},
 	}
@@ -127,8 +174,10 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 	cmd.Flags().String("file", "", "modernization capture JSON file, or - for stdin (required)")
 	cmd.MarkFlagRequired("file")
 	cmd.Flags().String("legacy-checkout", "", "a git checkout of the legacy repository that holds the commit, read for the commit's message, author and date when the folder the command runs in does not hold it (onto a new system)")
+	cmd.Flags().String("agent", "", "the coding agent that records the steps, beside the signed-in person (only with steps)")
+	cmd.Flags().Bool("dry-run", false, "check the file and print what it would record, with each red test; write nothing")
 	cmd.Flags().Bool("json", false, "emit JSON")
-	root.AddCommand(cmd)
+	root.AddCommand(cmd, newModernizationBaseline(load), newModernizationProof(load), newProofSetCommand(load))
 
 	history := &cobra.Command{
 		Use: "history", Short: "Read bounded history for a legacy System or the Release's own System, with or without a Release",
@@ -219,19 +268,46 @@ invalid_modernization_results; the command then sends the capture once more
 without it and says the run was recorded without them. Details that break the
 server's limits are refused with invalid_commit_details and not sent again.
 
+A file can also hold steps of the Release's Proof Set (modernization proof-set
+set), with or without tests:
+  {"sha":"<full commit id>","steps":[
+    {"step":"unit","tool":{"name":"dotnet test","version":"8.0.404"},
+     "script":"build/test.ps1","command":"pwsh build/test.ps1",
+     "environment":"Windows 11","note":"Clean clone.",
+     "results":[{"format":"trx","path":"out/unit/results.trx"}]},
+    {"step":"partner-api","could_not_run":"No VPN on this machine."}]}
+format is trx, junit or go (go test -json); a path is relative to the folder of
+the file. Record one full run of the step's command. The command reads every
+test of the step from its result files, one line for each test with its number
+of cases, and a run or a package that failed outside its tests counts as an
+error. A step whose files hold no test is recorded as could not run. Steps need
+the commit chain, so run it in the checkout that holds the commit.
+
+Before the baseline a newer record of a step replaces the earlier one; after it
+each record is kept and compared with the baseline. The answer names the red
+tests: failed, missing, skipped now, or with fewer cases. A record with a red
+test is stored and is no error of the command. --dry-run gives the same answer
+and stores nothing, so look at it first: a test that is missing or skipped
+against the baseline shows there.
+
 The server stores the run, its results, their traces and the chain atomically,
 or refuses the whole file and stores nothing; a broken chain is refused with
 invalid_commit_chain. Nothing here writes current criterion proof, and there is
-no run registration or finalization step.`
+no run registration or finalization step.
+
+Example: modernpath modernization record --release-id 12 --file out/run.json --dry-run`
 
 func validateModernizationCapture(payload map[string]any) error {
 	for key := range payload {
-		if key != "sha" && key != "tests" {
+		if key != "sha" && key != "tests" && key != "steps" {
 			return fmt.Errorf("unsupported modernization capture field %q", key)
 		}
 	}
 	if sha, ok := payload["sha"].(string); !ok || sha == "" {
 		return fmt.Errorf("input must include a nonempty sha")
+	}
+	if _, linked := payload["tests"]; !linked && payload["steps"] != nil {
+		return nil
 	}
 	tests, ok := payload["tests"].([]any)
 	if !ok || len(tests) == 0 {

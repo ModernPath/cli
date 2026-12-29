@@ -437,40 +437,9 @@ func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command
 		if commit == "" {
 			return fmt.Errorf("--commit is required")
 		}
-		// Small change after Epic 572 (criterion de343311): as roadmap agree, a
-		// dry run needs none of --words, --reason, --agent and --digest; a write
-		// needs all four. A given --agent is checked either way.
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-		words, _ := cmd.Flags().GetString("words")
-		reason, _ := cmd.Flags().GetString("reason")
-		agent, _ := cmd.Flags().GetString("agent")
-		digest, _ := cmd.Flags().GetString("digest")
-		if !dryRun {
-			if strings.TrimSpace(words) == "" {
-				return fmt.Errorf("--words is required: the person's own words for this choice")
-			}
-			if strings.TrimSpace(reason) == "" {
-				return fmt.Errorf("--reason is required: the human's answer, such as USER:<date>: <their words>")
-			}
-			if strings.TrimSpace(agent) == "" {
-				return fmt.Errorf("releases set-reference-revision needs --agent <name>: the coding agent that records the person's choice")
-			}
-			// Epic 572, revision 5: every write carries the digest its dry run printed.
-			if strings.TrimSpace(digest) == "" {
-				return fmt.Errorf("--digest is required: the digest the dry run printed")
-			}
-			if source := strings.TrimSpace(reason); !strings.HasPrefix(source, "USER:") || len(source) <= len("USER:") {
-				return fmt.Errorf("--reason must be the human's decision beginning USER:, followed by the person's own words")
-			}
-		}
-		if agent != "" || !dryRun {
-			if !roadmapRecordingAgent.MatchString(agent) {
-				return fmt.Errorf("--agent %q is not an agent name: it must match %s (lowercase letters, digits, '.', '_' and '-', at most 63 characters)",
-					agent, roadmapRecordingAgentRule)
-			}
-			if agent == "chat" {
-				return fmt.Errorf("--agent %q is not an agent name: the name chat is reserved for Chat", agent)
-			}
+		payload, err := personDecisionPayload(cmd, "releases set-reference-revision", "choice")
+		if err != nil {
+			return err
 		}
 		legacyCheckout, _ := cmd.Flags().GetString("legacy-checkout")
 		if legacyCheckout != "" && !modernizationIsCheckout(legacyCheckout) {
@@ -488,20 +457,7 @@ func newReleaseSetReferenceRevision(load func() (*cliEnv, error)) *cobra.Command
 		if err != nil {
 			return err
 		}
-		// Criterion 7b899785: a dry run sends the revision, dry_run and the agent
-		// when it is given; never the words, the source or a digest.
-		payload := map[string]any{"revision": revision}
-		if dryRun {
-			payload["dry_run"] = true
-			if agent != "" {
-				payload["agent"] = agent
-			}
-		} else {
-			payload["words"] = words
-			payload["source"] = reason
-			payload["agent"] = agent
-			payload["digest"] = strings.TrimSpace(digest)
-		}
+		payload["revision"] = revision
 		route := fmt.Sprintf("/api/compliance/releases/%d/reference-revision/decision?system_id=%d", releaseID, env.SystemID)
 		status, body, err := env.write(http.MethodPut, route, payload)
 		if err != nil {

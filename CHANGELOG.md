@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Proof Set of a modernization in place.** `modernization proof-set
+  set|show|copy|delete` keeps the steps, such as a test suite, that must stay
+  green; `set` warns about text that looks like a secret. `modernization record`
+  also takes `steps`: it reads every test from TRX, JUnit and `go test -json`
+  files, and names each test that is red, missing or newly skipped against the
+  baseline. `--dry-run` shows this and stores nothing, `--agent` names the agent.
+  `modernization baseline` records a person's confirmation, after a dry run with
+  a digest. `modernization proof` reads each step as green, red or not up to
+  date, and `--step` lists its differences. Files without steps work as before.
+  Needs a server with the same change; an older one stores nothing and the
+  command says so (Epic 630, SR-5444 to SR-5449).
 - **`roadmap apply` names who holds a requirement that refuses a
   `move_epic`.** With and without `--dry-run`, each `requirement_locked`
   entry of the server's answer prints as `operation <n> (<op>):

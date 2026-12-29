@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="7f1b0a3c-3a8e-4f0e-9a51-1c3f8e2d7a11" name="ci@build 2026-12-21 10:12:04" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Results>
+    <UnitTestResult executionId="a0000001-0000-4000-8000-000000000001" testId="b0000001-0000-4000-8000-000000000001" testName="Rounds" computerName="ci" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" resultType="DataDrivenTest">
+      <InnerResults>
+        <UnitTestResult executionId="a0000002-0000-4000-8000-000000000001" parentExecutionId="a0000001-0000-4000-8000-000000000001" testId="b0000001-0000-4000-8000-000000000001" testName="Rounds (Data Row 0)" outcome="Passed" dataRowInfo="0" resultType="DataDrivenDataRow" />
+        <UnitTestResult executionId="a0000003-0000-4000-8000-000000000001" parentExecutionId="a0000001-0000-4000-8000-000000000001" testId="b0000001-0000-4000-8000-000000000001" testName="Rounds (Data Row 1)" outcome="Passed" dataRowInfo="1" resultType="DataDrivenDataRow" />
+        <UnitTestResult executionId="a0000004-0000-4000-8000-000000000001" parentExecutionId="a0000001-0000-4000-8000-000000000001" testId="b0000001-0000-4000-8000-000000000001" testName="Rounds (Data Row 2)" outcome="NotExecuted" dataRowInfo="2" resultType="DataDrivenDataRow" />
+      </InnerResults>
+    </UnitTestResult>
+    <UnitTestResult executionId="a0000005-0000-4000-8000-000000000001" testId="b0000002-0000-4000-8000-000000000001" testName="Imports" outcome="NotExecuted" resultType="DataDrivenTest">
+      <InnerResults>
+        <UnitTestResult testId="b0000002-0000-4000-8000-000000000001" testName="Imports (Data Row 0)" outcome="NotExecuted" resultType="DataDrivenDataRow" />
+        <UnitTestResult testId="b0000002-0000-4000-8000-000000000001" testName="Imports (Data Row 1)" outcome="NotExecuted" resultType="DataDrivenDataRow" />
+      </InnerResults>
+    </UnitTestResult>
+    <UnitTestResult testId="b0000003-0000-4000-8000-000000000001" testName="Single" outcome="Passed" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Rounds" id="b0000001-0000-4000-8000-000000000001"><TestMethod codeBase="Invoices.Tests.dll" className="Invoices.Tests.Totals" name="Rounds" /></UnitTest>
+    <UnitTest name="Imports" id="b0000002-0000-4000-8000-000000000001"><TestMethod codeBase="Invoices.Tests.dll" className="Invoices.Tests.Totals, Invoices.Tests, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" name="Imports" /></UnitTest>
+    <UnitTest name="Single" id="b0000003-0000-4000-8000-000000000001"><TestMethod codeBase="Invoices.Tests.dll" className="Invoices.Tests.Totals" name="Single" /></UnitTest>
+  </TestDefinitions>
+  <ResultSummary outcome="Completed"><Counters total="7" executed="4" passed="4" failed="0" /></ResultSummary>
+</TestRun>

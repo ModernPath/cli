@@ -3978,6 +3978,116 @@ then sends the capture once more without it and says the run was recorded
 without them. Details that break the server's limits are refused with
 `invalid_commit_details` and not sent again.
 
+**The Proof Set of a modernization in place.** A Proof Set names the steps, such
+as a test suite, that must stay green while a System is modernized in place. Each
+Modernization Release in place has its own.
+
+```sh
+modernpath modernization proof-set set --release-id 12 --file proof-set.json --dry-run
+modernpath modernization proof-set set --release-id 12 --file proof-set.json --agent claude-code
+modernpath modernization proof-set show --release-id 12
+modernpath modernization proof-set copy --release-id 13 --from-release 12
+modernpath modernization proof-set delete --release-id 13
+```
+
+```json
+{"steps": [
+  {"key": "unit", "kind": "tests", "required": true,
+   "description": "Unit tests of the invoice module",
+   "how_to_run": {"script": "build/test.ps1",
+                  "command": "pwsh build/test.ps1 -Configuration Release",
+                  "needs": "Docker, and DB_PASSWORD in the environment"}}]}
+```
+
+The file holds the whole Proof Set, 1 to 20 steps in order. `kind` is `tests`,
+or `comparison` with the `surface` `output`, `data` or `screen`: what the step
+compares with the legacy system. A changed file is stored as the next version, the
+same file changes nothing. `copy` takes the steps of
+another Release of the System, not its baseline or its runs. `delete` removes a
+Proof Set nobody confirmed. A step that a person confirmed in a baseline is not
+removed and keeps its kind (`baseline_step_needs_person`). Everyone in the
+workspace can read a Proof Set: when a text looks like it holds a secret, `set`
+prints `Warning: step <key>: <field> looks like it holds a secret` and still
+sends it, so name an environment variable instead.
+
+**Recording the steps.** A `modernization record` file can hold steps, with or
+without `tests`:
+
+```json
+{
+  "sha": "<full commit id>",
+  "steps": [
+    {"step": "unit",
+     "tool": {"name": "dotnet test", "version": "8.0.404"},
+     "script": "build/test.ps1",
+     "command": "pwsh build/test.ps1 -Configuration Release",
+     "environment": "Windows 11",
+     "note": "Clean clone. No test was retried.",
+     "results": [{"format": "trx", "path": "out/unit/results.trx"}]},
+    {"step": "partner-api", "could_not_run": "No VPN on this machine."}
+  ]
+}
+```
+
+```sh
+modernpath modernization record --release-id 12 --file out/run.json --dry-run
+modernpath modernization record --release-id 12 --file out/run.json --agent claude-code
+```
+
+A record is one full run of the step's command. `format` is `trx`, `junit` or
+`go` (`go test -json`), and a path is relative to the folder of the file. The
+command reads one line for each test:
+
+| Format | Unit | Name | Cases |
+|---|---|---|---|
+| `trx` | class name | method name, before the first parenthesis | rows without nested rows |
+| `junit` of pytest | `classname` | before the first `[` | rows |
+| other `junit` | `classname`, or the suite's name without one | as written | rows |
+| `go` | package | before the first `/` | subtests without children, or 1 |
+
+An error, a failure or an inconclusive result of any row decides the test's
+outcome, in that order. A Go package that failed or never ended while none of its
+tests shows it becomes a line `(package)` with the outcome error; a TRX run that
+did not end as Completed or Passed, or a JUnit file that counts failures no test
+shows, becomes a line `(run)`. A step whose files hold no test is recorded as
+could not run. A TRX result of another kind than `UnitTestResult`, such as an
+ordered test, is refused by name. Steps need the commit chain, so record them from
+the git checkout that holds the commit.
+
+Before the baseline a newer record of a step replaces the earlier one. After it
+every record is kept and compared with the baseline, and the answer names each
+red test. A test is red when it failed, is missing, is skipped now, lost a case,
+or is new and does not pass. Recording a red is allowed and is no error of the
+command: the usual way is to fix it, run the step again and record the green.
+`--dry-run` gives the same answer and stores nothing. The same record sent again,
+for example after a lost answer, is stored once. A server older than steps
+refuses the file, and the command says so.
+
+**The baseline.** `modernization baseline` confirms the newest run of each step at
+one commit: `--commit`, else the Release's reference revision, else the commit
+checked out here. A person makes this call, in their own words:
+
+```sh
+modernpath modernization baseline --release-id 12 --dry-run
+modernpath modernization baseline --release-id 12 \
+  --words "Yes, this is our baseline." \
+  --reason "USER:2026-12-22: Yes, this is our baseline." \
+  --agent claude-code --digest sha256:<the digest the dry run printed>
+```
+
+The dry run prints each step with its counts, who recorded it, the agent's note,
+the skipped tests that would be accepted, the reference revision it would set, and
+a digest. A red test, or a required step without a run at the commit, refuses the
+baseline (`baseline_not_green`). When anything the digest covers has changed, the
+write is refused with `dry_run_outdated`.
+
+**The status.** `modernization proof --release-id 12` reads each step as green,
+red or not up to date. A step is up to date when its newest run holds the
+baseline's commit and the merge commit of every done Epic of the Release;
+whatever is missing or unclear is never green. `--step <key>` lists the tests
+that differ from the baseline, the red ones first, 200 on a page (`--page`).
+`--json` prints the server's answer.
+
 `modernization history --system-id <id>` lists the commits at which every
 recorded result passed. Each line gives how many of the results recorded at
 the commit passed, the commit's message, author and date, or `message and

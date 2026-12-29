@@ -545,6 +545,14 @@ var leafDispositions = map[string]disposition{
 	"modernization record":              {kind: dispExecute, args: []string{"modernization", "record", "--release-id", "2", "--file", "-", "--json"}},
 	"modernization history":             {kind: dispExecute, args: []string{"modernization", "history", "--system-id", "4", "--commit", "abc123", "--json"}},
 
+	// Epic 630: the Proof Set, its baseline and its status.
+	"modernization proof-set set":    {kind: dispExecute, args: []string{"modernization", "proof-set", "set", "--release-id", "2", "--file", "-"}},
+	"modernization proof-set show":   {kind: dispExecute, args: []string{"modernization", "proof-set", "show", "--release-id", "2"}},
+	"modernization proof-set copy":   {kind: dispExecute, args: []string{"modernization", "proof-set", "copy", "--release-id", "2", "--from-release", "1"}},
+	"modernization proof-set delete": {kind: dispExecute, args: []string{"modernization", "proof-set", "delete", "--release-id", "2"}},
+	"modernization baseline":         {kind: dispExecute, args: []string{"modernization", "baseline", "--release-id", "2", "--dry-run"}},
+	"modernization proof":            {kind: dispExecute, args: []string{"modernization", "proof", "--release-id", "2"}},
+
 	// Epic 292: the human's "not yet" at completion review. Like
 	// approve-completion it stops before the call without the completion
 	// bundle. Its own block keeps gofmt from re-aligning the whole map around
@@ -699,6 +707,9 @@ func TestEveryLeafIsClassifiedAndBehavesAsClassified(t *testing.T) {
 		}
 		if name == "modernization record" {
 			rootCmd.SetIn(strings.NewReader(`{"sha":"0123456789abcdef0123456789abcdef01234567","tests":[{"test_case_id":"10000000-0000-4000-8000-000000000001","result":"pass","criterion_ids":["10000000-0000-4000-8000-000000000002"]}]}`))
+		}
+		if name == "modernization proof-set set" {
+			rootCmd.SetIn(strings.NewReader(`{"steps":[{"key":"unit","kind":"tests","required":true}]}`))
 		}
 		if name == "source-files relocate" {
 			rootCmd.SetIn(strings.NewReader(`{"expected_path":"lib/old.ex","path":"lib/new.ex","reason":"smoke"}`))

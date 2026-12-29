@@ -1,0 +1,369 @@
+package cmd
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+)
+
+// SR-5444 (Epic 630): the Proof Set of a Modernization Release in place. The
+// server owns every rule; the CLI sends the file, warns about text that looks
+// like a secret and prints the answer.
+
+const proofSetHelp = `A Proof Set names the steps, such as a test suite, that must stay green while a
+System is modernized in place. A Modernization Release in place has one; each
+change of it is a new version.
+
+  1. proof-set set           store the steps
+  2. record --file           record a run of the steps
+  3. baseline                a person confirms the runs at one commit
+  4. proof                   read each step: green, red or not up to date`
+
+const proofSetSetHelp = `Store a JSON file as the Proof Set of a Modernization Release in place. The file
+holds the whole Proof Set, 1 to 20 steps in order:
+
+{"steps": [
+  {"key": "unit", "kind": "tests", "required": true,
+   "description": "Unit tests of the invoice module",
+   "how_to_run": {"script": "build/test.ps1",
+                  "command": "pwsh build/test.ps1 -Configuration Release",
+                  "needs": "Docker, and DB_PASSWORD in the environment"}}]}
+
+kind is tests, or comparison with the surface output, data or screen: what the
+step compares with the legacy system. The same file again changes nothing; a
+changed one is stored as the next version. A step that a person confirmed in a
+baseline is not removed and keeps its kind (baseline_step_needs_person).
+
+Everyone in the workspace can read a Proof Set. When a text looks like it holds
+a secret, the command warns and still sends it: name an environment variable,
+such as $DB_PASSWORD, instead.
+
+Example: modernpath modernization proof-set set --release-id 12 --file proof-set.json --dry-run`
+
+func newProofSetCommand(load func() (*cliEnv, error)) *cobra.Command {
+	root := &cobra.Command{Use: "proof-set", Short: "The steps that must stay green in a modernization in place", Long: proofSetHelp}
+
+	set := &cobra.Command{Use: "set", Short: "Store the Proof Set of a Modernization Release from a file", Long: proofSetSetHelp, Args: cobra.NoArgs}
+	set.Flags().String("file", "", "Proof Set JSON file, or - for stdin (required)")
+	set.MarkFlagRequired("file")
+	proofSetWrite(set, load, http.MethodPut, "/proof-set", func(cmd *cobra.Command) (map[string]any, error) {
+		file, _ := cmd.Flags().GetString("file")
+		payload, err := readObjectInput(cmd, file)
+		if err != nil {
+			return nil, err
+		}
+		for key := range payload {
+			if key != "steps" {
+				return nil, fmt.Errorf("unsupported Proof Set field %q: the file holds only steps", key)
+			}
+		}
+		for _, warning := range proofSetSecretWarnings(payload) {
+			fmt.Fprintln(cmd.ErrOrStderr(), warning)
+		}
+		return payload, nil
+	})
+
+	copied := &cobra.Command{Use: "copy", Short: "Store the steps of another Release's Proof Set", Args: cobra.NoArgs,
+		Long: "Store the steps of the current Proof Set of another Release of the same System as\nthe next version. Its baseline and its runs stay with that Release.\nExample: modernpath modernization proof-set copy --release-id 12 --from-release 9 --dry-run"}
+	copied.Flags().Int("from-release", 0, "the Release whose Proof Set is copied (required)")
+	copied.MarkFlagRequired("from-release")
+	proofSetWrite(copied, load, http.MethodPost, "/proof-set/copy", func(cmd *cobra.Command) (map[string]any, error) {
+		from, _ := cmd.Flags().GetInt("from-release")
+		if from < 1 {
+			return nil, fmt.Errorf("--from-release must be a positive integer")
+		}
+		return map[string]any{"from_release_id": from}, nil
+	})
+
+	deleted := &cobra.Command{Use: "delete", Short: "Delete a Proof Set that has no baseline", Args: cobra.NoArgs,
+		Long: "Delete every version of the Release's Proof Set with the recorded steps nobody\nconfirmed. A Proof Set with a baseline is not deleted (proof_set_has_baseline).\nExample: modernpath modernization proof-set delete --release-id 12 --dry-run"}
+	proofSetWrite(deleted, load, http.MethodDelete, "/proof-set", func(*cobra.Command) (map[string]any, error) {
+		return map[string]any{}, nil
+	})
+
+	show := &cobra.Command{Use: "show", Short: "Show the current Proof Set of a Release", Args: cobra.NoArgs,
+		Long: "Show the current version of the Release's Proof Set: its steps, how to run each\nand who stored it.\nExample: modernpath modernization proof-set show --release-id 12"}
+	proofFlags(show)
+	show.RunE = func(cmd *cobra.Command, _ []string) error {
+		data, err := proofRequest(cmd, load, http.MethodGet, "/proof-set", "", nil)
+		if err != nil {
+			return err
+		}
+		return proofPrint(cmd, data, func(out io.Writer) {
+			set, ok := data["proof_set"].(map[string]any)
+			if !ok {
+				fmt.Fprintln(out, terminalLine(str(data, "message")))
+				return
+			}
+			id, _ := cmd.Flags().GetInt("release-id")
+			baseline := "no baseline yet"
+			if has, _ := set["has_baseline"].(bool); has {
+				baseline = "with a baseline"
+			}
+			fmt.Fprintf(out, "Proof Set of Release %d: version %d, %s\n", id, number(set, "number"), baseline)
+			fmt.Fprintf(out, "Stored %s%s\n", proofTime(str(set, "pushed_at")), proofBy(set["pushed_by"], str(set, "agent")))
+			writeProofSetSteps(out, set)
+		})
+	}
+
+	root.AddCommand(set, show, copied, deleted)
+	return root
+}
+
+// proofFlags are the flags every command of a Release's proof takes.
+func proofFlags(cmd *cobra.Command) {
+	cmd.Flags().Int("release-id", 0, "the Modernization Release in place (required)")
+	cmd.MarkFlagRequired("release-id")
+	cmd.Flags().Bool("json", false, "emit JSON")
+}
+
+// proofSetWrite makes cmd a write of the Proof Set: its own part of the body
+// comes from body, and it takes --agent and --dry-run.
+func proofSetWrite(cmd *cobra.Command, load func() (*cliEnv, error), method, path string, body func(*cobra.Command) (map[string]any, error)) {
+	proofFlags(cmd)
+	cmd.Flags().String("agent", "", "the coding agent that sends this, beside the signed-in person")
+	cmd.Flags().Bool("dry-run", false, "check it and print what it would do; write nothing")
+	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		agent, _ := cmd.Flags().GetString("agent")
+		if err := checkAgentName(agent); agent != "" && err != nil {
+			return err
+		}
+		payload, err := body(cmd)
+		if err != nil {
+			return err
+		}
+		if agent != "" {
+			payload["agent"] = agent
+		}
+		if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
+			payload["dry_run"] = true
+		}
+		data, err := proofRequest(cmd, load, method, path, "", payload)
+		if err != nil {
+			return err
+		}
+		return proofPrint(cmd, data, func(out io.Writer) { writeProofSetWrite(out, data) })
+	}
+}
+
+func writeProofSetWrite(out io.Writer, data map[string]any) {
+	dry, _ := data["dry_run"].(bool)
+	if dry {
+		fmt.Fprintln(out, "Dry run: nothing was written.")
+	}
+	if _, deleted := data["deleted"]; deleted {
+		verb := "Deleted"
+		if dry {
+			verb = "It would delete"
+		}
+		if d, _ := data["deleted"].(bool); !d {
+			fmt.Fprintln(out, "This Release has no Proof Set to delete.")
+			return
+		}
+		runs := "no recorded run"
+		if steps := listedWords(data["candidates"]); steps != "" {
+			runs = "the recorded runs of: " + steps
+		}
+		fmt.Fprintf(out, "%s %s, with %s.\n", verb, pluralCount(number(data, "versions"), "version", "versions"), runs)
+		return
+	}
+	set, _ := data["proof_set"].(map[string]any)
+	switch changed, _ := data["changed"].(bool); {
+	case !changed:
+		fmt.Fprintf(out, "Nothing changed: version %d holds the same steps.\n", number(set, "number"))
+	case dry:
+		fmt.Fprintf(out, "It would be stored as version %d.\n", number(set, "number"))
+	default:
+		fmt.Fprintf(out, "Stored as version %d.\n", number(set, "number"))
+	}
+	writeProofSetSteps(out, set)
+}
+
+func writeProofSetSteps(out io.Writer, set map[string]any) {
+	steps := objects(set["steps"])
+	width := keyWidth(steps, "key")
+	for _, step := range steps {
+		facts := str(step, "kind")
+		if surface := str(step, "surface"); surface != "" {
+			facts += ", " + surface
+		}
+		if required, _ := step["required"].(bool); required {
+			facts += ", required"
+		} else {
+			facts += ", not required"
+		}
+		fmt.Fprintf(out, "%-*s  %s\n", width, terminalLine(str(step, "key")), terminalLine(facts))
+		run, _ := step["how_to_run"].(map[string]any)
+		for _, line := range [][2]string{{"", str(step, "description")}, {"Script: ", str(run, "script")}, {"Command: ", str(run, "command")}, {"Needs: ", str(run, "needs")}} {
+			if line[1] != "" {
+				fmt.Fprintf(out, "  %s%s\n", line[0], terminalLine(line[1]))
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------- requests
+
+// proofRequest sends one request below the Release --release-id names and gives
+// the answer's data, or the refusal with the step and the field it names.
+func proofRequest(cmd *cobra.Command, load func() (*cliEnv, error), method, path, query string, payload any) (map[string]any, error) {
+	releaseID, _ := cmd.Flags().GetInt("release-id")
+	if releaseID < 1 {
+		return nil, fmt.Errorf("--release-id must be a positive integer")
+	}
+	env, err := load()
+	if err != nil {
+		return nil, err
+	}
+	route := fmt.Sprintf("/api/compliance/releases/%d%s?system_id=%d%s", releaseID, path, env.SystemID, query)
+	status, body, err := env.request(method, route, payload)
+	if err != nil {
+		return nil, err
+	}
+	if status < 200 || status >= 300 {
+		return nil, proofRefusal(proofCommandName(cmd)+" refused", status, body)
+	}
+	data, ok := body["data"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s response is missing its data", proofCommandName(cmd))
+	}
+	return data, nil
+}
+
+func proofCommandName(cmd *cobra.Command) string {
+	if cmd.HasParent() && cmd.Parent().Name() == "proof-set" {
+		return "proof-set " + cmd.Name()
+	}
+	return "modernization " + cmd.Name()
+}
+
+func proofRefusal(what string, status int, body map[string]any) error {
+	var at []string
+	for _, key := range []string{"step", "field"} {
+		if value := str(body, key); value != "" {
+			at = append(at, key+" "+terminalLine(value))
+		}
+	}
+	if len(at) > 0 {
+		what += " for " + strings.Join(at, ", ")
+	}
+	return serverRefusal(what, status, body)
+}
+
+func proofPrint(cmd *cobra.Command, data map[string]any, text func(io.Writer)) error {
+	if machine, _ := cmd.Flags().GetBool("json"); machine {
+		return writeCommandJSON(cmd, data)
+	}
+	text(cmd.OutOrStdout())
+	return nil
+}
+
+// ---------------------------------------------------------------- secrets
+
+var (
+	secretAssignment = regexp.MustCompile(`(?i)(?:password|passphrase|secret|token|key)["']?\s*[=:]\s*(.+)`)
+	secretInAddress  = regexp.MustCompile(`[a-zA-Z][\w+.-]*://[^\s/:@]*:([^\s/@]+)@`)
+	secretKeyHeader  = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+	// A value that only names where the secret is: $NAME, $env:NAME, ${NAME},
+	// ${{ secrets.NAME }} or %NAME%.
+	secretReference = regexp.MustCompile(`^["']?(?:\$(?:env:)?\w+|\$\{(?:env:)?\w+\}|\$\{\{\s*[\w.-]+\s*\}\}|%\w+%)(?:$|["'\s;,&|)}])`)
+)
+
+func looksLikeSecret(text string) bool {
+	if secretKeyHeader.MatchString(text) {
+		return true
+	}
+	for _, m := range secretInAddress.FindAllStringSubmatch(text, -1) {
+		if !secretReference.MatchString(m[1]) {
+			return true
+		}
+	}
+	for {
+		at := secretAssignment.FindStringSubmatchIndex(text)
+		if at == nil {
+			return false
+		}
+		value := text[at[2]:at[3]]
+		if !secretReference.MatchString(value) {
+			return true
+		}
+		text = text[at[2]:]
+	}
+}
+
+// proofSetSecretWarnings names the step and the field of each text that looks
+// like it holds a secret, and never repeats the text.
+func proofSetSecretWarnings(file map[string]any) []string {
+	var warnings []string
+	for i, step := range objects(file["steps"]) {
+		name := str(step, "key")
+		if name == "" {
+			name = fmt.Sprint(i + 1)
+		}
+		run, _ := step["how_to_run"].(map[string]any)
+		for _, field := range []struct {
+			name string
+			in   map[string]any
+		}{{"description", step}, {"script", run}, {"command", run}, {"needs", run}} {
+			if looksLikeSecret(str(field.in, field.name)) {
+				warnings = append(warnings, fmt.Sprintf("Warning: step %s: %s looks like it holds a secret. Everyone in the workspace can read a Proof Set. Name an environment variable instead.", terminalLine(name), field.name))
+			}
+		}
+	}
+	return warnings
+}
+
+// ---------------------------------------------------------------- text
+
+// objects gives the objects of a JSON list.
+func objects(value any) []map[string]any {
+	list, _ := value.([]any)
+	found := make([]map[string]any, 0, len(list))
+	for _, item := range list {
+		if object, ok := item.(map[string]any); ok {
+			found = append(found, object)
+		}
+	}
+	return found
+}
+
+func keyWidth(steps []map[string]any, key string) int {
+	width := 0
+	for _, step := range steps {
+		width = max(width, len([]rune(str(step, key))))
+	}
+	return width
+}
+
+func number(from map[string]any, key string) int {
+	n, _ := numberAsInt(from[key])
+	return int(n)
+}
+
+// proofTime prints a server time to the minute, in UTC.
+func proofTime(text string) string {
+	at, err := time.Parse(time.RFC3339Nano, text)
+	if err != nil {
+		return terminalLine(text)
+	}
+	return at.UTC().Format("2006-01-02 15:04") + " UTC"
+}
+
+func proofBy(person any, agent string) string {
+	p, _ := person.(map[string]any)
+	text := ""
+	if name := str(p, "name"); name != "" {
+		text = " by " + name
+	} else if p != nil {
+		text = " by a former member"
+	}
+	if agent != "" {
+		text += " through " + agent
+	}
+	return terminalLine(text)
+}
