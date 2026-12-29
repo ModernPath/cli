@@ -373,8 +373,9 @@ func TestEpicImpactWritesPrintTheServerRefusal(t *testing.T) {
 	}{
 		{409, `{"error":"Epic planning fields are editable only while the Epic is PROPOSED"}`,
 			[]string{"server 409", "Epic planning fields are editable only while the Epic is PROPOSED"}},
-		{422, `{"errors":{"impact_assessment":["each item must be a valid finding"]}}`,
-			[]string{"server 422", "impact_assessment: each item must be a valid finding"}},
+		// Epic 637 (SR-5467): the server names the item and field; the CLI prints it.
+		{422, `{"errors":{"impact_assessment":["items[1].target_type must be one of: user_requirement, system_requirement, test_case, code"]}}`,
+			[]string{"server 422", "impact_assessment: items[1].target_type must be one of: user_requirement, system_requirement, test_case, code"}},
 	} {
 		for _, args := range [][]string{
 			{"epics", "impact", "add", "527", "--file", epicImpactFile(t, finding)},

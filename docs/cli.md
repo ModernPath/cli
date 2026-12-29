@@ -921,6 +921,17 @@ accepted content. UUID lookup remains available and requires `--kind user`
 or `--kind system`. The `user_requirement` and `system_requirement`
 values printed by JSON lists are also accepted.
 
+`requirements get` also prints `criteria_source` and `planned_in_epic`, as
+`requirements list --criteria` describes them (Epic 638). In text, an Epic
+that revises the requirement prints as `Epic N is changing this requirement;
+its planned criteria: epics plan show N --fields plan --json`, an Epic that
+retires it as `Epic N retires this requirement`, and `criteria_source` `none`
+as `none: no published version and no active criteria`. `--json` passes both
+fields as served. An older server serves neither, and nothing is printed for
+them. `--fields` prints exactly the fields named, after the identity fields;
+an unknown field is refused before any request with the list of available
+fields.
+
 ```sh
 modernpath epics list
 modernpath epics list --status IN_PROGRESS --query cart --limit 20
@@ -1484,6 +1495,18 @@ refused before any request with `--criteria needs --json`. An answer item
 without `criteria` comes from an older server, and the command fails naming
 it rather than print the requirement as having no criteria.
 
+With `--criteria` each item also carries `criteria_source` and
+`planned_in_epic` (Epic 638). `criteria_source` is `published` when the
+requirement has a published version, `recorded` when it has none but has
+stored active criteria (such as a reverse-engineered requirement), and `none`
+otherwise. `planned_in_epic` is `null`, or `{epic_id, role}` when an Epic is
+changing the requirement: `role` is `revises` when the Epic's plan changes it
+and `retires` when the plan retires it. The criteria listed are the stored
+ones, never the plan's: read the planned criteria with `epics plan show <id>
+--fields plan --json`. An item that has criteria but no `criteria_source`
+comes from a server that does not serve it yet, and the command fails saying
+so.
+
 ### Find requirements and epics by name or meaning
 
 Use `requirements search` and `epics search` when you know what you are looking
@@ -1550,7 +1573,10 @@ the Epic is `PROPOSED` (409 otherwise). `impact_assessment` is written whole
 and stored with finding ids assigned where missing. Findings contain only
 target references, description and proposed action. An empty `items` list or
 `null` clears it; unsupported fields or invalid findings make the server refuse
-the edit. `shared_context` is the whole
+the edit, naming the item (`items[i]`), the field and, for a field or
+`target_type`, the accepted values; a duplicate finding id names both items.
+A refused `shared_context` lists its unexpected, missing and accepted keys or
+names the key whose value is wrong. `shared_context` is the whole
 version-1 object, the only accepted shape (the stored default `{}` cannot be
 written back); its `references` and `accepted_context_revision` must equal
 the stored values (a CLI-created Epic stores `[]` and `0`), so `decisions`,
@@ -2728,7 +2754,12 @@ resolutions, `readiness`, and source-file identities. Within `review`,
 `test_cases` is keyed by TestCase UUID and `evidence` by criterion UUID.
 Each criterion shows its current outcome and result identities.
 `test_cases` holds the TestCase of each criterion obligation and project
-check; `missing_test_cases` lists each one the bundle could not include, in
+check. Each entry carries `code_traces` (Epic 638): every active trace between
+the TestCase and a source file, any link kind and either direction, as
+`{trace_id, link_kind, direction, repository_key, path, source_file_id}`, with
+`direction` `from_test_case` when the TestCase is the trace's source and
+`to_test_case` otherwise, ordered by repository key and path, the path read
+live; `[]` when there is none; `missing_test_cases` lists each one the bundle could not include, in
 plan order (criterion obligations, then checks), including a criterion
 whose id is missing or not a UUID, as `{obligation, index, id, name,
 test_case_id, reason}` with the reason `no_test_case`, `not_found` or

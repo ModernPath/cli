@@ -28,7 +28,7 @@ func newNativeComplianceCommands(load func() (*cliEnv, error)) []*cobra.Command 
 
 func newRequirementGetCommand(load func() (*cliEnv, error)) *cobra.Command {
 	cmd := &cobra.Command{Use: "get <uuid|display-ref>", Short: "Read a concise requirement record", Args: cobra.ExactArgs(1),
-		Long: "Read a requirement in the bound System. Use --fields work_lock to read the current holder and lock revision. Use --fields delivery_releases,retained_releases or --full to include its current delivery Releases and retained completion history."}
+		Long: "Read a requirement in the bound System. Use --fields work_lock to read the current holder and lock revision. Use --fields delivery_releases,retained_releases or --full to include its current delivery Releases and retained completion history. The read also prints criteria_source (published, recorded or none) and planned_in_epic: when an Epic is changing the requirement it prints the Epic and the command that shows its planned criteria, when an Epic retires it it says so, and with none it says there is no published version and no active criteria. The criteria shown are the stored ones, never an Epic plan's. An older server serves neither field and nothing is printed for them."}
 	kind := ""
 	cmd.Flags().StringVar(&kind, "kind", "", "requirement kind for UUIDs: user or system (*_requirement names also accepted)")
 	cmd.Flags().Bool("json", false, "Emit selected fields as JSON")
@@ -111,15 +111,28 @@ func newRequirementGetCommand(load func() (*cliEnv, error)) *cobra.Command {
 		record["requirement_kind"] = map[string]string{"user": "user_requirement", "system": "system_requirement"}[effectiveKind]
 		// Epic 554 (SR-5141): link_state is the requirement's standing against
 		// the System's Active Engineering Constraints, read on request or with --full.
-		for _, key := range []string{"created_by", "criteria", "traces_from", "traces_to", "audit_events", "delivery_releases", "retained_releases", "link_state"} {
+		// SR-5468: criteria_source and planned_in_epic as served, beside the criteria.
+		for _, key := range []string{"created_by", "criteria", "traces_from", "traces_to", "audit_events", "delivery_releases", "retained_releases", "link_state", "criteria_source", "planned_in_epic"} {
 			if value, exists := data[key]; exists {
 				record[key] = value
 			}
 		}
-		selected, err := selectRecordFields(cmd, record, []string{"title", "work_status"}, allowed,
+		// An older server omits the markers: they stay absent, never none or null.
+		defaults := []string{"title", "work_status"}
+		for _, key := range requirementMarkerFields {
+			if _, exists := record[key]; exists {
+				defaults = append(defaults, key)
+			}
+		}
+		selected, err := selectRecordFields(cmd, record, defaults, allowed,
 			[]string{"id", "requirement_kind", "display_ref"})
 		if err != nil {
 			return err
+		}
+		for _, key := range requirementMarkerFields {
+			if _, exists := record[key]; !exists {
+				delete(selected, key)
+			}
 		}
 		// In text, link_state reads as the face does: the state words, the
 		// causes and each link as "governed by EC-<n> rev <r> (<evidence kind> · <mark>)",
@@ -128,10 +141,39 @@ func newRequirementGetCommand(load func() (*cliEnv, error)) *cobra.Command {
 			if raw, selectedState := selected["link_state"]; selectedState && raw != nil {
 				selected["link_state"] = linkStateSummary(raw)
 			}
+			// SR-5468: the markers read as sentences.
+			if raw, ok := selected["planned_in_epic"]; ok && raw != nil {
+				selected["planned_in_epic"] = plannedInEpicSummary(raw)
+			}
+			if source, ok := selected["criteria_source"].(string); ok && source == "none" {
+				selected["criteria_source"] = "none: no published version and no active criteria"
+			}
 		}
 		return writeRecord(cmd, selected)
 	}
 	return cmd
+}
+
+// requirementMarkerFields are the in-flight markers of a requirement read (SR-5468).
+var requirementMarkerFields = []string{"criteria_source", "planned_in_epic"}
+
+// plannedInEpicSummary is the line naming the Epic changing a requirement.
+func plannedInEpicSummary(raw any) any {
+	planned, ok := raw.(map[string]any)
+	if !ok {
+		return raw
+	}
+	epic, ok := numberAsInt(planned["epic_id"])
+	if !ok {
+		return raw
+	}
+	switch planned["role"] {
+	case "revises":
+		return fmt.Sprintf("Epic %d is changing this requirement; its planned criteria: epics plan show %d --fields plan --json", epic, epic)
+	case "retires":
+		return fmt.Sprintf("Epic %d retires this requirement", epic)
+	}
+	return raw
 }
 
 func requirementKindFromDisplayRef(ref string) (string, bool) {
@@ -155,6 +197,7 @@ func requirementDetailFields(kind string) []string {
 		"change_epic_id", "release_id", "inserted_at", "updated_at", "what_it_has",
 		"created_by", "criteria", "traces_from", "traces_to", "audit_events",
 		"delivery_releases", "retained_releases", "link_state",
+		"criteria_source", "planned_in_epic",
 	}
 	if kind == "system" {
 		return append(fields, "boundary", "rationale", "verification_method", "carried_from_release_id")

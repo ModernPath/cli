@@ -41,7 +41,18 @@ Use --cursor from a previous response to continue with the same filters.
 --criteria (with --json) adds each requirement's active criteria to its item, as
 {id, position, kind, statement, given, when, then} ordered by position, in the same
 pages of at most 200. An item without criteria means an older server: the command
-fails rather than print it as a requirement with no criteria.`,
+fails rather than print it as a requirement with no criteria.
+
+With --criteria each item also carries criteria_source and planned_in_epic.
+criteria_source is published when the requirement has a published version,
+recorded when it has none but has stored active criteria (such as a
+reverse-engineered requirement), and none otherwise. planned_in_epic is null,
+or {epic_id, role} when an Epic is changing the requirement: role revises when
+the Epic's plan changes it (its planned criteria are in that plan: epics plan
+show <id> --fields plan --json), retires when the plan retires it. The
+criteria listed are always the stored active ones, never the plan's. An item
+with criteria but no criteria_source means the server does not serve
+criteria_source yet: the command fails.`,
 	RunE: runRequirementsList,
 }
 
@@ -61,6 +72,8 @@ func init() {
 
 type requirementDiscoveryItem struct {
 	Criteria             []any   `json:"criteria,omitempty"`
+	CriteriaSource       string  `json:"criteria_source,omitempty"`
+	PlannedInEpic        any     `json:"planned_in_epic,omitempty"`
 	ID                   string  `json:"id"`
 	RequirementKind      string  `json:"requirement_kind"`
 	SystemID             int64   `json:"system_id"`
@@ -230,12 +243,21 @@ func decodeRequirementDiscoveryItem(m map[string]any) (requirementDiscoveryItem,
 	}
 	// SR-5440: criteria are asked for with --criteria and required then.
 	var criteria []any
+	var criteriaSource string
+	var plannedInEpic any
 	if requirementsListCriteria {
 		list, ok := m["criteria"].([]any)
 		if !ok {
 			return requirementDiscoveryItem{}, fmt.Errorf("the item has no criteria list: an older server answered, which does not serve criteria in the requirement list; upgrade the server or read each requirement with requirements get")
 		}
 		criteria = list
+		// SR-5468: a server that serves criteria serves their markers too.
+		source, ok := m["criteria_source"].(string)
+		if !ok {
+			return requirementDiscoveryItem{}, fmt.Errorf("the item has criteria but no criteria_source: the server does not serve criteria_source yet; update the server")
+		}
+		criteriaSource = source
+		plannedInEpic = m["planned_in_epic"]
 	}
 	for _, forbidden := range []string{"detail_md", "criteria", "relations"} {
 		if forbidden == "criteria" && requirementsListCriteria {
@@ -291,6 +313,7 @@ func decodeRequirementDiscoveryItem(m map[string]any) (requirementDiscoveryItem,
 		WorkStatus: workStatus, Context: context,
 		Title: title, TitleTruncated: titleTruncated, Description: description,
 		DescriptionTruncated: descriptionTruncated, Criteria: criteria,
+		CriteriaSource: criteriaSource, PlannedInEpic: plannedInEpic,
 	}, nil
 }
 
@@ -314,6 +337,8 @@ func writeRequirementDiscoveryJSON(out io.Writer, page requirementDiscoveryPage)
 		}
 		if requirementsListCriteria {
 			row["criteria"] = item.Criteria
+			row["criteria_source"] = item.CriteriaSource
+			row["planned_in_epic"] = item.PlannedInEpic
 		}
 		items = append(items, row)
 	}

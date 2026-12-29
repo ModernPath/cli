@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Reads show in-flight criteria and test links.** `requirements list
+  --criteria --json` and `requirements get` carry `criteria_source`
+  (`published`, `recorded` or `none`) and `planned_in_epic` (the Epic changing
+  the requirement, with role `revises` or `retires`); in text `requirements
+  get` names the Epic and the command that shows its planned criteria. The
+  criteria shown stay the stored ones. `requirements list --criteria` refuses
+  a server that serves criteria without `criteria_source`; `requirements get`
+  prints nothing for the fields against an older server. Each `test_cases`
+  entry of `epics gates review-bundle` lists its `code_traces`, the source
+  files it is linked to with repository key and path. Needs a server with the
+  same change for the new fields (Epic 638, backlog 1974, 1903, 1975).
+- **Open standalone proposals block approval by name.** `epics gates check
+  --phase implementation` reports an `open_standalone_proposal` blocker for
+  each requirement of the plan an open standalone proposal holds: the
+  requirement, the proposal, its generation, who saved it and when, and how to
+  cancel or complete it. Implementation approval with an open proposal now
+  answers 409 `epic_gate_blocked` with that blocker instead of 422 "proposal
+  conflict"; the rare refusal inside approval's lock answers 409
+  `proposal_conflict` with the same fields (Epic 637, backlog 1953).
+- **Planning-field refusals say what is wrong.** A refused `shared_context`
+  lists the unexpected, missing and accepted keys, or names the key whose
+  value is wrong. A refused impact assessment names the item (`items[i]`) and
+  the field, lists the accepted values for a field or `target_type`, and names
+  a finding id an earlier item already uses (Epic 637, backlog 1976).
 - **`constraints link attest` in a linked worktree.** The commit is now the
   HEAD of the linked worktree the command runs in, not the main checkout's, so
   attestations made from a worktree name the code they are about. Another

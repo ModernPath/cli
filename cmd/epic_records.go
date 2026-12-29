@@ -268,7 +268,7 @@ outcome_source, impact_assessment and shared_context only while the Epic is
 PROPOSED. impact_assessment is written whole: findings receive ids when
 missing and contain only target references, description and proposed_action.
 An empty items list or null clears it; unsupported fields or invalid findings
-make the server refuse the edit. shared_context is the whole version-1 object, the only accepted
+make the server refuse the edit, naming the item (items[i]) and the field. shared_context is the whole version-1 object, the only accepted
 shape (the stored default {} cannot be written back); its references and
 accepted_context_revision must equal the stored values (an Epic created by
 the CLI stores [] and 0), so decisions, assumptions and open_questions are

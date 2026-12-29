@@ -138,7 +138,7 @@ func TestSR5439BacklogGetReadsByNumberAndChecksTheAnswer(t *testing.T) {
 // TestCase ecb2e44f-a590-48d9-8aa7-6e7863b145c3
 func TestSR5440RequirementsListCriteriaPrintsCriteriaAndRefusesAnOlderServer(t *testing.T) {
 	item := `{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"system_requirement","system_id":1,"display_ref":"SR-16-1","work_status":"PROPOSED","context":null,"title":"Firewall","title_truncated":false,"description":null,"description_truncated":false`
-	criteria := `,"criteria":[{"id":"22222222-2222-4222-8222-222222222222","position":1,"kind":"criterion","statement":"Blocks","given":null,"when":null,"then":null}]`
+	criteria := `,"criteria":[{"id":"22222222-2222-4222-8222-222222222222","position":1,"kind":"criterion","statement":"Blocks","given":null,"when":null,"then":null}],"criteria_source":"recorded","planned_in_epic":null` // Epic 638 (SR-5468): with criteria the server serves their markers.
 	var got url.Values
 	answer := ""
 	requests := epic627Server(t, func(w http.ResponseWriter, r *http.Request) {
