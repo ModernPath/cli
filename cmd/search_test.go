@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -86,19 +85,6 @@ func TestSearchLimitWording(t *testing.T) {
 	}
 	if !strings.Contains(help, rangeText) {
 		t.Errorf("search help must document the limit range %q", rangeText)
-	}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		body, err := os.ReadFile(path)
-		// The module-only CI checkout contains the embedded guide.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(body), rangeText) {
-			t.Errorf("%s must document the limit range %q", path, rangeText)
-		}
 	}
 }
 

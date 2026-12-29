@@ -8,9 +8,7 @@ package cmd
 //   - TC-AG-C2 (criterion b1bd750e, and the scenario 0a64dcec): what it sends
 //     and what it prints for a dry run, a write, a refusal and --json.
 //   - TC-AG-C3 (criterion 06d41eec): its help and the roadmap group's, the CLI
-//     reference with its refusal table and pass map, and its section of the
-//     CLI guide and of the kit's copy; the guide nowhere says that no agent or
-//     no command records the agreement.
+//     reference with its refusal table and pass map.
 //
 // A test server answers the route, and refuses a request without the bound
 // System's id (4), as the server's routes do. Before the Epic the command does
@@ -21,7 +19,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -414,10 +411,8 @@ func TestAG_C2_RoadmapAgreeSendsThePersonsWordAndPrintsTheAnswer(t *testing.T) {
 	})
 }
 
-const agGuideHeading = "### Record the agreement of the Now plan on a person's word"
-
 // 161e11b4-064c-46c3-a866-e7ad3e42b7b5
-func TestAG_C3_RoadmapAgreeHelpReferenceAndGuide(t *testing.T) {
+func TestAG_C3_RoadmapAgreeHelpAndReference(t *testing.T) {
 	help, err := runRoot(t, "roadmap", "agree", "--help")
 	if err != nil {
 		t.Fatalf("roadmap agree --help: %v\n%s", err, help)
@@ -436,9 +431,6 @@ func TestAG_C3_RoadmapAgreeHelpReferenceAndGuide(t *testing.T) {
 	places := map[string]string{
 		"the help":                    help,
 		"the CLI reference's section": referenceSection(t, renderCLIReference(rootCmd), "modernpath roadmap agree"),
-	}
-	for name, guide := range rvGuides(t) {
-		places[name+"'s section"] = rvGuideSection(guide, agGuideHeading)
 	}
 	for place, text := range places {
 		folded := rvFolded(text)
@@ -504,15 +496,5 @@ func TestAG_C3_RoadmapAgreeHelpReferenceAndGuide(t *testing.T) {
 	}
 	if row := phaseRow(t, loop, "| Modernize a legacy system |"); !strings.Contains(row, "`roadmap agree") {
 		t.Errorf("the pass map's Modernize a legacy system row does not name roadmap agree: %s", row)
-	}
-
-	noAgent := regexp.MustCompile(`(?i)\bno\s+(agent|command)\b[^.]*\brecords?\b[^.]*\bagreement\b`)
-	for name, guide := range rvGuides(t) {
-		if found := noAgent.FindString(rvFolded(guide)); found != "" {
-			t.Errorf("%s still says %q", name, found)
-		}
-		if section := rvFolded(rvGuideSection(guide, agGuideHeading)); !strings.Contains(section, "modernpath roadmap agree") {
-			t.Errorf("%s has no section %q that names the command", name, agGuideHeading)
-		}
 	}
 }

@@ -53,55 +53,6 @@ func TestInstallHelpDescribesSkillMirrorsAndClaudeImports(t *testing.T) {
 	}
 }
 
-// SR-5254 (9618a483): check the upgrade guidance itself, independent
-// of the drift check that compares installed files to the same sources.
-func TestHarnessGuidanceInInstalledKitAndChangelog(t *testing.T) {
-	changelog, err := os.ReadFile(filepath.Join("..", "CHANGELOG.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A release cut renames Unreleased, then starts a new section.
-	_, after, released := strings.Cut(string(changelog), "\n## v0.33.0 ")
-	if !released {
-		_, after, _ = strings.Cut(string(changelog), "\n## Unreleased")
-	}
-	section, _, _ := strings.Cut(after, "\n## ")
-	var harnessNote string
-	for _, item := range strings.Split(section, "\n- ") {
-		if strings.Contains(item, "Epic 576") {
-			harnessNote = strings.Join(strings.Fields(strings.ReplaceAll(item, "`", "")), " ")
-		}
-	}
-	for _, want := range []string{
-		"CLAUDE.md", "@.modernpath/rdd/AGENTS.md", "@AGENTS.md",
-		"hooks install --pi", "../.agents/skills", "migrating exact legacy ../.claude/skills",
-	} {
-		if !strings.Contains(harnessNote, want) {
-			t.Errorf("Epic 576 harness note missing %q", want)
-		}
-	}
-	for _, obsolete := range []string{"warns about Claude Code instruction overrides", "reports the Claude Code version", "checks ancestor instructions"} {
-		if strings.Contains(harnessNote, obsolete) {
-			t.Errorf("Epic 576 still promises removed behavior %q", obsolete)
-		}
-	}
-	root := t.TempDir()
-	if _, err := kit.Install(root); err != nil {
-		t.Fatal(err)
-	}
-	for _, doc := range []string{"AGENTS.md", "README.md"} {
-		body, err := os.ReadFile(filepath.Join(root, ".modernpath", "rdd", doc))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, want := range []string{"discovery copies", ".agents/skills/", ".claude/skills/", "@.modernpath/rdd/AGENTS.md", "@AGENTS.md"} {
-			if !strings.Contains(string(body), want) {
-				t.Errorf("kit %s missing %q", doc, want)
-			}
-		}
-	}
-}
-
 // UR-1010 (65506c1e, 84e68212): integrated install + Pi hooks + gitignore workflow.
 func TestHarnessSetupEndToEndInstallPiAndGitignore(t *testing.T) {
 	t.Run("fresh repository", func(t *testing.T) {

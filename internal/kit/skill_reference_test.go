@@ -97,9 +97,6 @@ func TestNoSkillCitesARetiredProcessFile(t *testing.T) {
 	}
 	checked := 0
 	for _, p := range assetPaths {
-		if strings.HasPrefix(p, "assets/cli-guide/") {
-			continue
-		}
 		if !strings.HasSuffix(p, ".md") && !strings.HasSuffix(p, ".toml") {
 			continue
 		}

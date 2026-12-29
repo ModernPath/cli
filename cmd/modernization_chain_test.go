@@ -4,7 +4,7 @@ package cmd
 // the commit chain of a temporary git repository to the Release's stop commits
 // or the root, 2,000 commits or 8,000,000 bytes, reports a cut chain, refuses a
 // short commit id and, at HEAD, uncommitted changes in a checkout that holds
-// the commit, sends none elsewhere, and its help, the CLI guide and the CLI
+// the commit, sends none elsewhere, and its help and the CLI
 // reference describe the chain (SR-D5-2, criteria 0 and 1).
 //
 // The test builds its repositories under a git configuration pinned here, so
@@ -415,8 +415,6 @@ func TestD5ModernizationRecordWalksTheCommitChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Texts are read before any case changes the folder.
-	guide := modernizationGuideSection(t)
 	pinGit(t)
 
 	merge := buildMergeRepo(t)
@@ -749,27 +747,6 @@ func TestD5ModernizationRecordWalksTheCommitChain(t *testing.T) {
 		}
 		if usage := record.Flags().Lookup("release-id").Usage; !strings.Contains(plainText(usage), "stop commits") {
 			t.Errorf("--release-id help does not say the Release names the walk's stop commits: %q", usage)
-		}
-	})
-
-	t.Run("the CLI guide's section on modernization test history describes the chain", func(t *testing.T) {
-		for _, phrase := range []string{
-			"commit chain",
-			"commit_chain",
-			"git rev-list --topo-order",
-			"2,000 commits",
-			"8,000,000 bytes",
-			"full 40- or 64-character",
-			"lower case",
-			"uncommitted changes to tracked files",
-			"full-depth checkout",
-			"carries no commit chain",
-			"invalid_commit_chain",
-			"cut",
-		} {
-			if !strings.Contains(guide, phrase) {
-				t.Errorf("the CLI guide's section on modernization test history lacks %q", phrase)
-			}
 		}
 	})
 

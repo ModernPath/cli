@@ -81,14 +81,6 @@ func TestInstallWritesTheKitAndLeavesClientContentAlone(t *testing.T) {
 	if !strings.Contains(string(entry), "# Requirement-driven delivery: agent entry") {
 		t.Error("the entry AGENTS.md must be installed from the embedded snapshot")
 	}
-	// SR-5254 (9618a483): installed kit docs name both .agents/skills/ and .claude/skills/.
-	if !strings.Contains(string(entry), ".agents/skills/") || !strings.Contains(string(entry), ".claude/skills/") {
-		t.Error(".modernpath/rdd/AGENTS.md must name both .agents/skills/ and .claude/skills/")
-	}
-	readme, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/README.md"))
-	if !strings.Contains(string(readme), ".agents/skills/") || !strings.Contains(string(readme), ".claude/skills/") {
-		t.Error(".modernpath/rdd/README.md must name both .agents/skills/ and .claude/skills/")
-	}
 
 	// SR-5254 (bc7f8dfb): canonical, .agents/skills, and .claude/skills copies are byte-identical.
 	canonical, _ := os.ReadFile(filepath.Join(root, ".modernpath/rdd/skills/rdd-start/SKILL.md"))

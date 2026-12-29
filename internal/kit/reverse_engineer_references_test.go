@@ -273,16 +273,6 @@ func TestG3_150d7fb9_RequirementQualityReferenceEntryCarriesWhatItHas(t *testing
 	})
 }
 
-// Epic 341 (G3), test case 150d7fb9 (TC-G3-13): the kit's CLI guide, in its
-// sweep paragraph, adds what a requirement has to recorded requirements in a
-// new staged file of reference entries under their stored ids. The phrase is
-// searched in the whole guide, so a reworded paragraph lead does not hide it.
-func TestG3_150d7fb9_CLIGuideSweepAddsWhatItHasByReference(t *testing.T) {
-	g3RequirePlainPhrases(t, "cli.md", embeddedCLIGuide(t), []string{
-		"in a new staged file of such entries under their stored ids, never by editing a recorded file and never with new UUIDs",
-	})
-}
-
 func TestRecordingExistingBehaviorKeepsRetiredGatesOut(t *testing.T) {
 	requirePhrases(t, "SKILL.md", speedRuleText(t, reverseEngineerSkillDir+"SKILL.md"), []string{
 		"capture source snapshots", "clean checkouts", "coverage gates", "as-built acceptance before recording",

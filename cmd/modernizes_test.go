@@ -7,8 +7,6 @@ package cmd
 //     in-place verifies exception, and `traces list --help` names modernizes
 //     among the relations (`traces list --relation modernizes` sends the
 //     relation: a guard);
-//   - the CLI guide, as the kit embeds it, says what a modernizes trace is and
-//     which rule admits it;
 //   - `roadmap apply`, with or without --dry-run, prints a held row of a
 //     refused set_selection with its title, its holder, the person who
 //     approved it and who can act, unless the row says move and the
@@ -30,7 +28,6 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -39,8 +36,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/modernpath/cli/internal/kit"
 )
 
 // c1FoldedText folds whitespace and strips code marks, so a phrase may wrap or
@@ -204,22 +199,6 @@ func TestC1_84b06f8f_TraceListNamesAndSendsTheModernizesRelation(t *testing.T) {
 	}
 	if !strings.Contains(c1FoldedText(out), "modernizes") {
 		t.Errorf("traces list --help does not name modernizes among the relations:\n%s", out)
-	}
-}
-
-func TestC1_84b06f8f_CLIGuideDescribesTheModernizesTrace(t *testing.T) {
-	guide, err := fs.ReadFile(kit.Assets(), "assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := c1FoldedText(string(guide))
-	for _, sentence := range []string{
-		"A modernizes trace links a new requirement to the legacy requirement it modernizes in another System.",
-		"The platform admits it only for a legacy requirement that a keep or change decision of the Epic's own Initiative names; reverse engineering never records it.",
-	} {
-		if !strings.Contains(text, sentence) {
-			t.Errorf("the CLI guide the kit embeds is missing the sentence %q", sentence)
-		}
 	}
 }
 

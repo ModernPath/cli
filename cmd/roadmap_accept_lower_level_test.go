@@ -22,7 +22,6 @@ package cmd
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -38,8 +37,7 @@ const h2AcceptFile = `{"line_id":"` + d2ProofInitiative + `","requirement_kind":
  "requirement_id":"a3a3a3a3-3333-4333-8333-333333333333","reached_level":"screens_compared","expected_level":"compared",
  "words":"` + h2AcceptWords + `","source":"USER:2026-11-22:` + h2AcceptWords + `"}`
 
-// h2AcceptFlags are the person-facing sentences the help, the reference and the
-// CLI guide give.
+// h2AcceptRule describes the consent required by roadmap accept-lower-level.
 var h2AcceptRule = []string{
 	"An agent records an acceptance only on the person's explicit word",
 	"with the person's own words as the USER: source and as the words",
@@ -186,7 +184,7 @@ func TestRoadmapAcceptLowerLevelJSONWritesTheServersAnswer(t *testing.T) {
 }
 
 // 67e0b33c-1077-4836-9cc0-4e216a85b5fe
-func TestRoadmapAcceptLowerLevelHelpReferenceAndGuideSayThePersonsOwnWords(t *testing.T) {
+func TestRoadmapAcceptLowerLevelHelpAndReferenceSayThePersonsOwnWords(t *testing.T) {
 	requireRule := func(t *testing.T, what, text string) {
 		t.Helper()
 		plain := g3Plain(text)
@@ -212,14 +210,4 @@ func TestRoadmapAcceptLowerLevelHelpReferenceAndGuideSayThePersonsOwnWords(t *te
 		t.Fatalf("the CLI reference has no section for roadmap accept-lower-level")
 	}
 	requireRule(t, "the CLI reference's section", referenceSection(t, ref, "modernpath roadmap accept-lower-level"))
-
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section := d2GuideSection(string(guide), "roadmap accept-lower-level")
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section that runs modernpath roadmap accept-lower-level")
-	}
-	requireRule(t, "the CLI guide's section", section)
 }

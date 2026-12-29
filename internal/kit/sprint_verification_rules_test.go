@@ -235,30 +235,4 @@ func TestInstructionFilesAndCliReferenceNameTheVerificationRoles(t *testing.T) {
 			t.Errorf("the Epic completion row does not begin %q: %.200s", want, review)
 		}
 	})
-	t.Run("cli-guide/cli.md", func(t *testing.T) {
-		text := sprintRuleText(t, "assets/cli-guide/cli.md")
-		requireSprintPhrases(t, "cli-guide/cli.md", text, []string{
-			"After implementation, run the focused checks and the Epic's minimal tests and record",
-		})
-		forbidSprintPhrases(t, "cli-guide/cli.md", text, []string{
-			"run focused and proportional checks",
-		})
-	})
-	t.Run("docs/cli.md", func(t *testing.T) {
-		// The guide's source lies outside the Go module, so it is absent from an exported CLI repository.
-		body, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "cli.md"))
-		if os.IsNotExist(err) {
-			t.Skip("docs/cli.md is outside this checkout")
-		}
-		if err != nil {
-			t.Fatalf("read docs/cli.md: %v", err)
-		}
-		text := foldBuildRecordText(string(body))
-		requireSprintPhrases(t, "docs/cli.md", text, []string{
-			"After implementation, run the focused checks and the Epic's minimal tests and record",
-		})
-		forbidSprintPhrases(t, "docs/cli.md", text, []string{
-			"run focused and proportional checks",
-		})
-	})
 }

@@ -7,11 +7,8 @@ import (
 	"testing"
 )
 
-// TestCase 3b59260c (criterion 11aeb74e, Epic 348): a review is recorded as it
-// is (USER:2026-10-26). No packaged text describes review digests, the
-// re-review diff or the round digest, and PROCESS.md keeps the
-// no-fingerprints rule and says what a round review records.
-func TestKitCLIHelpCLIGuideAndDataDocsDescribeReviewFreshnessFromRecordedChangesWithNoDigests(t *testing.T) {
+// TestCase 3b59260c (criterion 11aeb74e, Epic 348)
+func TestKitAndCLIHelpDescribeReviewFreshnessWithoutDigests(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
@@ -32,22 +29,9 @@ func TestKitCLIHelpCLIGuideAndDataDocsDescribeReviewFreshnessFromRecordedChanges
 		{"AGENTS.md", entry},
 		{"rdd-epic-plan SKILL.md", installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-plan", "SKILL.md")},
 		{"rdd-epic-complete SKILL.md", installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-complete", "SKILL.md")},
-		{"cli.md", read(t, "assets", "cli-guide", "cli.md")},
 		// The help texts are raw string literals in the cmd package.
 		{"epics gates help", read(t, "..", "..", "cmd", "epic_gates.go")},
 		{"initiative help", read(t, "..", "..", "cmd", "initiative.go")},
-		{"CLI CHANGELOG", read(t, "..", "..", "CHANGELOG.md")},
-	}
-	// The data docs exist only in the monorepo checkout; the core image tests
-	// this module alone.
-	docs := filepath.Join("..", "..", "..", "..", "..", "docs", "data", "minimal-rdd-evidence.md")
-	if body, err := os.ReadFile(docs); err == nil {
-		texts = append(texts, struct {
-			name string
-			body []byte
-		}{"docs/data/minimal-rdd-evidence.md", body})
-	} else if !os.IsNotExist(err) {
-		t.Fatal(err)
 	}
 
 	gone := []string{

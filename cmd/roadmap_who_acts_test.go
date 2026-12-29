@@ -5,7 +5,7 @@ package cmd
 // proof print what an Initiative waits for": roadmap show, with and without
 // --readiness, prints the two constraint review steps in the Initiative
 // page's words, names the person a waiting item carries in place of its
-// turn's words, and its help and both guide copies say so. A guard checks that
+// turn's words, and its help says so. A guard checks that
 // with --readiness the count of blockers counts the lines it prints, one per
 // blocker of the read, as the Release page and the close page count them.
 //
@@ -14,7 +14,6 @@ package cmd
 // holder is named, so these assertions fail on the printed lines.
 
 import (
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -100,7 +99,7 @@ func TestWhoActs_Guard_ReadinessCountsTheLinesItPrints(t *testing.T) {
 	}
 }
 
-// waSentences are what roadmap show's help and its guide section say of the
+// waSentences are what roadmap show's help says of the
 // two steps and of the person named.
 var waSentences = []*regexp.Regexp{
 	regexp.MustCompile(`Constraint\s+review\s+not\s+recorded\s+yet`),
@@ -111,7 +110,7 @@ var waSentences = []*regexp.Regexp{
 	regexp.MustCompile(`Being\s+built` + "`?" + `,\s+with\s+the\s+name\s+of\s+the\s+one\s+person`),
 }
 
-func TestWhoActs_TheHelpAndTheGuideSayTheStepsAndThePerson(t *testing.T) {
+func TestWhoActs_HelpSaysTheStepsAndThePerson(t *testing.T) {
 	out, err := runRoot(t, "roadmap", "show", "--help")
 	if err != nil {
 		t.Fatalf("roadmap show --help: %v", err)
@@ -119,22 +118,6 @@ func TestWhoActs_TheHelpAndTheGuideSayTheStepsAndThePerson(t *testing.T) {
 	for _, sentence := range waSentences {
 		if !sentence.MatchString(out) {
 			t.Errorf("roadmap show --help does not say %s", sentence)
-		}
-	}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		raw, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		section := ymaGuideSection(t, string(raw), "Read the Roadmap and apply a Roadmap plan")
-		for _, sentence := range waSentences {
-			if !sentence.MatchString(section) {
-				t.Errorf("%s does not say %s", path, sentence)
-			}
 		}
 	}
 }

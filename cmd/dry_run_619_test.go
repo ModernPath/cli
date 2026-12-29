@@ -107,22 +107,7 @@ func TestRequirementsUpdateDryRunPrintsTheSummaryAndTheDigestToWriteWith(t *test
 }
 
 // TestCase 2effe4ed-a28c-4565-9833-699e319ffda0, criterion 776bb800 (SR-5336):
-// "requirements update sends --digest and its help, guide and refusal name the dry run".
-func TestRequirementsUpdateSendsDigestAndItsHelpGuideAndRefusalNameTheDryRun(t *testing.T) {
-	// The workspace helpers change the working folder; read the guides first.
-	guides := map[string]string{}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		body, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; the core image tests the module
-		// alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		guides[path] = string(body)
-	}
+func TestRequirementsUpdateSendsDigestAndItsHelpAndRefusalNameTheDryRun(t *testing.T) {
 	var sent map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&sent)
@@ -165,21 +150,14 @@ func TestRequirementsUpdateSendsDigestAndItsHelpGuideAndRefusalNameTheDryRun(t *
 		}
 	}
 
-	// Help and both copies of the CLI guide: --dry-run first, then --digest.
 	help, err := runRoot(t, "requirements", "update", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs := map[string]string{"requirements update --help": help}
-	for path, body := range guides {
-		docs[path] = body
-	}
-	for name, text := range docs {
-		normalized := strings.Join(strings.Fields(text), " ")
-		for _, want := range []string{"needs --dry-run first and then --digest", "--digest", "dry_run_required", "dry_run_outdated", "requirements update SR-12-0 --dry-run --file edit.json"} {
-			if !strings.Contains(normalized, want) {
-				t.Errorf("%s does not say %q", name, want)
-			}
+	normalized := strings.Join(strings.Fields(help), " ")
+	for _, want := range []string{"needs --dry-run first and then --digest", "--digest", "dry_run_required", "dry_run_outdated", "requirements update SR-12-0 --dry-run --file edit.json"} {
+		if !strings.Contains(normalized, want) {
+			t.Errorf("requirements update --help does not say %q", want)
 		}
 	}
 }

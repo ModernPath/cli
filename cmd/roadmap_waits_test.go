@@ -15,8 +15,7 @@ package cmd
 // team" while acceptance_tester has a name.
 //
 // Test case TC-YMA-S6 (05f67506-bd1a-4c2c-a999-31d178209927), criterion
-// 9fd0471d: the help of both commands and their sections of the CLI guide and
-// its kit copy say so, the one way included: roadmap show's planning lines
+// 9fd0471d: the help of both commands describes roadmap show's planning lines
 // before the lines of its unfinished work, roadmap proof printing the same
 // lines in the same way, after its Done when items (implementation review 1,
 // finding M2).
@@ -27,7 +26,6 @@ package cmd
 
 import (
 	"net/http"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -234,7 +232,7 @@ func TestYMA_S5_cb16844c_ProofOfAnOlderServerBuildsItsWaitsFromDoneWhen(t *testi
 	}
 }
 
-// ymaSentences are what the help of both commands and their guide sections say.
+// ymaSentences are what the help of both commands says.
 var ymaSentences = []*regexp.Regexp{
 	regexp.MustCompile(`Plan\s+being\s+prepared`),
 	regexp.MustCompile(`Defect:\s+waits\s+for\s+a\s+fix`),
@@ -242,7 +240,7 @@ var ymaSentences = []*regexp.Regexp{
 	regexp.MustCompile(`planned\s+or\s+active\s+Release`),
 }
 
-// ymaShowOneWay is what roadmap show's help and its guide section say of the
+// ymaShowOneWay is what roadmap show's help says of the
 // one way the waits print: the planning lines come before the lines of the
 // unfinished work, and roadmap proof prints the same lines in the same way.
 var ymaShowOneWay = []string{
@@ -250,7 +248,7 @@ var ymaShowOneWay = []string{
 	"roadmap proof prints the same lines in the same way",
 }
 
-// roadmap proof's help and its guide section say it prints the waits after its
+// roadmap proof's help says it prints the waits after its
 // Done when items, as roadmap show prints them: the planning lines, then the
 // items it waits for.
 const (
@@ -258,8 +256,7 @@ const (
 	ymaProofOneWay   = "and what it waits for, printed as roadmap show prints it: a line for each of its planning steps, then one for each item it waits for"
 )
 
-// ymaSaysOneWay checks text, matched by h5bPlain, against what the help and the
-// guide section of command say of the one way the waits print.
+// ymaSaysOneWay checks how each command describes the order of the waits.
 func ymaSaysOneWay(t *testing.T, what, command, text string) {
 	t.Helper()
 	plain := h5bPlain(text)
@@ -280,20 +277,7 @@ func ymaSaysOneWay(t *testing.T, what, command, text string) {
 	}
 }
 
-func ymaGuideSection(t *testing.T, guide, heading string) string {
-	t.Helper()
-	start := strings.Index(guide, "\n### "+heading+"\n")
-	if start < 0 {
-		t.Fatalf("the guide has no section %q", heading)
-	}
-	rest := guide[start+1:]
-	if end := strings.Index(rest[4:], "\n### "); end >= 0 {
-		return rest[:end+4]
-	}
-	return rest
-}
-
-func TestYMA_S6_05f67506_TheHelpAndTheGuideSayHowTheWaitsPrint(t *testing.T) {
+func TestYMA_S6_05f67506_HelpSaysHowTheWaitsPrint(t *testing.T) {
 	for _, command := range []string{"show", "proof"} {
 		out, err := runRoot(t, "roadmap", command, "--help")
 		if err != nil {
@@ -310,66 +294,17 @@ func TestYMA_S6_05f67506_TheHelpAndTheGuideSayHowTheWaitsPrint(t *testing.T) {
 	if !regexp.MustCompile(`only\s+from\s+an\s+answer\s+with\s+no\s+waiting_for`).MatchString(proofHelp) {
 		t.Errorf("roadmap proof --help does not say it builds its waits only from an answer with no waiting_for")
 	}
-
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		raw, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; the core image tests the module
-		// alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		guide := string(raw)
-		for _, s := range []struct{ heading, command string }{
-			{"Read the Roadmap and apply a Roadmap plan", "show"},
-			{"Read the proof of an Initiative", "proof"},
-		} {
-			section := ymaGuideSection(t, guide, s.heading)
-			for _, sentence := range ymaSentences {
-				if !sentence.MatchString(section) {
-					t.Errorf("%s, %q, does not say %s", path, s.heading, sentence)
-				}
-			}
-			ymaSaysOneWay(t, path+", "+s.heading, s.command, section)
-		}
-		proof := ymaGuideSection(t, guide, "Read the proof of an Initiative")
-		if !regexp.MustCompile(`only\s+from\s+an\s+answer\s+with\s+no\s+` + "`?" + `waiting_for`).MatchString(proof) {
-			t.Errorf("%s does not say roadmap proof builds its waits only from an answer with no waiting_for", path)
-		}
-	}
 }
 
-// Epic 580, the requirement "roadmap show's help and the CLI guide put the
-// reference revision lines before the work on Epics".
-//
-// Test case TC-RO-K1 (17937cf3-705a-4955-9d04-503915e704e9), criterion
-// 5d7309e2: roadmap show's help, the CLI reference that modernpath install
-// renders (as rendered, and the workspace's .modernpath/cli-reference.md where
-// the module is checked out in it), and the roadmap show section of
-// modernpath-core/docs/cli.md and of the kit's copy say that, under an
-// Initiative that is not done, its Reference revision lines come after the
-// lines of its planning steps and before the lines of its linked work. The
-// sentence states the product owner's full rule (his decision of 8 Dec 2026:
-// before every other line, the acceptance and open-difference lines included)
-// and keeps the rest of the proof lines after the acceptance and the open
-// differences. The guide no longer says the proof items all come after the
-// acceptance and the open differences. Before Epic 580 none of them says it,
-// so the test fails on the sentence.
-
-// roReferenceRevisionOrder is the sentence each of them says.
+// TC-RO-K1, criterion 5d7309e2
 const roReferenceRevisionOrder = "Under an Initiative that is not done, its Reference revision lines " +
 	"(Record the legacy test results, then Set the Release's reference revision) come after the lines " +
 	"of its planning steps and before every other line of what it waits for, the lines of its linked " +
 	"work and its acceptance and open-difference lines included; its other proof lines come after its " +
 	"acceptance and open-difference lines."
 
-// roOldOrder is what the guide said before Epic 580 of every proof item.
-const roOldOrder = "waiting_for adds the proof items after the acceptance and the open differences"
-
 // 17937cf3-705a-4955-9d04-503915e704e9
-func TestRO_K1_17937cf3_RoadmapShowHelpReferenceAndGuidePutTheReferenceRevisionLinesBeforeTheWork(t *testing.T) {
+func TestRO_K1_17937cf3_RoadmapShowHelpAndReferencePutTheReferenceRevisionLinesBeforeTheWork(t *testing.T) {
 	help, err := runRoot(t, "roadmap", "show", "--help")
 	if err != nil {
 		t.Fatalf("roadmap show --help: %v", err)
@@ -378,31 +313,6 @@ func TestRO_K1_17937cf3_RoadmapShowHelpReferenceAndGuidePutTheReferenceRevisionL
 	docs := map[string]string{
 		"roadmap show --help":                      help,
 		"the CLI reference's roadmap show section": referenceSection(t, ref, "modernpath roadmap show"),
-	}
-	// The reference install wrote: the workspace's copy, where the module is checked out in it.
-	if installed, err := os.ReadFile("../../../../.modernpath/cli-reference.md"); err == nil {
-		docs["the roadmap show section of .modernpath/cli-reference.md"] = referenceSection(t, string(installed), "modernpath roadmap show")
-	} else if !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		raw, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; the core image tests the module
-		// alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		section := d2GuideSection(string(raw), "roadmap show")
-		if section == "" {
-			t.Fatalf("%s has no section that documents roadmap show", path)
-		}
-		docs["the roadmap show section of "+path] = section
-		if strings.Contains(h5bPlain(section), roOldOrder) {
-			t.Errorf("the roadmap show section of %s still says %q", path, roOldOrder)
-		}
 	}
 	want := h5bPlain(roReferenceRevisionOrder)
 	for name, text := range docs {

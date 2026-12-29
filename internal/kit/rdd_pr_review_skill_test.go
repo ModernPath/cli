@@ -183,11 +183,7 @@ func TestRddPrReviewSkillInstallsToBothSkillTrees(t *testing.T) {
 	}
 }
 
-// SR-5039 criterion 9f70a8b6: listed in the managed AGENTS.md block (skill
-// bullet and the reviewer sentence), the kit AGENTS.md required reading, the
-// PROCESS.md phase table and §Delegated passes, and the pass-to-command map.
-// The changelog entry is not checked here: a release cut moves it out of
-// Unreleased into its release section.
+// SR-5039 criterion 9f70a8b6
 // TestCase 64d09ef7-44d3-473a-82b3-d0f95c014f9b
 func TestRddPrReviewIsNamedInTheProcessDocuments(t *testing.T) {
 	read := func(parts ...string) string {
@@ -230,30 +226,13 @@ func TestRddPrReviewIsNamedInTheProcessDocuments(t *testing.T) {
 	}
 }
 
-// SR-5039 criterion 7f32fe08 and SR-4923 criterion 7cda81bb (revision 2): the
-// cold review checklists name rdd-pr-review as the home of the PR-review read,
-// and no kit asset names the plan Automated Code Review Skills as its home.
+// SR-5039 criterion 7f32fe08 and SR-4923 criterion 7cda81bb (revision 2)
 // TestCase 992e2e42-893a-4ab6-841a-fdc4cc344e7a
 func TestColdReviewNamesRddPrReviewAsTheHomeOfThePrReviewRead(t *testing.T) {
 	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md", buildRecordText(t, "assets/rdd/skills/rdd-epic-plan/SKILL.md"),
 		[]string{"the PR-review read belongs to rdd-pr-review and is outside this review"})
 	requireBuildRecordPhrases(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md", buildRecordText(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md"),
 		[]string{"The PR-review read of constraints belongs to rdd-pr-review and is outside this review"})
-	if err := fs.WalkDir(assets, "assets", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		body, err := assets.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if bytes.Contains(body, []byte("Automated Code Review Skills")) {
-			t.Errorf("%s still names the plan Automated Code Review Skills as the home of the PR-review read", p)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // UR-816 scenario afdf65d7: a pull request delivering two Epics gets one

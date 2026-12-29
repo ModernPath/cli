@@ -18,7 +18,7 @@ const (
 )
 
 // S1 — install writes skills without creating .claude/agents or .codex/agents,
-// and retires legacy agent definitions in both normal and store-backed repos.
+// and retires legacy agent definitions.
 func TestInstallSkipsAgentsAndRetiresLegacyAgentDefinitions(t *testing.T) {
 	legacyPaths := []string{
 		".claude/agents/rdd-cold-reviewer.md",
@@ -59,21 +59,6 @@ func TestInstallSkipsAgentsAndRetiresLegacyAgentDefinitions(t *testing.T) {
 	completeText := string(installedKitFile(t, root, ".modernpath", "rdd", "skills", "rdd-epic-complete", "SKILL.md"))
 	if !strings.Contains(completeText, "### Implementation review checklist") {
 		t.Fatal("rdd-epic-complete/SKILL.md missing folded Implementation review checklist")
-	}
-
-	// Store-backed too: the skills and checklists install in both modes.
-	storeBacked := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(storeBacked, "process"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(storeBacked, "process", "store-backed.md"), []byte("# Store-backed declaration\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Install(storeBacked); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(storeBacked, planSkillTarget)); err != nil {
-		t.Fatalf("a store-backed workspace gets the skills too: %v", err)
 	}
 }
 

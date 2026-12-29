@@ -405,22 +405,7 @@ func TestRequirementUpdateForwardsNullableCriterionTextFromFile(t *testing.T) {
 
 // SR-5401 (Epic 623), criterion f43d8976:
 // TestCase d67cf54d-8c7d-4cb7-b057-f8e073891692
-func TestRequirementsUpdateHelpAndGuideDescribeAddModeAndItsRefusals(t *testing.T) {
-	// The workspace helpers change the working folder; read the guides first.
-	guides := map[string]string{}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		body, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; the core image tests the module
-		// alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		guides[path] = string(body)
-	}
-
+func TestRequirementsUpdateAddModeRefusalsAndHelp(t *testing.T) {
 	// The add keys reach the server unchanged.
 	input := `{"add_criteria":[{"statement":"C holds","position":3}],"add_traces":[{"source_type":"test_case","source_id":"22222222-2222-4222-8222-222222222222","target_type":"criterion","target_id":"33333333-3333-4333-8333-333333333333","link_kind":"verifies"}]}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -476,21 +461,15 @@ func TestRequirementsUpdateHelpAndGuideDescribeAddModeAndItsRefusals(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs := map[string]string{"requirements update --help": help}
-	for path, body := range guides {
-		docs[path] = body
-	}
-	for name, text := range docs {
-		normalized := strings.Join(strings.Fields(text), " ")
-		for _, want := range []string{
-			"add_criteria", "add_traces",
-			"Add mode never retires or removes and needs no digest",
-			"criteria and traces replace their lists",
-			"criterion_exists", "trace_exists",
-		} {
-			if !strings.Contains(normalized, want) {
-				t.Errorf("%s does not say %q", name, want)
-			}
+	normalized := strings.Join(strings.Fields(help), " ")
+	for _, want := range []string{
+		"add_criteria", "add_traces",
+		"Add mode never retires or removes and needs no digest",
+		"criteria and traces replace their lists",
+		"criterion_exists", "trace_exists",
+	} {
+		if !strings.Contains(normalized, want) {
+			t.Errorf("requirements update --help does not say %q", want)
 		}
 	}
 }

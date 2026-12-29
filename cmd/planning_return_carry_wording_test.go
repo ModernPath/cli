@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,15 +10,14 @@ import (
 
 // SR-5329
 func TestPlanningReturnDiscardsOnlyPendingResults(t *testing.T) {
-	for _, path := range []string{"assets/rdd/skills/rdd-epic-plan/SKILL.md", "assets/cli-guide/cli.md"} {
-		body, err := fs.ReadFile(kit.Assets(), path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text := strings.Join(strings.Fields(string(body)), " ")
-		if !strings.Contains(text, "discards pending results") || !strings.Contains(text, "retest every required TestCase") {
-			t.Errorf("%s must explain the discarded approval's results and fresh verification", path)
-		}
+	const path = "assets/rdd/skills/rdd-epic-plan/SKILL.md"
+	body, err := fs.ReadFile(kit.Assets(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(body)), " ")
+	if !strings.Contains(text, "discards pending results") || !strings.Contains(text, "retest every required TestCase") {
+		t.Errorf("%s must explain the discarded approval's results and fresh verification", path)
 	}
 	help := epicPlanOperationHelp["return-to-planning"]
 	if !strings.Contains(help, "discards pending results") || !strings.Contains(help, "retest every required TestCase") {
@@ -28,23 +25,9 @@ func TestPlanningReturnDiscardsOnlyPendingResults(t *testing.T) {
 	}
 }
 
-// TestCase 5d479343 (criterion a17434d0, Epics 348 and 353): "return-to-planning help,
-// CLI reference, reference loop and PROCESS.md state the decision and RED carry
-// rules and that the plan review is renewed".
-func TestReturnToPlanningHelpCLIReferenceReferenceLoopAndPROCESSMdStateTheCarryRulesAndTheRenamedOrNewTestCaseRule(t *testing.T) {
-	read := func(t *testing.T, path string) string {
-		t.Helper()
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(body)
-	}
+// TestCase 5d479343 (criterion a17434d0, Epics 348 and 353)
+func TestReturnToPlanningHelpAndSkillStateTheCarryRules(t *testing.T) {
 	asset, err := fs.ReadFile(kit.Assets(), "assets/rdd/skills/rdd-epic-plan/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	guide, err := fs.ReadFile(kit.Assets(), "assets/cli-guide/cli.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +36,6 @@ func TestReturnToPlanningHelpCLIReferenceReferenceLoopAndPROCESSMdStateTheCarryR
 		{"return-to-planning help", epicPlanOperationHelp["return-to-planning"]},
 		{"rendered CLI reference", renderCLIReference(rootCmd)},
 		{"kit asset internal/kit/assets/rdd/skills/rdd-epic-plan/SKILL.md", string(asset)},
-		{"kit asset internal/kit/assets/cli-guide/cli.md", string(guide)},
 	}
 	for _, link := range []string{"[AGENTS.md](rdd/AGENTS.md)", "[rdd-epic-plan](rdd/skills/rdd-epic-plan/SKILL.md)", "--carry-decision <decision-id>"} {
 		if !strings.Contains(referenceLoop, link) {
@@ -67,15 +49,6 @@ func TestReturnToPlanningHelpCLIReferenceReferenceLoopAndPROCESSMdStateTheCarryR
 				t.Errorf("%s must state %q", document.name, phrase)
 			}
 		}
-	}
-	// The installed copies exist only in the monorepo checkout; a module built
-	// alone (the core image's go test stage) has the documents above.
-	installed := filepath.Join("..", "..", "..", "..", ".modernpath")
-	if _, err := os.Stat(filepath.Join(installed, "rdd", "skills", "rdd-epic-plan", "SKILL.md")); err == nil {
-		documents = append(documents,
-			struct{ name, text string }{"installed .modernpath/rdd/skills/rdd-epic-plan/SKILL.md", read(t, filepath.Join(installed, "rdd", "skills", "rdd-epic-plan", "SKILL.md"))},
-			struct{ name, text string }{"installed .modernpath/cli-reference.md", read(t, filepath.Join(installed, "cli-reference.md"))},
-		)
 	}
 	required := []struct {
 		rule    string

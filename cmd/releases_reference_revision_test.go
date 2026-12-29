@@ -15,10 +15,7 @@ package cmd
 // Epic 572, revision 5: every write carries the digest its dry run printed
 // (--digest), and --confirm is no flag of the command.
 //   - TC-RV-C3 (criterion 786c855c): its help, the CLI reference with its
-//     refusal table and pass map, and its section of the CLI guide.
-//   - TC-RV-K1 (criterion ad454e82): the CLI guide names the command where it
-//     says who chooses the reference revision, and nowhere says that no
-//     command chooses it.
+//     refusal table and pass map.
 //
 // Small change after Epic 572: the dry run needs none of --words, --reason,
 // --agent and --digest, as roadmap agree's does. Criteria de343311, 7b899785
@@ -695,52 +692,8 @@ func rvFolded(text string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(text, "`", "")), " ")
 }
 
-// rvGuideSection is the guide's section under the heading, up to the next
-// heading of the same level or above.
-func rvGuideSection(guide, heading string) string {
-	lines := strings.Split(guide, "\n")
-	level := strings.Index(heading, " ")
-	for i, line := range lines {
-		if line != heading {
-			continue
-		}
-		end := len(lines)
-		for j := i + 1; j < len(lines); j++ {
-			if m := regexp.MustCompile(`^(#{1,6})\s`).FindStringSubmatch(lines[j]); m != nil && len(m[1]) <= level {
-				end = j
-				break
-			}
-		}
-		return strings.Join(lines[i:end], "\n")
-	}
-	return ""
-}
-
-func rvGuides(t *testing.T) map[string]string {
-	t.Helper()
-	guides := map[string]string{}
-	for name, path := range map[string]string{
-		"modernpath-core/docs/cli.md": "../../../docs/cli.md",
-		"the kit's copy of the guide": "../internal/kit/assets/cli-guide/cli.md",
-	} {
-		data, err := os.ReadFile(filepath.Clean(path))
-		// docs/cli.md lies outside this module; the core image tests the
-		// module alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		guides[name] = string(data)
-	}
-	return guides
-}
-
-const rvGuideHeading = "### Set the reference revision on a person's word"
-
 // 08c9796c-fdf2-4c22-b299-72f90b3aadcb
-func TestRV_C3_SetReferenceRevisionHelpReferenceAndGuide(t *testing.T) {
+func TestRV_C3_SetReferenceRevisionHelpAndReference(t *testing.T) {
 	help, err := runRoot(t, "releases", "set-reference-revision", "--help")
 	if err != nil {
 		t.Fatalf("releases set-reference-revision --help: %v\n%s", err, help)
@@ -751,9 +704,6 @@ func TestRV_C3_SetReferenceRevisionHelpReferenceAndGuide(t *testing.T) {
 	places := map[string]string{
 		"the help":                    help,
 		"the CLI reference's section": referenceSection(t, renderCLIReference(rootCmd), "modernpath releases set-reference-revision"),
-	}
-	for name, guide := range rvGuides(t) {
-		places[name+"'s section"] = rvGuideSection(guide, rvGuideHeading)
 	}
 	for place, text := range places {
 		folded := rvFolded(text)
@@ -871,23 +821,5 @@ func TestRV_C3_SetReferenceRevisionHelpReferenceAndGuide(t *testing.T) {
 	if row := phaseRow(t, loop, "| Modernize a legacy system |"); !strings.Contains(row, "without `--dry-run` with `--digest <the digest the dry run printed>`") ||
 		strings.Contains(row, "--confirm") {
 		t.Errorf("the pass map's Modernize a legacy system row must give the write with --digest and no --confirm: %s", row)
-	}
-}
-
-// e1f6e1b3-fe99-4370-b5e8-67ee9956284a
-func TestRV_K1_CLIGuideNamesTheCommandWhereItSaysWhoChooses(t *testing.T) {
-	noCommand := regexp.MustCompile(`(?i)no\s+command\s+(can\s+)?chooses?\b`)
-	for name, guide := range rvGuides(t) {
-		if found := noCommand.FindString(guide); found != "" {
-			t.Errorf("%s still says %q", name, found)
-		}
-		roadmapShow := rvFolded(d2GuideSection(guide, "roadmap show --readiness"))
-		if !strings.Contains(roadmapShow, "a person chooses the reference revision on the Release page's Modernization tab, or an agent records their choice with modernpath releases set-reference-revision") {
-			t.Errorf("%s: the roadmap show section does not name the command where it says who chooses the reference revision", name)
-		}
-		section := rvFolded(rvGuideSection(guide, rvGuideHeading))
-		if !strings.Contains(section, "modernpath releases set-reference-revision") {
-			t.Errorf("%s has no section %q that names the command", name, rvGuideHeading)
-		}
 	}
 }

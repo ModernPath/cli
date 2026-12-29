@@ -482,42 +482,25 @@ func TestPlanningReturnHistoryDoesNotClaimPlanContentChanged(t *testing.T) {
 	}
 }
 
-// Epic 342: the plan help and both copies of the CLI guide describe
-// remove_traces and that a trace left out of a plan is kept. The check-ID rule
-// by name is retired (SR-4371-2, SR-4372-3; Epic 617 criterion 5ed3311a).
-func TestEpicsPlanHelpAndCLIGuideDescribeRemoveTracesKeptTracesAndCheckIDsKeptByName(t *testing.T) {
+// SR-4371-2, SR-4372-3, criterion 5ed3311a
+func TestEpicsPlanHelpDescribesTraceRetention(t *testing.T) {
 	help, err := runRoot(t, "epics", "plan", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs := map[string]string{"epics plan --help": help}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		body, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; the core image tests the module
-		// alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
+	normalized := strings.ToLower(strings.Join(strings.Fields(help), " "))
+	for _, want := range []string{"remove_traces", "left out", "is kept", "planning gate"} {
+		if !strings.Contains(normalized, want) {
+			t.Errorf("epics plan --help does not say %q", want)
 		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		docs[path] = string(body)
 	}
-	for name, text := range docs {
-		normalized := strings.ToLower(strings.Join(strings.Fields(text), " "))
-		for _, want := range []string{"remove_traces", "left out", "is kept", "planning gate"} {
-			if !strings.Contains(normalized, want) {
-				t.Errorf("%s does not say %q", name, want)
-			}
-		}
-		for _, obsolete := range []string{
-			"traces left out that existed at approval are removed at completion",
-			"a new check id is assigned on save",
-			"keeps its id by name",
-		} {
-			if strings.Contains(normalized, obsolete) {
-				t.Errorf("%s still says %q", name, obsolete)
-			}
+	for _, obsolete := range []string{
+		"traces left out that existed at approval are removed at completion",
+		"a new check id is assigned on save",
+		"keeps its id by name",
+	} {
+		if strings.Contains(normalized, obsolete) {
+			t.Errorf("epics plan --help still says %q", obsolete)
 		}
 	}
 }

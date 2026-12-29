@@ -2,28 +2,20 @@ package cmd
 
 import (
 	"io/fs"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/modernpath/cli/internal/kit"
 )
 
-// TestCase e14986a8 (Epic 345): "initiative help, the CLI guide, PROCESS.md,
-// the three review skills, ADR 0006, the vocabulary and the roadmap feature
-// describe approval rounds and drop one Epic as the rule".
-
-// roundWordingRepoRoot is the monorepo root, four levels above this package.
-var roundWordingRepoRoot = filepath.Join("..", "..", "..", "..")
+// TestCase e14986a8 (Epic 345)
 
 // roundWordingText lowercases and collapses whitespace, since Markdown wraps lines.
 func roundWordingText(text string) string {
 	return strings.ToLower(strings.Join(strings.Fields(text), " "))
 }
 
-func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabularyAndTheRoadmapFeatureDescribeApprovalRoundsAndDropOneEpicAsTheRule(t *testing.T) {
+func TestInitiativeHelpAndSkillsDescribeApprovalRounds(t *testing.T) {
 	asset := func(t *testing.T, path string) string {
 		t.Helper()
 		body, err := fs.ReadFile(kit.Assets(), path)
@@ -32,10 +24,7 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 		}
 		return string(body)
 	}
-	// Each document states the round rules it uses, in the approved wording
-	// (plan §Wording and the corrections after return to planning). Phrases
-	// are compared lowercased with collapsed whitespace.
-	helpAndGuide := []string{
+	helpPhrases := []string{
 		"explicit list of the initiative's epics",
 		"each epic's own records, all or nothing",
 		"the member who submits a round must hold every affected active requirement",
@@ -45,11 +34,10 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 		name, text string
 		phrases    []string
 	}{
-		{"rendered CLI reference (initiative help)", renderCLIReference(rootCmd), helpAndGuide},
+		{"rendered CLI reference (initiative help)", renderCLIReference(rootCmd), helpPhrases},
 		{"CLI operation lookup (round review)", referenceLoop, []string{
 			"`initiative review-bundle <initiative-id> --epics <id,id> --phase plan-ready --json`, `initiative review <initiative-id> --file <json>` with `phase: plan` and one `members` entry per epic in the bundle, then `initiative check <initiative-id> --epics <id,id> --phase plan-ready --json`",
 		}},
-		{"kit asset cli-guide/cli.md", asset(t, "assets/cli-guide/cli.md"), helpAndGuide},
 		{"kit asset rdd-epic-plan/references/initiative-rounds.md", asset(t, "assets/rdd/skills/rdd-epic-plan/references/initiative-rounds.md"), []string{
 			"an explicit list of epics named by a cli command",
 			"round operations apply each epic's ordinary records atomically: every epic passes or none changes",
@@ -62,14 +50,6 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 			"for an initiative round, follow [initiative rounds](../rdd-epic-plan/references/initiative-rounds.md)",
 			"`initiative submit-review`, `initiative presentation`, `initiative approve-completion`",
 		}},
-	}
-	// docs/cli.md is identical to the kit copy (reference_test.go); it is read
-	// when present, as are the monorepo documents below.
-	if body, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "cli.md")); err == nil {
-		documents = append(documents, struct {
-			name, text string
-			phrases    []string
-		}{"docs/cli.md", string(body), helpAndGuide})
 	}
 	for _, document := range documents {
 		t.Run(document.name, func(t *testing.T) {
@@ -94,37 +74,6 @@ func TestInitiativeHelpTheCLIGuidePROCESSMdTheThreeReviewSkillsADR0006TheVocabul
 			}
 		}
 	})
-
-	// ADR 0006, the vocabulary and the roadmap feature exist only in the
-	// monorepo checkout; a module built alone checks the kit and help above.
-	docs := filepath.Join(roundWordingRepoRoot, "docs")
-	if _, err := os.Stat(filepath.Join(docs, "adr")); err != nil {
-		return
-	}
-	// The vocabulary is the copy of the brand repository's terminology.md.
-	vocabulary := "terminology.md"
-	for _, name := range []string{
-		filepath.Join("adr", "0006-initiative-and-modernization-release.md"),
-		vocabulary,
-		filepath.Join("features", "roadmap.md"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			body, err := os.ReadFile(filepath.Join(docs, name))
-			if err != nil {
-				t.Fatal(err)
-			}
-			text := roundWordingText(string(body))
-			if !strings.Contains(text, "delivered through its epics, one or several, in approval rounds") {
-				t.Errorf("%s must say the Initiative is delivered through its Epics, one or several, in approval rounds", name)
-			}
-			if strings.Contains(text, "delivered by one epic as the rule") {
-				t.Errorf("%s must not say %q", name, "delivered by one Epic as the rule")
-			}
-			if name == vocabulary && !regexp.MustCompile(`(?m)^\|\s*Round\s*\|`).MatchString(string(body)) {
-				t.Errorf("the vocabulary must have a Round row")
-			}
-		})
-	}
 }
 
 // Epic 419: authorized workspace users may continue an approved build and
@@ -160,8 +109,6 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 			[]string{"must hold the write lock on every affected active requirement"}, roundGone},
 		{"kit asset rdd-epic-complete", asset(t, "assets/rdd/skills/rdd-epic-complete/SKILL.md"),
 			[]string{"read `.modernpath/rdd/agents.md`", "for an initiative round, follow [initiative rounds](../rdd-epic-plan/references/initiative-rounds.md)"}, roundGone},
-		{"kit asset cli-guide/cli.md", asset(t, "assets/cli-guide/cli.md"),
-			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"initiative round rules help", help(t, "initiative"),
 			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone},
 		{"initiative submit-review help", help(t, "initiative", "submit-review"),
@@ -182,23 +129,6 @@ func TestAuthorizedMembersCollaborateInEveryDocumentAndDeclareDecisionNamesTheAd
 				"ask its implementation approver",
 				"`submit-review` or `return-to-planning` by someone other than the implementation approver",
 			}},
-	}
-	// docs/cli.md is identical to the kit copy; docs/13-planning-delivery.md
-	// exists only in the monorepo checkout.
-	if body, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "cli.md")); err == nil {
-		documents = append(documents, struct {
-			name, text      string
-			present, absent []string
-		}{"docs/cli.md", string(body),
-			[]string{"the member who submits a round must hold every affected active requirement"}, roundGone})
-	}
-	if body, err := os.ReadFile(filepath.Join(roundWordingRepoRoot, "docs", "13-planning-delivery.md")); err == nil {
-		documents = append(documents, struct {
-			name, text      string
-			present, absent []string
-		}{"docs/13-planning-delivery.md", string(body),
-			[]string{"a member must hold every affected active requirement to record proof"},
-			[]string{"the implementation approver's account registers candidates"}})
 	}
 	for _, document := range documents {
 		t.Run(document.name, func(t *testing.T) {

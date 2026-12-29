@@ -14,23 +14,15 @@ package cmd
 // file the ledger misses under its context; and the latest replays line, or
 // that no replay has been captured. For a Release whose legacy system was
 // deleted, its readiness block is that one sentence, and without --readiness
-// the command prints none of this. Its help and the CLI guide say that the
+// the command prints none of this. Its help says that the
 // block's Built counts what Proved counts, while each context line's built
 // counts over every decided row of the context (plan review 9, note 2).
-//
-// The test server serves the Roadmap read with the new fields, with or
-// without the parameter. On the first slice, roadmap show takes --readiness,
-// sends readiness=true and prints nothing more, so the assertions on the
-// printed lines, the help and the guide fail. That the flag sends
-// readiness=true, and that nothing of the readiness prints without it, hold on
-// the slice and guard them. The test uses no new Go symbol.
 
 import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 )
@@ -354,11 +346,11 @@ func d4RequestURLs(requests []*http.Request) []*url.URL {
 	return urls
 }
 
-// d4AcceptedSentence is what the help and the CLI guide say the block's accepted
+// d4AcceptedSentence is what the help says the block's accepted
 // counts (Epic 540, criterion 27d5ddca): no person is named.
 const d4AcceptedSentence = "how many kept or changed user requirements are accepted, every requirement that modernizes them passed in a signed-off acceptance report for the Release"
 
-// d4BuiltSentence is what the help and the CLI guide say each built counts.
+// d4BuiltSentence is what the help says each built counts.
 const d4BuiltSentence = "The block's Built counts the kept or changed requirements of the Initiatives shown under the Release, as Proved does, while the context lines' built counts over every decided row of the context."
 
 // 6fd3853c-134d-4044-b58b-02ae6f669be5
@@ -384,39 +376,6 @@ func TestD4_6fd3853c_RoadmapShowHelpGivesReadinessAndWhatEachBuiltCounts(t *test
 }
 
 // 6fd3853c-134d-4044-b58b-02ae6f669be5
-func TestD4_6fd3853c_CLIGuideDescribesRoadmapShowReadiness(t *testing.T) {
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section := d2GuideSection(string(guide), "roadmap show --readiness")
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section that runs modernpath roadmap show --readiness")
-	}
-	plain := strings.Join(strings.Fields(strings.ReplaceAll(section, "`", "")), " ")
-	for _, want := range []string{
-		"readiness=true",
-		"Proof is read once the reference revision is set.",
-		"No legacy requirement is kept or changed yet, so there is no percent.",
-		"what the ledger misses",
-		"Latest replays",
-		"The legacy system was deleted, so its readiness can no longer be read.",
-		d4BuiltSentence,
-		d4AcceptedSentence,
-	} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("the CLI guide's Roadmap section does not say %q", want)
-		}
-	}
-	// Epic 540 (27d5ddca): the readiness line names no one who accepted.
-	if strings.Contains(plain, "accepted by a domain expert") {
-		t.Errorf("the CLI guide's Roadmap section still says %q", "accepted by a domain expert")
-	}
-	// Revision 14: the Release page has no Modernization panel since Epic 460.
-	if strings.Contains(plain, "Modernization panel") {
-		t.Errorf("the CLI guide's Roadmap section still says %q", "Modernization panel")
-	}
-}
 
 // Epic 459 (H2), SR "One set of status and proof words in the command line",
 // criterion 2 (fb3285c0): roadmap show --readiness prints Proved as agreed with
@@ -683,9 +642,7 @@ func TestH3_RoadmapShowReadinessPrintsTheNextStepOfTheReferenceRevision(t *testi
 // and matches when m is 1, then "; no earlier capture to compare with yet"
 // while each replay with a captured result was captured at one commit only,
 // else " · <k> changed since the capture before". Cutover's replays in the
-// served read are replaced by each case's. Before the build the line reads
-// "<m> of <c> match · <k> changed since the capture before" in every case, and
-// the help and the CLI guide do not give the counts.
+// served read are replaced by each case's.
 // 6fd3853c-134d-4044-b58b-02ae6f669be5
 func TestD4_6fd3853c_RoadmapShowReadinessGivesTheProgressBoxReplayCounts(t *testing.T) {
 	start := strings.Index(d4RoadmapReadinessReply, `"replays":{"captured":true`)
@@ -729,25 +686,19 @@ func TestD4_6fd3853c_RoadmapShowReadinessGivesTheProgressBoxReplayCounts(t *test
 		})
 	}
 
-	t.Run("the help and the CLI guide give the counts", func(t *testing.T) {
+	t.Run("roadmap show help gives the counts", func(t *testing.T) {
 		help, err := runRoot(t, "roadmap", "show", "--help")
 		if err != nil {
 			t.Fatalf("roadmap show --help: %v\n%s", err, help)
 		}
-		guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-		if err != nil {
-			t.Fatal(err)
+		text := strings.Join(strings.Fields(help), " ")
+		for _, want := range []string{"replays captured", "no earlier capture to compare with yet", "changed since the capture before"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("roadmap show --help does not say %q", want)
+			}
 		}
-		section := strings.Join(strings.Fields(strings.ReplaceAll(d2GuideSection(string(guide), "roadmap show --readiness"), "`", "")), " ")
-		for where, text := range map[string]string{"the help of roadmap show": strings.Join(strings.Fields(help), " "), "the CLI guide's Roadmap section": section} {
-			for _, want := range []string{"replays captured", "no earlier capture to compare with yet", "changed since the capture before"} {
-				if !strings.Contains(text, want) {
-					t.Errorf("%s does not say %q", where, want)
-				}
-			}
-			if strings.Contains(text, "of 2 match ·") {
-				t.Errorf("%s still gives the old count %q", where, "of 2 match ·")
-			}
+		if strings.Contains(text, "of 2 match ·") {
+			t.Errorf("roadmap show --help still gives the old count %q", "of 2 match ·")
 		}
 	})
 }
@@ -998,46 +949,15 @@ func TestRB_016cb784_RoadmapShowReadinessSaysWhetherEachModernizationReleaseCanC
 	})
 }
 
-// Epic 573, SR-5164 criterion a5080d26: the help of roadmap show and the CLI
-// guide's section name the line an answer with nothing to close prints.
+// Epic 573, SR-5164 criterion a5080d26
 // b1dfa129-d4f9-40cd-ad1d-9e910b3c6bd8
-func TestRW_b1dfa129_RoadmapShowHelpAndGuideNameTheNothingToCloseLine(t *testing.T) {
+func TestRW_b1dfa129_RoadmapShowHelpNamesTheNothingToCloseLine(t *testing.T) {
 	help, err := runRoot(t, "roadmap", "show", "--help")
 	if err != nil {
 		t.Fatalf("roadmap show --help: %v\n%s", err, help)
 	}
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section := d2GuideSection(string(guide), "roadmap show --readiness")
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section that runs modernpath roadmap show --readiness")
-	}
-	for place, text := range map[string]string{"the help of roadmap show": help, "the CLI guide's Roadmap section": section} {
-		plain := strings.Join(strings.Fields(strings.ReplaceAll(text, "`", "")), " ")
-		if !strings.Contains(plain, rbNothingToClose) {
-			t.Errorf("%s does not name the line %q", place, rbNothingToClose)
-		}
-	}
-}
-
-// Epic 573, SR-4996 criterion bff89c15: the CLI guide gives an in-place
-// Release's step in in-place words, beside the step onto a new System.
-// 5b5de46d-dacb-419a-bda3-5f529343b076
-func TestRW_5b5de46d_CLIGuideGivesTheInPlaceNextStep(t *testing.T) {
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section := d2GuideSection(string(guide), "roadmap show --readiness")
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section that runs modernpath roadmap show --readiness")
-	}
-	plain := strings.Join(strings.Fields(strings.ReplaceAll(section, "`", "")), " ")
-	for _, want := range []string{h3NextRecordInPlace, h3NextRecord, h3NextChoose} {
-		if !strings.Contains(plain, want) {
-			t.Errorf("the CLI guide's Roadmap section does not say %q", want)
-		}
+	plain := strings.Join(strings.Fields(strings.ReplaceAll(help, "`", "")), " ")
+	if !strings.Contains(plain, rbNothingToClose) {
+		t.Errorf("roadmap show --help does not name the line %q", rbNothingToClose)
 	}
 }

@@ -1,17 +1,8 @@
 package cmd
 
-// Epic 471 (H5b), TestCase TC-H5B-S10, SR-3 criterion 1 (adfad808): roadmap
-// show's help, as the CLI reference renders it, and the roadmap show section of
-// modernpath-core/docs/cli.md and of the kit's CLI guide state when the
-// planning lines appear: a line for the agreement of Now, with both of its
-// limits, and a line for the undecided legacy requirements, before the other
-// lines; that --json carries them as planning_waits; and that the acceptance
-// line appears only once a linked item's own status is in progress, in review
-// or done. Before the build none of them names planning_waits, so the test
-// fails on its first phrase.
+// TC-H5B-S10, SR-3 criterion 1 (adfad808)
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -32,32 +23,11 @@ func h5bPlain(text string) string {
 }
 
 // 25177583-3139-4915-b726-c05181e4e07b
-func TestH5B_RoadmapShowHelpAndCLIGuideStateThePlanningLinesAndTheAcceptanceLine(t *testing.T) {
-	docs := map[string]string{
-		"the CLI reference's roadmap show section": referenceSection(t, renderCLIReference(rootCmd), "modernpath roadmap show"),
-	}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		body, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; the core image tests the module
-		// alone. Its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		section := d2GuideSection(string(body), "roadmap show")
-		if section == "" {
-			t.Fatalf("%s has no section that documents roadmap show", path)
-		}
-		docs["the roadmap show section of "+path] = section
-	}
-	for name, text := range docs {
-		plain := h5bPlain(text)
-		for _, phrase := range h5bPlanningPhrases {
-			if !strings.Contains(plain, strings.ToLower(phrase)) {
-				t.Errorf("%s does not say %q", name, phrase)
-			}
+func TestH5B_RoadmapShowReferenceDescribesPlanningAndAcceptance(t *testing.T) {
+	plain := h5bPlain(referenceSection(t, renderCLIReference(rootCmd), "modernpath roadmap show"))
+	for _, phrase := range h5bPlanningPhrases {
+		if !strings.Contains(plain, strings.ToLower(phrase)) {
+			t.Errorf("roadmap show reference does not say %q", phrase)
 		}
 	}
 }

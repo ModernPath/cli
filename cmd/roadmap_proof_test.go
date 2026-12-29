@@ -6,9 +6,9 @@ package cmd
 // changed requirement with its outcome, the level it should reach with its
 // basis and the level reached with its reason, in the Proof tab's words;
 // `--json` writes the route's answer; it refuses without --initiative and
-// prints a refusal's sentence. The command's help and its section of the kit
-// copy of the CLI guide name --initiative and --json, give the five levels in
-// the Proof tab's words, say that proof is read once the Release's reference
+// prints a refusal's sentence. The command's help names --initiative and
+// --json, gives the five levels in
+// the Proof tab's words, says that proof is read once the Release's reference
 // revision is set, and that only a run of the modernized system at the commit
 // that merged the change, or at a commit that contains it, counts.
 //
@@ -21,7 +21,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -214,59 +213,6 @@ func TestD2_f702c229_ProofHelpGivesItsFlagsTheLevelsAndTheRule(t *testing.T) {
 		t.Fatalf("roadmap proof --help: %v\n%s", err, out)
 	}
 	d2ProofRequirePhrases(t, "the help of roadmap proof", out)
-}
-
-func TestD2_f702c229_CLIGuideHasARoadmapProofSection(t *testing.T) {
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section := d2GuideSection(string(guide), "roadmap proof")
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section that documents roadmap proof")
-	}
-	d2ProofRequirePhrases(t, "the CLI guide's roadmap proof section", section)
-}
-
-// d2GuideSection cuts out of the guide the level-2 or level-3 section whose
-// text holds `command` in a shell block, up to the next heading of its level
-// or above; headings inside code fences do not count.
-func d2GuideSection(guide, command string) string {
-	type heading struct {
-		line, level int
-	}
-	lines := strings.Split(guide, "\n")
-	var headings []heading
-	fenced := false
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
-			continue
-		}
-		if m := regexp.MustCompile(`^(#{1,6})\s+(.*)$`).FindStringSubmatch(line); m != nil {
-			headings = append(headings, heading{line: i, level: len(m[1])})
-		}
-	}
-	for i, h := range headings {
-		if h.level < 2 || h.level > 3 {
-			continue
-		}
-		end := len(lines)
-		for _, next := range headings[i+1:] {
-			if next.level <= h.level {
-				end = next.line
-				break
-			}
-		}
-		section := strings.Join(lines[h.line:end], "\n")
-		if strings.Contains(section, "modernpath "+command) {
-			return section
-		}
-	}
-	return ""
 }
 
 // Epic 459 (H2), SR "One set of status and proof words in the command line",

@@ -1,22 +1,14 @@
 package cmd
 
 // Epic 390 (D5), test case TC-D5-4: `modernpath modernization record` sends an
-// entry with no criterion, and its help, the CLI guide and the CLI reference
+// entry with no criterion, and its help and the CLI reference
 // describe capture-only entries and runs of the Release's own System (SR-D5-1,
-// criterion 3). PROCESS.md's sentence on historical results is the session's
-// phrase test, recorded with its edit.
-//
-// On slice 1 the command refuses an empty criterion_ids before sending, so the
-// assertion on the sent payload fails, and the described sentences do not
-// exist yet. The refusals of an entry without criterion_ids, with a
-// criterion_ids that is not a list and with a criterion that is not a UUID
-// hold on every slice and guard the rule.
+// criterion 3).
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,49 +18,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/modernpath/cli/internal/kit"
 )
 
 // A full commit id in lower case that no checkout holds, so the command sends
 // the capture without a chain from any folder.
 const captureNoCheckoutSHA = "0123456789abcdef0123456789abcdef01234567"
 
-// plainText folds whitespace and strips code marks, so a help text or a guide
+// plainText folds whitespace and strips code marks, so a help text or a reference
 // may wrap or mark its words.
 func plainText(text string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(text, "`", "")), " ")
-}
-
-// modernizationGuideSection is the CLI guide's section "Modernization test
-// history", from its heading to the next heading, as plain text. The kit's
-// copy equals modernpath-core/docs/cli.md (TestEmbeddedCLIGuideMatchesCanonicalSource).
-func modernizationGuideSection(t *testing.T) string {
-	t.Helper()
-	body, err := fs.ReadFile(kit.Assets(), "assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var section []string
-	found := false
-	for _, line := range strings.Split(string(body), "\n") {
-		if strings.HasPrefix(line, "#") {
-			if found {
-				break
-			}
-			found = strings.TrimSpace(line) == "### Modernization test history"
-			if !found {
-				continue
-			}
-		}
-		if found {
-			section = append(section, line)
-		}
-	}
-	if !found {
-		t.Fatal("the CLI guide has no section ### Modernization test history")
-	}
-	return plainText(strings.Join(section, "\n"))
 }
 
 // referenceRow is the refusal glossary's row whose first cell is `code`, as
@@ -124,7 +83,6 @@ func recordCapture(t *testing.T, tests string) (map[string]any, string, error) {
 }
 
 func TestD5ModernizationRecordSendsACaptureOnlyEntry(t *testing.T) {
-	guide := modernizationGuideSection(t)
 
 	t.Run("an entry whose criterion_ids is an empty list is sent", func(t *testing.T) {
 		received, stderr, err := recordCapture(t, `[{"test_case_id":"22222222-2222-4222-8222-222222222222","result":"pass","criterion_ids":[]}]`)
@@ -188,21 +146,6 @@ func TestD5ModernizationRecordSendsACaptureOnlyEntry(t *testing.T) {
 		}
 		if usage := plainText(history.Flags().Lookup("system-id").Usage); !strings.Contains(usage, "the legacy System or the Release's own System") {
 			t.Errorf("modernization history --system-id help = %q; want it to name the legacy System or the Release's own System", usage)
-		}
-	})
-
-	t.Run("the CLI guide's section on modernization test history describes them", func(t *testing.T) {
-		for _, phrase := range []string{
-			"capture test case",
-			"criterion_ids",
-			"empty list",
-			"one System",
-			"the Release's own System",
-			"not_a_capture_test_case",
-		} {
-			if !strings.Contains(guide, phrase) {
-				t.Errorf("the CLI guide's section on modernization test history lacks %q", phrase)
-			}
 		}
 	})
 

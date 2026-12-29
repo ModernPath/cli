@@ -13,20 +13,17 @@ func TestStandaloneSmallChangeGuidance(t *testing.T) {
 	if _, err := Install(root); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"assets/rdd/skills/rdd-start/SKILL.md", "assets/rdd/skills/rdd-small-change/SKILL.md", "assets/cli-guide/cli.md"} {
-		body, err := assets.ReadFile(path)
-		if strings.HasPrefix(path, "assets/rdd/") {
-			body, err = os.ReadFile(filepath.Join(root, ".modernpath", strings.TrimPrefix(path, "assets/")))
-		}
+	for _, skill := range []string{"rdd-start", "rdd-small-change"} {
+		path := filepath.Join(root, ".modernpath", "rdd", "skills", skill, "SKILL.md")
+		body, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		phrases := []string{"no_user_requirement_reason", "proposal_generation", "requirements get", "same-System", "never waives", "read-only"}
-		// SR-5329 covers the installed procedure and the embedded CLI guide.
-		if path != "assets/rdd/skills/rdd-start/SKILL.md" {
+		if skill != "rdd-start" {
 			phrases = append(phrases, "each proposal generation", "including retained criteria", "traces: []", "legacy proposals")
 		}
-		if path == "assets/rdd/skills/rdd-small-change/SKILL.md" {
+		if skill == "rdd-small-change" {
 			phrases = append(phrases, "Create a requirement only for", "human completion")
 		}
 		for _, phrase := range phrases {

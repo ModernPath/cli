@@ -125,36 +125,22 @@ func TestReviewBundleHelpSaysWhichPhaseAnImplementationReviewReads(t *testing.T)
 
 // TestCase 42689881 (criterion 5ed3311a, SR-5330; SR-4372-3).
 // TestCase 42689881-10f1-48de-b5d6-1a4d66235c81
-func TestPlanHelpAndTheCLIGuideDescribeProjectChecksWithoutCheckIDRules(t *testing.T) {
+func TestPlanHelpDescribesProjectChecksWithoutCheckIDRules(t *testing.T) {
 	help, err := runRoot(t, "epics", "plan", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs := map[string]string{"epics plan --help": help}
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
-		body, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; its kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		docs[path] = string(body)
+	normalized := strings.ToLower(joinedWords(help))
+	if !strings.Contains(normalized, "a project check needs no id") {
+		t.Error("epics plan --help does not say a project check needs no id")
 	}
-	for name, text := range docs {
-		normalized := strings.ToLower(joinedWords(text))
-		if !strings.Contains(normalized, "a project check needs no id") {
-			t.Errorf("%s does not say a project check needs no id", name)
-		}
-		for _, retired := range []string{
-			"keeps its id by name", "new name gets a new id", "same trimmed name",
-			"two checks with the same name", "repeated check id", "check id another check already has",
-			"identified by its name",
-		} {
-			if strings.Contains(normalized, retired) {
-				t.Errorf("%s still says %q", name, retired)
-			}
+	for _, retired := range []string{
+		"keeps its id by name", "new name gets a new id", "same trimmed name",
+		"two checks with the same name", "repeated check id", "check id another check already has",
+		"identified by its name",
+	} {
+		if strings.Contains(normalized, retired) {
+			t.Errorf("epics plan --help still says %q", retired)
 		}
 	}
 }

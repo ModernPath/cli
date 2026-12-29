@@ -1,9 +1,6 @@
 package cmd
 
-// Epic 335 (D1), test case 0c182a43 ("D1 · modernpath roadmap recording sends
-// the file with its flags, checks it locally, prints the links and a refusal,
-// and traces list's help, the command reference and the CLI guide describe
-// it"), criterion fe0ecccd (contract §5, §6 and §10):
+// Epic 335 (D1), test case 0c182a43, criterion fe0ecccd
 //   - `modernpath roadmap recording --file <file> [--release <id>] [--agent
 //     <slug>] [--dry-run] [--json]` POSTs {"recordings": <the file's,
 //     unchanged>, "release_id", "agent", "dry_run": true} to the bound
@@ -17,16 +14,7 @@ package cmd
 //     route's data;
 //   - phrase tests under the same criterion: `traces list --help`, the
 //     rendered CLI reference (the rdd-modernize row of the pass-to-command
-//     table and four of D1's refusal codes in the refusals table) and the kit
-//     copy of the CLI guide, each read with the whitespace folded and the
-//     backticks stripped.
-//
-// On the first slice the command sends the file unchanged and prints nothing,
-// and the help, the reference and the guide say nothing of it, so every test
-// fails on an assertion. Guards, asserted first where they hold on the slice:
-// one POST to the bound System's route, the recordings sent unchanged, and no
-// release_id, agent or dry_run without their flags. The tests drive the root
-// command and use no new production symbol, so they build on the slice.
+//     table and four of D1's refusal codes in the refusals table).
 
 import (
 	"bytes"
@@ -486,27 +474,6 @@ func TestD1_0c182a43_CLIReferenceHasTheModernizeRowAndTheRecordingRefusals(t *te
 		}
 		if !named {
 			t.Errorf("the refusals table has no row naming %s", code)
-		}
-	}
-}
-
-// The kit copy of the CLI guide, opened by its path as reference_test.go does;
-// cli_guide_test.go keeps it equal to modernpath-core/docs/cli.md.
-func TestD1_0c182a43_CLIGuideDescribesRoadmapRecording(t *testing.T) {
-	raw, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	guide := d1RecFolded(string(raw))
-	for _, want := range []string{
-		"Run roadmap recording from a folder bound to the new system.",
-		"It links each replay test to its capture test case and to the capture's passing result, and the break test to the replay, before either has run.",
-		"--dry-run answers each recording's result and writes nothing.",
-		"The whole file is refused at the first recording that breaks a rule, and nothing is written.",
-		"recordings", "replay_test_case_id", "break_test_case_id", "capture_test_case_id", "capture_result_id",
-	} {
-		if !strings.Contains(guide, want) {
-			t.Errorf("the CLI guide lacks %q", want)
 		}
 	}
 }

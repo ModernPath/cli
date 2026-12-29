@@ -37,11 +37,6 @@ func TestCustomerDocumentationOmitsRepositoryInternals(t *testing.T) {
 				}
 				assertCustomerDocumentation(t, file, string(body))
 			}
-			guide, err := assets.ReadFile("assets/cli-guide/cli.md")
-			if err != nil {
-				t.Fatal(err)
-			}
-			assertCustomerDocumentation(t, "bundled CLI guide", string(guide))
 			if upgrade {
 				for _, target := range []string{"AGENTS.md", "CLAUDE.md"} {
 					body, err := os.ReadFile(filepath.Join(root, target))
@@ -52,6 +47,23 @@ func TestCustomerDocumentationOmitsRepositoryInternals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Copybara publishes the canonical guide as docs/cli.md in the standalone CLI.
+func TestCLIGuideOmitsRepositoryInternals(t *testing.T) {
+	path := filepath.Join("..", "..", "docs", "cli.md")
+	root := repoRoot(t)
+	if root != "" {
+		path = filepath.Join(root, "modernpath-core", "docs", "cli.md")
+	}
+	guide, err := os.ReadFile(path)
+	if os.IsNotExist(err) && root == "" {
+		t.Skip("isolated module without the exported guide")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCustomerDocumentation(t, path, string(guide))
 }
 
 func assertCustomerDocumentation(t *testing.T, name, body string) {

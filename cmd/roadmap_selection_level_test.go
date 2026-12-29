@@ -7,15 +7,10 @@ package cmd
 //     risk, each with requirement_kind, requirement_id and display_ref; empty
 //     when not at risk) exactly as the selection route serves them, and the
 //     command prints no words for them;
-//   - the command's help and the CLI guide's `roadmap selection` section give
+//   - the command's help gives
 //     the words for each basis code ("changed requirement", "set by {person}",
-//     "estimated from its files") and say that in place at_risk lists the
+//     "estimated from its files") and says that in place at_risk lists the
 //     change rows behind At risk.
-//
-// The document and the printed words hold on B3's command, which writes the
-// route's rows unchanged (guards). B3's help and guide give no words for the
-// basis codes and say nothing of at_risk, so those assertions fail on the
-// first slice. The tests reuse B3's test server and add no production symbol.
 
 import (
 	"encoding/json"
@@ -83,8 +78,7 @@ func b4f3SelectionPages() map[string]string {
 	}
 }
 
-// b4f3BasisWords are the words for each basis code that the help and the
-// guide give, and that the command never prints.
+// b4f3BasisWords lists the labels for basis codes in command help.
 var b4f3BasisWords = []string{"changed requirement", "set by {person}", "estimated from its files"}
 
 // b4f3RequireLevelFields checks that text is one JSON document whose
@@ -204,51 +198,6 @@ func b4f3RequireBasisWords(t *testing.T, what, text string) {
 	}
 }
 
-// b4f3GuideSelectionSection cuts out of the guide the sections whose heading
-// names a selection and whose text documents `roadmap selection`, each up to
-// the next heading of its level or above; headings inside code fences do not
-// count.
-func b4f3GuideSelectionSection(guide string) (string, []string) {
-	type heading struct {
-		line, level int
-		text        string
-	}
-	lines := strings.Split(guide, "\n")
-	var headings []heading
-	fenced := false
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
-			continue
-		}
-		if m := regexp.MustCompile(`^(#{1,6})\s+(.*)$`).FindStringSubmatch(line); m != nil {
-			headings = append(headings, heading{line: i, level: len(m[1]), text: m[2]})
-		}
-	}
-	var sections, names []string
-	for i, h := range headings {
-		if h.level < 2 || h.level > 3 || !strings.Contains(strings.ToLower(h.text), "selection") {
-			continue
-		}
-		end := len(lines)
-		for _, next := range headings[i+1:] {
-			if next.level <= h.level {
-				end = next.line
-				break
-			}
-		}
-		section := strings.Join(lines[h.line:end], "\n")
-		if strings.Contains(section, "roadmap selection") {
-			sections = append(sections, section)
-			names = append(names, h.text)
-		}
-	}
-	return strings.Join(sections, "\n\n"), names
-}
-
 func TestB4_f3cd9a0b_SelectionDocumentCarriesTheLevelAndAtRiskAsServed(t *testing.T) {
 	server, seen := b3SelectionServer(t, b3SelectionRoadmapOne, b4f3SelectionPages())
 	cobraWorkspace(t, server, 1)
@@ -304,16 +253,4 @@ func TestB4_f3cd9a0b_SelectionHelpGivesTheWordsForEachBasis(t *testing.T) {
 	if t.Failed() {
 		t.Logf("roadmap selection --help printed:\n%s", out)
 	}
-}
-
-func TestB4_f3cd9a0b_CLIGuideSelectionSectionGivesTheWordsForEachBasis(t *testing.T) {
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section, names := b4f3GuideSelectionSection(string(guide))
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section whose heading names a selection and that documents roadmap selection")
-	}
-	b4f3RequireBasisWords(t, "the CLI guide's roadmap selection section ("+strings.Join(names, "; ")+")", section)
 }

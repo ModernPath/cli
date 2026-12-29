@@ -14,13 +14,11 @@ import (
 // read. No kit file and no part of the loop table asks for a separate read
 // after one of those writes.
 
-// readBackSources is every kit asset of the delivery process, the CLI guide
-// and the loop table the CLI renders into .modernpath/cli-reference.md, each
-// with whitespace folded and code ticks removed.
+// readBackSources reads the delivery kit and the CLI operation table.
 func readBackSources(t *testing.T) map[string]string {
 	t.Helper()
 	sources := map[string]string{}
-	err := fs.WalkDir(assets, "assets", func(path string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(assets, "assets/rdd", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".md") {
 			return err
 		}
@@ -152,33 +150,4 @@ func TestKitCountsAWriteAnswerAsItsReadBack(t *testing.T) {
 			}
 		}
 	})
-}
-
-// SR-5400
-// TestCase 8bf22fc1-e43b-4094-b070-a104907d7a86
-func TestCLIGuideDescribesNextGateResolutionsAndTheReadBackRule(t *testing.T) {
-	guide := foldBuildRecordText(embeddedCLIGuide(t))
-	if strings.Contains(guide, "Write commands return a short receipt") {
-		t.Error("the CLI guide still says write commands return a short receipt")
-	}
-	for _, phrase := range []string{
-		"A write whose answer holds the stored record counts as its read-back",
-		"after epics plan save",
-		"next_gate",
-		"resolutions",
-		"finding_already_resolved",
-		"invalid_resolution",
-		"a note's resolution",
-	} {
-		if !strings.Contains(guide, phrase) {
-			t.Errorf("the CLI guide is missing %q", phrase)
-		}
-	}
-	if strings.Contains(guide, "Read back with backlog get <uuid> --full --json") {
-		t.Error("the backlog update passage still asks for a separate read")
-	}
-	build := foldBuildRecordText(guideSectionRunning(embeddedCLIGuide(t), "modernpath epics build record"))
-	if !strings.Contains(build, "next_gate") {
-		t.Errorf("the build record section does not document next_gate: %.300s", build)
-	}
 }

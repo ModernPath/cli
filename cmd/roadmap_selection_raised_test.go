@@ -5,11 +5,7 @@ package cmd
 // carries a changed row raised to compared with expected_level compared and
 // expected_level_basis raised exactly as the selection route serves them, and
 // the command prints no words for them (B3's command writes the route's rows
-// unchanged, a guard); the command's help and the CLI guide's roadmap
-// selection section give the basis code raised its words, "raised by
-// {person}" with the reason, beside the other codes. On B4's texts neither
-// names raised, so those assertions fail. The test uses no new production
-// symbol.
+// unchanged). The help describes raised as "raised by {person}" with the reason.
 
 import (
 	"encoding/json"
@@ -109,27 +105,4 @@ func TestD2_5f685ede_SelectionHelpGivesTheWordsForRaised(t *testing.T) {
 	}
 	// Guard (B4): the other codes keep their words.
 	b4f3RequireBasisWords(t, "the help of roadmap selection", out)
-}
-
-func TestD2_5f685ede_CLIGuideSelectionSectionGivesTheWordsForRaised(t *testing.T) {
-	guide, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	section, names := b4f3GuideSelectionSection(string(guide))
-	if section == "" {
-		t.Fatalf("the kit's CLI guide has no section whose heading names a selection and that documents roadmap selection")
-	}
-	where := "the CLI guide's roadmap selection section (" + strings.Join(names, "; ") + ")"
-	if !strings.Contains(section, "`raised`") {
-		t.Errorf("%s does not name the basis code raised", where)
-	}
-	if !strings.Contains(section, d2RaisedWords) {
-		t.Errorf("%s does not give raised the words %q", where, d2RaisedWords)
-	}
-	if !regexp.MustCompile("`raised`[^\n]*" + regexp.QuoteMeta(d2RaisedWords) + "[^\n]*reason").MatchString(section) {
-		t.Errorf("%s does not say that raised comes with the reason", where)
-	}
-	// Guard (B4): the other codes keep their words.
-	b4f3RequireBasisWords(t, where, section)
 }

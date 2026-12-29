@@ -698,10 +698,13 @@ that fits the upload limit is posted as before; a larger one is refused. A
 connection that breaks while a chunk is sent, the first one included, is
 resumed from the range storage reports. Without `direct_upload` the
 commands post multipart as described above.
-The server deletes the uploaded object when the import or push completes it,
-and refuses a complete with 404 `upload_not_found` (missing, not the
-caller's, or completed already), 422 `size_mismatch` or `checksum_mismatch`, or 503; the endpoint
-contract is in `docs/07-api-contracts.md` of the workspace.
+The server deletes the uploaded object when the import or push completes.
+
+| Completion error | Meaning |
+|---|---|
+| 404 `upload_not_found` | The upload is missing, belongs to another caller or has already completed. |
+| 422 `size_mismatch` or `checksum_mismatch` | The stored archive differs from the declared size or checksum. |
+| 503 `upload_unavailable` | The source store is unavailable. Try again. |
 
 ### Run and follow the analysis
 
@@ -2980,8 +2983,7 @@ completion review.
 
 History exposes surviving decisions and accepted facts. Copied plans, raw output,
 executed procedure snapshots and nested historical presentations are removed.
-There is no archive or reconstruction from current TestCase content. See the
-[model and cutover contract](../../docs/data/minimal-rdd-evidence.md).
+There is no archive or reconstruction from current TestCase content.
 
 ### Record a done Epic's merge commit
 

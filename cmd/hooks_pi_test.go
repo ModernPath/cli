@@ -19,7 +19,7 @@ func selectPiOnly(t *testing.T) agentConfig {
 	return hookAgents["pi"]
 }
 
-// REQ-CROSS-395: store-backed installation retires only Pi's file-sync family.
+// REQ-CROSS-395: preserve the user's Pi settings when adding the skills path.
 func TestPiInstallMergesSkillsWithoutClobberingSettings(t *testing.T) {
 	chdirTemp(t)
 	agent := hookAgents["pi"]

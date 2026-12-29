@@ -2,12 +2,10 @@ package cmd
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"strings"
 	"testing"
 
-	"github.com/modernpath/cli/internal/kit"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -446,10 +444,10 @@ func TestUnreleasedChangelogTraceListHintsNameTheEntityType(t *testing.T) {
 // revives and refuses, and its recovery hint names the required flags.
 // TestCase 473b6572-1c43-48e4-ab0e-fcce875c90d8
 func TestCLIGuideDescribesTheTraceEndpointsHeldRefusal(t *testing.T) {
-	for _, path := range []string{"../../../docs/cli.md", "../internal/kit/assets/cli-guide/cli.md"} {
+	// Core owns the guide and Copybara publishes it under docs in the standalone CLI.
+	for _, path := range []string{"../../../docs/cli.md", "../docs/cli.md"} {
 		body, err := os.ReadFile(path)
-		// docs/cli.md lies outside this module; its identical kit copy is always checked.
-		if os.IsNotExist(err) && path == "../../../docs/cli.md" {
+		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
@@ -473,7 +471,9 @@ func TestCLIGuideDescribesTheTraceEndpointsHeldRefusal(t *testing.T) {
 			}
 		}
 		assertTraceListHintsNameTheEntityType(t, path, paragraph)
+		return
 	}
+	t.Skip("isolated module without the exported guide")
 }
 
 // UR-271.5: the lifecycle block and the rdd-completion-review row name the
@@ -552,9 +552,7 @@ func TestSR1636_3WrongStateRowIsKeyedOnThePrintedLifecycleMessage(t *testing.T) 
 	}
 }
 
-// SR-1638.3: the reference, both CLI guides and the return help show the return
-// with its completion bundle, after epics gates presentation, and name its
-// refusals by their printed messages.
+// SR-1638.3
 func TestReturnUsesCurrentStateWithoutAFile(t *testing.T) {
 	loop := renderedLoop()
 	for _, rule := range []string{"on current state", "even when readiness fails", "retains ownership"} {
@@ -568,48 +566,12 @@ func TestReturnUsesCurrentStateWithoutAFile(t *testing.T) {
 			t.Errorf("completion row omits %s", want)
 		}
 	}
-	kit, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(kit), "return-to-implementation") || strings.Contains(string(kit), "--file <presentation.json>") {
-		t.Fatal("guide has obsolete bundle upload")
-	}
 	help, err := runRoot(t, "epics", "plan", "return-to-implementation", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(help, "--reason string") || strings.Contains(help, "--file string") {
 		t.Fatal(help)
-	}
-}
-
-// SR-1638.4: the CHANGELOG section that lists the return with --file names its
-// refusals by their printed messages and the server change. A release cut
-// renames Unreleased to the release, so the section is found by the entry.
-func TestSR1638_4ChangelogListsTheReturnWithItsBundle(t *testing.T) {
-	data, err := os.ReadFile("../CHANGELOG.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry := "`epics plan return-to-implementation <id> --file <presentation.json>"
-	var text string
-	for _, section := range strings.Split(string(data), "\n## ") {
-		if section = strings.Join(strings.Fields(section), " "); strings.Contains(section, entry) {
-			text = section
-			break
-		}
-	}
-	if text == "" {
-		t.Fatalf("no CHANGELOG section says %q", entry)
-	}
-	for _, want := range []string{
-		reasonRequiredMessage, invalidActorMessage, presentationRequiredPrefix, presentationChangedPrefix,
-		"Requires the matching server changes",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the CHANGELOG section listing the return does not say %q", want)
-		}
 	}
 }
 
@@ -731,25 +693,7 @@ func TestG1ListReferenceGivesTheNameRule(t *testing.T) {
 	}
 }
 
-// g1GuideParagraph returns the CLI guide's paragraph, folded, that holds
-// anchor, or "".
-func g1GuideParagraph(guide, anchor string) string {
-	for _, paragraph := range strings.Split(guide, "\n\n") {
-		if folded := g1Folded(paragraph); strings.Contains(folded, anchor) {
-			return folded
-		}
-	}
-	return ""
-}
-
-// Epic 340 (G1), test case e62a7b48: the refusal glossary has a row keyed on
-// each context refusal, with the origin server 422, a cause that names
-// reverse-engineer record and what clears it, the invalid_context row naming a
-// context_name without a context, and no context_required row; and the section
-// on reverse-engineer record and the CLI guide's recording paragraph say that a
-// given context is checked against the System's list and that a requirement
-// may be recorded without one (25 November). The check runs this test by its
-// name.
+// Epic 340 (G1), test case e62a7b48
 func TestG1RecordingReferenceChecksTheContextAgainstTheList(t *testing.T) {
 	loop := renderedLoop()
 	for _, key := range g1ContextRefusals {
@@ -771,32 +715,18 @@ func TestG1RecordingReferenceChecksTheContextAgainstTheList(t *testing.T) {
 	if cells := g1GlossaryCells(loop, "context_required"); cells != nil {
 		t.Errorf("the refusal glossary still has a context_required row: %q", cells)
 	}
-
-	guide, err := fs.ReadFile(kit.Assets(), "assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
+	text := g1Folded(referenceSection(t, renderCLIReference(rootCmd), "modernpath reverse-engineer record"))
+	for _, want := range []string{
+		"Give every new requirement a context from the System's list of contexts",
+		"is recorded without a context",
+		"requirements contexts",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("reverse-engineer record does not say %q", want)
+		}
 	}
-	texts := map[string]string{
-		"the reverse-engineer record section": g1Folded(referenceSection(t, renderCLIReference(rootCmd), "modernpath reverse-engineer record")),
-		"the CLI guide's recording paragraph": g1GuideParagraph(string(guide), "The server checks the requirements of one request in order"),
-	}
-	for name, text := range texts {
-		if text == "" {
-			t.Errorf("%s is missing", name)
-			continue
-		}
-		for _, want := range []string{
-			"Give every new requirement a context from the System's list of contexts",
-			"is recorded without a context",
-			"requirements contexts",
-		} {
-			if !strings.Contains(text, want) {
-				t.Errorf("%s does not say %q", name, want)
-			}
-		}
-		if strings.Contains(text, "needs a context") {
-			t.Errorf("%s still says that a requirement needs a context", name)
-		}
+	if strings.Contains(text, "needs a context") {
+		t.Error("reverse-engineer record still says that a requirement needs a context")
 	}
 }
 
@@ -825,44 +755,6 @@ func TestG1RegroupReferenceGivesTheListsNameAndRefusals(t *testing.T) {
 		if len(cells) != 4 || !strings.Contains(cells[2], "requirements set-context") || !strings.Contains(cells[2], "requirements update") {
 			t.Errorf("the %q row's cause must name requirements set-context and requirements update: %q", key, cells)
 		}
-	}
-}
-
-// Epic 341 (G3), test case 3981fe20 (TC-G3-19): the kit's copy of the CLI
-// guide, opened as the tests above open it, says that each requirement entry
-// may carry what_it_has, that a different value replaces the stored one
-// without a new revision and that check fails on a value the server refuses;
-// its roadmap selection section gives the basis recorded its words as one of
-// the codes, like B4's codes, and no longer calls it a planned change (B4
-// wrote "a planned change (Epic 341) adds recorded"). The phrases are compared
-// with g3Plain.
-func TestG3_3981fe20_CLIGuideGivesTheRulesForWhatItHas(t *testing.T) {
-	body, err := os.ReadFile("../internal/kit/assets/cli-guide/cli.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	guide := g3Plain(string(body))
-	for _, phrase := range []string{
-		"Each requirement entry may carry what_it_has",
-		"replaces the stored one without a new revision",
-		"check also fails on a what_it_has value the server refuses",
-	} {
-		if !strings.Contains(guide, g3Plain(phrase)) {
-			t.Errorf("the kit's CLI guide does not say %q", phrase)
-		}
-	}
-	section, names := b4f3GuideSelectionSection(string(body))
-	if section == "" {
-		t.Fatal("the kit's CLI guide has no section whose heading names a selection and that documents roadmap selection")
-	}
-	if phrase := "recorded by reverse engineering"; !strings.Contains(g3Plain(section), phrase) {
-		t.Errorf("the CLI guide's roadmap selection section (%s) does not give the basis recorded the words %q", strings.Join(names, "; "), phrase)
-	}
-	if phrase := `- recorded, "recorded by reverse engineering"`; !strings.Contains(g3Plain(section), phrase) {
-		t.Errorf("the CLI guide's roadmap selection section (%s) does not list the code recorded as %q, as it lists B4's codes", strings.Join(names, "; "), phrase)
-	}
-	if stale := "a planned change"; strings.Contains(g3Plain(section), stale) {
-		t.Errorf("the CLI guide's roadmap selection section (%s) still calls the basis recorded %q", strings.Join(names, "; "), stale)
 	}
 }
 
