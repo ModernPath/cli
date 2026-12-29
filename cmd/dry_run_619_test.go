@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -207,41 +208,65 @@ func TestEpicsPlanSaveDryRunPrintsWouldSaveOrEachConflictWithItsOwner(t *testing
 			`criterion c2 is held by user_requirement u3 in Epic 31.`,
 		}, "\n"),
 	}
+	// Epic 628 (F3): from standard input and from --file plan.json, and with
+	// --json the complete data object of the server's answer.
+	planFile := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(planFile, []byte(`{"body":"Plan","requirements":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for i, answer := range answers {
-		for _, machine := range []bool{false, true} {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodPost || r.URL.Path != "/api/work/epics/42/plan/dry-run" {
-					t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		var envelope struct {
+			Data map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(answer), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		for _, input := range []string{"stdin", "file"} {
+			for _, machine := range []bool{false, true} {
+				var sent map[string]any
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method != http.MethodPost || r.URL.Path != "/api/work/epics/42/plan/dry-run" {
+						t.Errorf("request = %s %s", r.Method, r.URL.Path)
+					}
+					var body map[string]any
+					_ = json.NewDecoder(r.Body).Decode(&body)
+					sent, _ = body["plan"].(map[string]any)
+					fmt.Fprint(w, answer)
+				}))
+				command := newEpicPlanCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 7), nil })
+				args := []string{"save", "42", "--dry-run"}
+				if input == "file" {
+					args = append(args, "--file", planFile)
+					command.SetIn(strings.NewReader(`{"body":"Not this one"}`))
+				} else {
+					command.SetIn(strings.NewReader(`{"body":"Plan","requirements":[]}`))
 				}
-				var body map[string]any
-				_ = json.NewDecoder(r.Body).Decode(&body)
-				if _, ok := body["plan"].(map[string]any); !ok {
-					t.Errorf("dry run body = %#v", body)
+				if machine {
+					args = append(args, "--json")
 				}
-				fmt.Fprint(w, answer)
-			}))
-			command := newEpicPlanCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 7), nil })
-			args := []string{"save", "42", "--dry-run"}
-			if machine {
-				args = append(args, "--json")
-			}
-			command.SetArgs(args)
-			command.SetIn(strings.NewReader(`{"body":"Plan","requirements":[]}`))
-			var out bytes.Buffer
-			command.SetOut(&out)
-			if err := command.Execute(); err != nil {
-				t.Fatal(err)
-			}
-			server.Close()
-			if machine {
-				var got map[string]any
-				if err := json.Unmarshal(out.Bytes(), &got); err != nil || got["would_save"] != (i == 0) {
-					t.Fatalf("--json did not print the server's answer: %s", out.String())
+				command.SetArgs(args)
+				var out bytes.Buffer
+				command.SetOut(&out)
+				if err := command.Execute(); err != nil {
+					t.Fatal(err)
 				}
-				continue
-			}
-			if strings.TrimSpace(out.String()) != wants[i] {
-				t.Fatalf("output:\n%s\nwant:\n%s", out.String(), wants[i])
+				server.Close()
+				if sent["body"] != "Plan" {
+					t.Fatalf("%s: dry run sent plan %#v", input, sent)
+				}
+				if machine {
+					var got map[string]any
+					if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+						t.Fatalf("%s: --json printed no JSON object: %v\n%s", input, err, out.String())
+					}
+					if !reflect.DeepEqual(got, envelope.Data) {
+						t.Fatalf("%s: --json printed\n%#v\nwant the server's data\n%#v", input, got, envelope.Data)
+					}
+					continue
+				}
+				if strings.TrimSpace(out.String()) != wants[i] {
+					t.Fatalf("%s: output:\n%s\nwant:\n%s", input, out.String(), wants[i])
+				}
 			}
 		}
 	}

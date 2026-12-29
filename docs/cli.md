@@ -1975,6 +1975,19 @@ sends no parameter and prints none of this.
 `roadmap apply` applies a plan file `{"request_id": "...", "operations": [...]}`.
 `roadmap apply --help` lists every field of each operation.
 
+A `move_epic` is checked against the work locks of the moving Epic's
+requirements. A lock the moving Epic holds for you does not refuse it, nor
+does standalone work you hold, nor an unheld requirement of the same approved
+Epic from before work locks. Another person's lock, your lock through another
+Epic, a lock whose stored holder left the workspace, or any other lock with no
+current holder refuses it with `requirement_locked`, in the dry run and in the
+apply alike. Each such
+refusal prints as one entry, for example `operation 2 (move_epic):
+requirement_locked — UR-5-1 is held by Lea Holder in Epic 73.`; the entry
+says `in standalone work.` when no Epic holds the lock, and gives the
+server's sentence when the lock has no current holder. Other refusals of the
+same plan keep their own entries and order.
+
 `create_release` creates a planned Release through the create of the web
 app's New release. `release_type` is `delivery` (the default) or
 `modernization`; a Modernization Release names in `legacy_system_id` the

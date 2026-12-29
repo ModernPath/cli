@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **`roadmap apply` names who holds a requirement that refuses a
+  `move_epic`.** With and without `--dry-run`, each `requirement_locked`
+  entry of the server's answer prints as `operation <n> (<op>):
+  requirement_locked — <requirement> is held by <name> in Epic <id>.`, `in
+  standalone work.` when no Epic holds the lock, or with the server's sentence
+  when the lock has no current holder. The apply now reads the entries the
+  server nests under `error` when a lock is the first refusal, so it prints the
+  operation number too; other entries keep their line and order, and an older
+  server's answer without entries prints as before; `roadmap apply --help`
+  says which locks refuse a `move_epic` and how the entries read. A server with the same
+  change no longer refuses a `move_epic` for the moving Epic's own locks held
+  by the person applying the plan, and its dry run refuses at the index the
+  apply does (Epic 628, UR a36e185a, SR-5338, SR-5337).
 - `epics gates declare-decision --help` shows the question file, the rule for
   each field and an example refusal. Until now it listed only the flags, and the
   rules were only in `epics gates --help`. It also says where the decision ID

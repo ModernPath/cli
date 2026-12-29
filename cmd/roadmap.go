@@ -440,6 +440,17 @@ An archive_line of an Initiative that a later part continues is refused with
 initiative_continued, with and without --dry-run; the command prints the
 server's sentence, which names the continuation.
 
+A move_epic is checked against the work locks of its Epic's requirements, in
+the dry run and the apply alike. A lock the moving Epic holds for you,
+standalone work you hold, and an unheld requirement of the same approved Epic
+from before work locks do not refuse it. Another person's lock, your lock
+through another Epic, a lock whose stored holder left the workspace and any
+other lock with no holder refuse it with requirement_locked. Each such entry
+prints as "operation <n> (move_epic): requirement_locked — <requirement> is
+held by <name> in Epic <id>." or "... in standalone work.", or, when the lock
+has no current holder, the requirement and the server's sentence. Other
+refusals of the plan keep their own entries and order.
+
 The request id is the file's request_id, else --request-id, else derived from
 the operations, so the same file yields the same id; a --request-id that
 differs from the file's is refused. Applying a file again returns the saved
@@ -593,6 +604,13 @@ func roadmapData(status int, body map[string]any, err error) (map[string]any, er
 }
 
 func roadmapRefusal(body map[string]any) string {
+	// Epic 628 (SR-5338): a refusal whose first entry is a requirement lock
+	// nests its entries under error; they print as the top-level ones do.
+	if nested, ok := body["error"].(map[string]any); ok {
+		if errs, _ := nested["errors"].([]any); len(errs) > 0 && str(nested, "code") != "" {
+			return roadmapRefusal(map[string]any{"error": str(nested, "code"), "index": nested["index"], "errors": errs})
+		}
+	}
 	code := str(body, "error")
 	if code == "" {
 		return refusalText(body)
@@ -636,7 +654,9 @@ func roadmapRefusal(body map[string]any) string {
 	} else {
 		for _, e := range errs {
 			if m, ok := e.(map[string]any); ok {
-				if index, ok := m["index"]; ok && index != nil {
+				if roadmapLocked(m) {
+					parts = append(parts, roadmapLockLine(m))
+				} else if index, ok := m["index"]; ok && index != nil {
 					parts = append(parts, fmt.Sprintf("operation %v: %s", index, roadmapReasonWithMessage(m)))
 				} else {
 					parts = append(parts, "the plan: "+str(m, "reason"))
@@ -707,6 +727,9 @@ var roadmapPlanReasons = map[string]string{
 // update_release, gets no other sentence: the set_selection sentences would
 // name an Initiative that is not there.
 func roadmapPlanError(m map[string]any) string {
+	if roadmapLocked(m) {
+		return roadmapLockLine(m)
+	}
 	where := "the plan"
 	if index, ok := m["index"]; ok && index != nil {
 		where = fmt.Sprintf("operation %v (%s)", index, orDash(str(m, "op")))
@@ -719,6 +742,32 @@ func roadmapPlanError(m map[string]any) string {
 		}
 	}
 	return where + ": " + reason
+}
+
+// roadmapLocked says whether a plan error is a requirement lock of an operation.
+func roadmapLocked(m map[string]any) bool {
+	index, ok := m["index"]
+	return ok && index != nil && str(m, "reason") == "requirement_locked"
+}
+
+// roadmapLockLine is a requirement_locked error (Epic 628, SR-5338): the
+// operation, its op and the requirement, then who holds it and through which
+// Epic or standalone work, or the server's sentence when it has no holder.
+func roadmapLockLine(m map[string]any) string {
+	line := fmt.Sprintf("operation %v (%s): requirement_locked — ", m["index"], orDash(str(m, "op")))
+	ref := str(m, "display_ref")
+	if ref == "" {
+		ref = strings.TrimSpace(str(m, "requirement_kind") + " " + str(m, "requirement_id"))
+	}
+	holder, _ := m["holder"].(map[string]any)
+	if holder == nil {
+		return line + terminalLine(ref) + ": " + terminalLine(str(m, "message"))
+	}
+	work := "standalone work"
+	if id, ok := numberAsInt(m["epic_id"]); ok {
+		work = fmt.Sprintf("Epic %d", id)
+	}
+	return line + fmt.Sprintf("%s is held by %s in %s.", terminalLine(ref), terminalLine(str(holder, "name")), work)
 }
 
 // roadmapReasonWithMessage is an error's reason, followed by the server's
