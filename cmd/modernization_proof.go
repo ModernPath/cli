@@ -45,7 +45,7 @@ lost a case, or is new and does not pass. A red test that a person accepted
 A golden file or compare script that changed since the baseline keeps the step
 from green until a person confirmed it (modernization golden).
 Whatever is missing or unclear is never green. A required step that is not green
-holds the close of the Release.
+holds the close of the Release. The last line, Next, says what to do next.
 
 --step lists the tests of one step that differ from the baseline, the red ones
 first, 200 on a page.
@@ -263,6 +263,7 @@ func newModernizationProof(load func() (*cliEnv, error)) *cobra.Command {
 }
 
 func writeProof(out io.Writer, data map[string]any) {
+	defer writeNextStep(out, data)
 	set, ok := data["proof_set"].(map[string]any)
 	if !ok {
 		fmt.Fprintln(out, terminalLine(str(data, "message")))
@@ -322,6 +323,16 @@ func writeProof(out io.Writer, data map[string]any) {
 		if blocked, _ := held["blocked"].(bool); blocked {
 			fmt.Fprintf(out, "The Release cannot close until these steps are green: %s\n", listedWords(held["steps"]))
 		}
+	}
+}
+
+// writeNextStep prints what comes next as the server words it (SR-5462). An
+// older server gives no stage.
+func writeNextStep(out io.Writer, data map[string]any) {
+	stage, _ := data["stage"].(map[string]any)
+	next, _ := stage["next"].(map[string]any)
+	if message := str(next, "message"); message != "" {
+		fmt.Fprintf(out, "Next: %s\n", terminalLine(message))
 	}
 }
 

@@ -4233,7 +4233,10 @@ whatever is missing or unclear is never green. `--step <key>` lists the tests
 that differ from the baseline, the red ones first, 200 on a page (`--page`).
 `--json` prints the server's answer. A required step that is not green holds every
 close of the Release (`proof_set_not_green`), also the one that `releases activate
---close-current` makes; `proof` names these steps.
+--close-current` makes; `proof` names these steps. The last line, `Next:`, says what
+to do next in the server's words, from "Ask your agent" without a Proof Set to the
+first thing that holds the close; it is left out when nothing is left to do or the
+server is older. The skill `rdd-proof-set` leads an agent through these commands.
 
 **Reading and saving the files.** `proof` gives each run's number of files, how many are
 output files (all but the results, the log and the run description) and their size, and

@@ -574,3 +574,40 @@ func TestModernizationProof(t *testing.T) {
 	out, _, _ = s.run(t, "", "proof", "--release-id", "12")
 	wantText(t, out, "No Proof Set is defined for this Release.")
 }
+
+// SR-5462 (criterion e4c99633): the next step is the last line of the proof.
+func TestModernizationProofNextStep(t *testing.T) {
+	const none = `{"data":{"contract_version":1,"release":{"id":12,"name":"M"},"proof_set":null,"baseline":null,"steps":[],"message":"No Proof Set is defined for this Release."}}`
+	s := newPSServer(t, map[string]psAnswer{})
+	print := func(answer string, flags ...string) string {
+		t.Helper()
+		s.answers["GET /modernization/proof"] = psAnswer{200, answer}
+		out, _, err := s.run(t, "", append([]string{"proof", "--release-id", "12"}, flags...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	for name, answer := range map[string]string{"a Proof Set": proofAnswer, "no Proof Set": none} {
+		before := print(answer)
+		stage := func(next string) string {
+			return strings.TrimSuffix(answer, "}}") + `,"stage":{"state":"not_run","result":null,"next":` + next + `,"can_delete":true}}}`
+		}
+		// Text from the platform cannot steer the terminal.
+		with := stage(`{"message":"Record a run of \u001b[31munit.","steps":["unit"]}`)
+		got := print(with)
+		last, ok := strings.CutPrefix(got, before)
+		if !ok || !strings.HasPrefix(last, "Next: Record a run of ") || strings.Count(last, "\n") != 1 || strings.Contains(last, "\x1b") {
+			t.Errorf("%s with a next step prints\n%s\nafter\n%s", name, got, before)
+		}
+		if got := print(stage("null")); got != before {
+			t.Errorf("%s without a next step prints\n%s\nwant\n%s", name, got, before)
+		}
+		if got := print(strings.TrimSuffix(answer, "}}") + `,"stage":null}}`); got != before {
+			t.Errorf("%s with a null stage prints\n%s\nwant\n%s", name, got, before)
+		}
+		if out := print(with, "--json"); !strings.Contains(out, `"can_delete"`) || strings.Contains(out, "Next:") {
+			t.Errorf("--json prints %s", out)
+		}
+	}
+}

@@ -17,6 +17,7 @@ var expectedLaneSkills = []string{
 	"rdd-epic-plan",
 	"rdd-modernize",
 	"rdd-pr-review",
+	"rdd-proof-set",
 	"rdd-reverse-engineer",
 	"rdd-reverse-engineer-accept",
 	"rdd-reverse-engineer-verify",
@@ -38,7 +39,7 @@ var retiredPhaseSkills = []string{
 }
 
 // UR-977 (5a2b3284) & SR-5188 (3c14d26c): modernpath install ships AGENTS.md,
-// README.md, and the twelve lane skills while removing PROCESS.md and all ten
+// README.md, and the thirteen lane skills while removing PROCESS.md and all ten
 // retired skills across all three legacy paths without touching client files.
 func TestLaneKitInstallAndRetirement(t *testing.T) {
 	// Embedded inventory check (3c14d26c).

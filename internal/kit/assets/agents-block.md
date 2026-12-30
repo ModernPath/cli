@@ -17,6 +17,7 @@ The `modernpath` CLI installs the delivery process and agent instructions. Read 
      - `rdd-reverse-engineer` — read existing behavior and record requirements with typed Traces to source files;
      - `rdd-reverse-engineer-verify` — verify existing behavior with criterion-level execution evidence;
      - `rdd-reverse-engineer-accept` — obtain explicit human acceptance and publish verified existing behavior;
+     - `rdd-proof-set` — set up the steps that must stay green in a modernization in place, have a person confirm their baseline, and run and record them;
      - `rdd-constraint` — turn a rule in a person's words into a Proposed Engineering Constraint of the System or of every System of the Workspace; acceptance stays the person's;
      - `rdd-pr-review` — review a pull request against the Epics it delivers and the Active Engineering Constraints of the System and its Workspace; the review stays in chat, nothing is recorded.
 3. `.modernpath/cli-reference.md` — the installed `modernpath` binary's commands, flags, JSON file shapes, the workflow-to-command map of the loop, and the refusal glossary, rendered by `modernpath install` from the binary itself. The skills say what a step records; this says how. Look a command or a file format up there rather than guessing it.

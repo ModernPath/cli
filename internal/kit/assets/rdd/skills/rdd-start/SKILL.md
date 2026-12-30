@@ -24,6 +24,7 @@ Do not infer scope from a branch, worktree, latest activity, changed files, or a
 4. **Existing-behavior pass and cross-cutting tasks (no behavior or test changes):**
    - Read the System and requirement IDs, current content, criteria, Traces, evidence, and ownership through the CLI. Active Epic-owned requirements stay on the Epic path; if behavior or tests need to change, classify under step 1, 2, or 3.
    - Route authoring a Proposed Engineering Constraint to `rdd-constraint` and chat-only PR review to `rdd-pr-review`.
+   - Route the setup, baseline and runs of a Release's Proof Set to `rdd-proof-set`.
 
 ## Route to the right skill
 
@@ -34,6 +35,6 @@ Do not infer scope from a branch, worktree, latest activity, changed files, or a
   - **Epic — `PROPOSED` (unapproved):** Route to `rdd-epic-plan`. If a plan review already exists (even if failed or stale), present it for the human's decision rather than revising or commissioning another review (except the automatic full review before approval when due). When the human has asked to update or revise the plan, apply the revision and run its independent plan review without pausing after saving to ask whether to review again. Do not start code or test changes before reading back recorded implementation approval.
   - **Epic — `IN_PROGRESS`:** Route to `rdd-epic-build` (or `rdd-epic-complete` when minimal tests and the required full run have already passed). If approved scope or acceptance must change, surface the conflict and obtain the human's explicit decision to return to planning in `rdd-epic-plan` without editing approved content in place.
   - **Epic — `IN_REVIEW` or `DONE`:** Route to `rdd-epic-complete` (explicit human completion approval is mandatory to move `IN_REVIEW` to `DONE`; this skill also covers human not-yet return to implementation and post-publication record closure). `DONE` stays closed; changed work needs a follow-up Epic.
-- **Existing-behavior pass & supporting tasks:** Route to `rdd-reverse-engineer` (record), `rdd-reverse-engineer-verify` (verify), `rdd-reverse-engineer-accept` (human acceptance), `rdd-constraint`, or `rdd-pr-review`.
+- **Existing-behavior pass & supporting tasks:** Route to `rdd-reverse-engineer` (record), `rdd-reverse-engineer-verify` (verify), `rdd-reverse-engineer-accept` (human acceptance), `rdd-constraint`, `rdd-proof-set`, or `rdd-pr-review`.
 
 If the CLI cannot read current state, report the tooling gap through the project's channel — never recreate state from notes, branches, local files, or memory. Report the inspected Epic or requirements, approval and evidence state, and the next skill.

@@ -67,4 +67,6 @@ Read `.modernpath/rdd/AGENTS.md` and `.modernpath/rdd/references/shared-gates.md
 
 1. After publication read-back, close every delivered backlog, gap, or tooling record by the Epic (the `backlog update` answer holds its disposition and counts as the read-back) per `.modernpath/rdd/references/shared-gates.md` §Shared gates, constraints, and record closure. Leave any unconfirmed `assumption` record routed until a person decides it in their own `USER:` words. Keep open any record the human asked to keep open with their reason.
 
+When the Epic's Release has a Proof Set, run its steps at the merge commit or a later one with `rdd-proof-set` once the change is merged.
+
 Merge, deployment, and release remain separate human acts. Report publication read-back, record closures, and any pending human decision.
