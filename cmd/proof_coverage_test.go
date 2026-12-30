@@ -90,13 +90,13 @@ func TestModernizationRecordNamesTextsWithoutTests(t *testing.T) {
 		return answer
 	}
 	var out strings.Builder
-	writeStepRecord(&out, data(`,"texts_without_tests":["Invoces.","Bee\u001b[1m"]`), 12)
+	writeStepRecord(&out, data(`,"texts_without_tests":["Invoces.","Bee\u001b[1m"]`), 12, nil)
 	wantText(t, out.String(), `  No test starts with "Invoces.", which the step names in covers.`, `"Bee`)
 	wantNoText(t, out.String(), "\u001b")
 
 	for _, texts := range []string{"", `,"texts_without_tests":[]`} {
 		out.Reset()
-		writeStepRecord(&out, data(texts), 12)
+		writeStepRecord(&out, data(texts), 12, nil)
 		wantNoText(t, out.String(), "No test starts")
 	}
 }

@@ -3,6 +3,7 @@ package cmd
 import (
 	"archive/zip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,6 +42,11 @@ type uploadCapabilities struct {
 	limit  uploadLimit
 	appURL string
 	direct *directUploadOffer
+	// proof is nil when the server takes no proof files (Epic 641).
+	proof *proofLimits
+	// unread is why the answer is not known, although a limit is assumed. The
+	// server may take proof files then (SR-5455).
+	unread error
 }
 
 // uploadLimit is the largest request body the upload routes accept. note
@@ -63,7 +69,7 @@ type uploadLimit struct {
 func readUploadCapabilities(client *authenticatedClient) (uploadCapabilities, error) {
 	resp, err := client.GetClosing(client.baseURL + "/api/import/capabilities")
 	if err != nil {
-		return uploadCapabilities{limit: assumedUploadLimit(err.Error())}, nil
+		return uploadCapabilities{limit: assumedUploadLimit(err.Error()), unread: err}, nil
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
@@ -73,7 +79,7 @@ func readUploadCapabilities(client *authenticatedClient) (uploadCapabilities, er
 			"This server predates the upload limit read (GET /api/import/capabilities answered 404); using its limit of %s.",
 			byteCount(legacyUploadLimitBytes))}}, nil
 	case resp.StatusCode >= 500:
-		return uploadCapabilities{limit: assumedUploadLimit(resp.Status)}, nil
+		return uploadCapabilities{limit: assumedUploadLimit(resp.Status), unread: errors.New(resp.Status)}, nil
 	case resp.StatusCode != http.StatusOK:
 		return uploadCapabilities{}, pushRefusal(resp, raw)
 	}
@@ -83,11 +89,16 @@ func readUploadCapabilities(client *authenticatedClient) (uploadCapabilities, er
 		DirectUpload     *struct {
 			MaxBytes int64 `json:"max_bytes"`
 		} `json:"direct_upload"`
+		ProofPacks *proofLimits `json:"proof_packs"`
 	}
 	err = json.Unmarshal(raw, &answer)
 	capabilities := uploadCapabilities{limit: uploadLimit{bytes: answer.UploadLimitBytes}, appURL: webAddress(answer.AppURL)}
 	if err != nil || answer.UploadLimitBytes <= 0 {
 		capabilities.limit = assumedUploadLimit("the answer has no upload_limit_bytes")
+		capabilities.unread = errors.New("the answer cannot be read")
+	}
+	if err == nil {
+		capabilities.proof = answer.ProofPacks
 	}
 	if err == nil && answer.DirectUpload != nil && answer.DirectUpload.MaxBytes > 0 {
 		capabilities.direct = &directUploadOffer{maxBytes: answer.DirectUpload.MaxBytes}

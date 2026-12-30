@@ -1,0 +1,45 @@
+{
+  "description": "The digest of a step's proof files, computed by the CLI (proof_files.go) and by Core (Core.Compliance.ProofSet.Packs) alike: SHA-256 over path, sha256, role, test, format and opens of each file, in the order of the path's bytes, each value followed by a zero byte, an absent one empty. Edit this file first and copy it to modernpath-core/tools/modernpath/cmd/testdata/; a Core test checks that both are the same.",
+  "digest": "b5da74f770079912a4559b5cb29d7019a351764b3749ba3f4323d61246f65fb3",
+  "entries": [
+    {
+      "path": "out/screens/report/index.html",
+      "size": 13,
+      "sha256": "b633a587c652d02386c4f16f8c6f6aab7352d97f16367c3c40576214372dd628",
+      "role": "report",
+      "opens": "out/screens/report/index.html"
+    },
+    {
+      "path": "out/screens/junit.xml",
+      "size": 12,
+      "sha256": "55a2c4dabbdd641e56e0ce28262e1d43b8fff7534ced8580f39ba573eca56f2c",
+      "role": "result",
+      "format": "junit"
+    },
+    {
+      "path": "out/screens/run.log",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "role": "log"
+    },
+    {
+      "path": "out/screens/actual/myynti-yhtään.png",
+      "size": 3,
+      "sha256": "796120837694d3f3f29259cfeb25091698c2a0aa87873658d840b4993ee889b3",
+      "role": "actual",
+      "test": "dashboards.Myynti yhtään"
+    },
+    {
+      "path": "out/screens/Zeta.txt",
+      "size": 1,
+      "sha256": "594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06",
+      "role": "other"
+    },
+    {
+      "path": "modernpath-run.json",
+      "size": 2,
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "role": "run"
+    }
+  ]
+}

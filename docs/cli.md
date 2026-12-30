@@ -4136,7 +4136,9 @@ An error, a failure or an inconclusive result of any row decides the test's
 outcome, in that order. A Go package that failed or never ended while none of its
 tests shows it becomes a line `(package)` with the outcome error; a TRX run that
 did not end as Completed or Passed, or a JUnit file that counts failures no test
-shows, becomes a line `(run)`. A step whose files hold no test is recorded as
+shows, becomes a line `(run)`. When a test of the same package or file failed too,
+only that test is recorded: the step is red, but the other groups of its `covers`
+do not show that the run also failed outside its tests. A step whose files hold no test is recorded as
 could not run. A TRX result of another kind than `UnitTestResult`, such as an
 ordered test, is refused by name. Steps need the commit chain, so record them from
 the git checkout that holds the commit.
@@ -4155,6 +4157,46 @@ names match at the commit. The working folder and its line endings make no diffe
 A symbolic link counts by the link, not by its target, and the command names it. The
 answer names the files that changed since the baseline. An older CLI is refused for such
 a step (`golden_files_missing`).
+
+**The files of a step.** `record` stores what is behind each step, green, red or not
+run: its result files, the log, each file it names, and `modernpath-run.json`, a short
+description of how it ran that the command writes. Name the files beside `results`:
+
+```json
+{"step": "invoice-output",
+ "results": [{"format": "junit", "path": "out/invoices/junit.xml"}],
+ "log": "out/invoices/run.log",
+ "files": [
+   {"path": "out/invoices/actual/", "role": "actual"},
+   {"path": "saved/invoice-17.png", "role": "expected", "test": "Invoices 17"},
+   {"path": "out/invoices/report/", "role": "report", "opens": "index.html"}
+ ]}
+```
+
+A path is relative to the folder of the run file and must lie inside it. One that ends
+in `/` sends every file in that folder, hidden ones too, and `opens` names the file in it
+to open first. A file with an entry of its own keeps its own role; else the innermost
+folder gives it. `role` is `result`, `log`, `run`, `report`, `trace`, `expected`,
+`actual`, `difference`, `screen` or `other` (the default). Send a golden file that is kept
+outside Git as `expected`. `test` names the test a file belongs to. A missing file, a
+link, a file in `.git` and one given twice are refused by name before anything is sent.
+In a folder, links, `.git` and what is no plain file are left out and named. A result file
+outside the folder is recorded and not stored, and named.
+
+A file may have 50,000,000 bytes. A step may send 10,000 files, 500,000,000 bytes
+together and 90,000,000 bytes in one zipped upload. The command checks this before it
+sends, also with `--dry-run`, and the server checks it again. The command asks for a dry
+run first, so a refused record and one that is stored already send no file; then it sends
+the files of each step, and the record last. When it stops in between, nothing is
+recorded: run it again. The same outcomes with a changed file are another run. A server
+older than this takes the record without files, and the command says so.
+
+Everyone in the workspace can read the files. The command names each line of the result
+files and the log that looks like a secret, and says how many lines hold the path of your
+home folder. It never prints the text and does not stop. Other files are not searched.
+
+Before the baseline a newer run replaces the earlier one with its files. The files of a
+baseline, and of every run after it, stay.
 
 **The baseline.** `modernization baseline` confirms the newest run of each step at
 one commit: `--commit`, else the Release's reference revision, else the commit
@@ -4189,6 +4231,32 @@ that differ from the baseline, the red ones first, 200 on a page (`--page`).
 `--json` prints the server's answer. A required step that is not green holds every
 close of the Release (`proof_set_not_green`), also the one that `releases activate
 --close-current` makes; `proof` names these steps.
+
+**Reading and saving the files.** `proof` gives each run's number of files, how many are
+output files (all but the results, the log and the run description) and their size, and
+the total of the Release. A step without output files is named here, in the dry run of
+the baseline and in `roadmap`'s readiness; it stays green and holds nothing.
+
+```sh
+modernpath modernization proof --release-id 12 --step invoice-output --files
+modernpath modernization proof --release-id 12 --step invoice-output --files --run baseline --role actual
+modernpath modernization proof --release-id 12 --step invoice-output --run baseline --save-to out/old
+modernpath modernization proof --release-id 12 --step invoice-output --run closing --save-to out/new
+modernpath modernization proof --release-id 12 --all --save-to proof.zip
+```
+
+`--files` lists 200 files on a page and the kept runs. `--run` takes `baseline`, `newest`,
+`closing` (the run that counted at the last close) or a run's id; without it the run that
+the status shows is read. The files of a step that was taken out of the Proof Set are
+read by a run's id. `--test` and `--role` narrow the list and what is saved.
+
+`--save-to` writes each file at its recorded path below a folder, or into one new zip when
+the name ends in `.zip`, and checks its SHA-256. It never writes outside the folder or
+through a link, and never overwrites: a file that is there already with the same content
+counts as saved, another one is named. What cannot be saved is named, the others are
+saved, and the command ends in an error. A zip is written whole or removed. `--all` saves
+every run of the Release, each in a folder named by step, time, commit and the start of the
+run's id; started again after it broke off, it takes what is missing.
 
 **Accepting a red test.** Usually a red is fixed. When it is meant, such as a test
 removed with its feature, a person accepts it in their own words:

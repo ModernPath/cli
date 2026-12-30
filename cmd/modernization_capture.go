@@ -45,13 +45,25 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 					return err
 				}
 			}
+			var proofs []*stepProof
 			if withSteps {
 				dir := "."
 				if file != "-" {
 					dir = filepath.Dir(file)
 				}
-				if payload["steps"], err = modernizationSteps(payload["steps"], dir); err != nil {
+				raw := payload["steps"]
+				if payload["steps"], err = modernizationSteps(raw, dir); err != nil {
 					return err
+				}
+				// SR-5455 (Epic 641): refused, and warned about, before anything is sent.
+				if proofs, err = proofFiles(raw, dir); err != nil {
+					return err
+				}
+				for _, p := range proofs {
+					defer p.close()
+					for _, warning := range p.warnings() {
+						fmt.Fprintln(cmd.ErrOrStderr(), warning)
+					}
 				}
 				run := map[string]any{"channel": "cli", "cli_version": Version}
 				if agent != "" {
@@ -131,7 +143,34 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 			}
 			payload["system_id"] = env.SystemID
 			route := fmt.Sprintf("/api/compliance/releases/%d/modernization/test-runs?system_id=%s", releaseID, url.QueryEscape(fmt.Sprint(env.SystemID)))
-			status, body, err := env.write("POST", route, payload)
+			post := func(payload map[string]any) (int, map[string]any, error) { return env.write("POST", route, payload) }
+			var status int
+			var body map[string]any
+			files := map[string]string{}
+			if withSteps {
+				limits, err := env.proofLimitsOf()
+				if err != nil {
+					return err
+				}
+				if limits == nil {
+					fmt.Fprintln(cmd.ErrOrStderr(), "This server takes no proof files yet, so the steps are recorded without them.")
+					proofs = nil
+				}
+				for _, p := range proofs {
+					if err := p.pack(*limits, checkout.FullID); err != nil {
+						return fmt.Errorf("step %s: %w. Nothing was sent.", terminalLine(p.step), err)
+					}
+					for _, note := range p.notes {
+						fmt.Fprintf(cmd.ErrOrStderr(), "step %s: %s.\n", terminalLine(p.step), note)
+					}
+					files[p.step] = p.summary()
+				}
+			}
+			if len(proofs) > 0 {
+				status, body, err = env.recordProof(releaseID, payload, proofs, dryRun, post)
+			} else {
+				status, body, err = post(payload)
+			}
 			if err != nil {
 				return err
 			}
@@ -174,7 +213,7 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), "the server keeps no commit details yet; the run was recorded without them.")
 			}
 			if withSteps || dryRun {
-				return proofPrint(cmd, data, func(out io.Writer) { writeStepRecord(out, data, releaseID) })
+				return proofPrint(cmd, data, func(out io.Writer) { writeStepRecord(out, data, releaseID, files) })
 			}
 			return writeRecord(cmd, data)
 		},
@@ -299,6 +338,24 @@ tests: failed, missing, skipped now, or with fewer cases. A record with a red
 test is stored and is no error of the command. --dry-run gives the same answer
 and stores nothing, so look at it first: a test that is missing or skipped
 against the baseline shows there.
+
+The command also stores the files behind each step, whether it is green, red or
+could not run: its result files, its log, the files the step names, and a short
+description of how it ran. Name them beside results:
+     "log":"out/unit/run.log",
+     "files":[{"path":"out/unit/actual.png","role":"actual","test":"Invoices total"},
+              {"path":"out/unit/report/","role":"report","opens":"index.html"}]
+A path that ends in / sends every file in that folder, hidden ones too; opens
+names the file in it to open first. role is result, log, run, report, trace,
+expected, actual, difference, screen or other, and other when none is given. A
+file that is missing, is a link, lies in .git or lies outside the folder of the
+run file is refused; in a folder that is sent, links and .git are left out and
+named. A step may send files of 50,000,000 bytes each, 10,000 files and
+500,000,000 bytes together, and 90,000,000 bytes in one zipped upload. The
+command asks for a dry run first, so a refused record sends no file. Everyone in
+the workspace can read the files. The command names the lines of the result files
+and the log that look like a secret, and says when they hold the path of your
+home folder; it does not stop. Other files are not searched.
 
 When a step names golden files or compare scripts in the Proof Set, the record
 also carries Git's id of each committed file they match at the commit. A file

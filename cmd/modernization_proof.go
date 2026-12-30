@@ -57,8 +57,24 @@ test that ran covers nothing and says why. --step limits the list to one step,
 and --uncovered to the requirements that no step covers. Coverage is what the
 team states about its steps. It is no proof and holds no close.
 
+--step with --files lists the files stored with one run of the step, each with
+its role, test, path and size, and the kept runs to choose from. --run takes
+baseline, newest, closing (the run noted at the last close) or the id of a run.
+--test and --role narrow the list. --save-to saves the files below a folder at
+their recorded paths, or in one new zip when the name ends in .zip. Each file is
+checked against its SHA-256. A file that is there already is not overwritten.
+What cannot be saved is named, the rest is saved, and the command ends in an
+error. --all --save-to saves every file of every run of the Release, each run in
+a folder of its own. Start it again when it broke off: it takes what is missing.
+
+The files are what the project's tools wrote. Look before you open a page or run
+anything in them.
+
 Example: modernpath modernization proof --release-id 12
 Example: modernpath modernization proof --release-id 12 --step unit
+Example: modernpath modernization proof --release-id 12 --step invoice-output --files --run baseline
+Example: modernpath modernization proof --release-id 12 --step invoice-output --run closing --save-to out/closing
+Example: modernpath modernization proof --release-id 12 --all --save-to proof.zip
 Example: modernpath modernization proof --release-id 12 --coverage --uncovered`
 
 func newModernizationBaseline(load func() (*cliEnv, error)) *cobra.Command {
@@ -148,6 +164,7 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		if run != nil {
 			fmt.Fprintf(out, "  Recorded %s%s\n", proofTime(str(run, "recorded_at")), proofBy(run["person"], str(run, "agent")))
 			writeAgentNote(out, run)
+			writeProofData(out, run)
 		}
 		golden, _ := step["golden"].(map[string]any)
 		writeGoldenNumbers(out, golden, key, number(release, "id"))
@@ -173,7 +190,6 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		fmt.Fprintf(out, "With some cases skipped: %s (list them with --json)\n", pluralCount(partly, "test", "tests"))
 	}
 	writeUncovered(out, data)
-	fmt.Fprintln(out, "No proof data is stored with these runs, such as a log or a report.")
 	writeReferenceSet(out, release, data, "This sets the reference revision of Release %d to %s.\n")
 
 	if refusals := objects(data["refusals"]); len(refusals) > 0 {
@@ -203,9 +219,22 @@ func newModernizationProof(load func() (*cliEnv, error)) *cobra.Command {
 	proofFlags(c)
 	c.Flags().String("step", "", "list the tests of this step that differ from the baseline")
 	c.Flags().Int("page", 1, "the page of --step's list, from 1")
+	c.Flags().Bool("files", false, "list the stored files of --step's run, and the runs to choose from")
+	c.Flags().String("run", "", "the run whose files are read: baseline, newest, closing or the id of a run (default: the run that the status shows)")
+	c.Flags().String("test", "", "only the files of this test")
+	c.Flags().String("role", "", "only the files of this role: "+strings.Join(proofRoles, ", "))
+	c.Flags().String("save-to", "", "save the chosen files below this folder, or in this new file when the name ends in .zip")
+	c.Flags().Bool("all", false, "with --save-to: every file of every run of the Release")
 	c.Flags().Bool("coverage", false, "list the kept requirements with the steps that cover them; --step or --uncovered limits the list")
 	c.Flags().Bool("uncovered", false, "with --coverage: only the requirements that no step covers")
 	c.RunE = func(cmd *cobra.Command, _ []string) error {
+		read, err := readProofFlags(cmd)
+		if err != nil {
+			return err
+		}
+		if read != nil {
+			return runProofRead(cmd, load, read)
+		}
 		step, _ := cmd.Flags().GetString("step")
 		page, _ := cmd.Flags().GetInt("page")
 		if handled, err := runCoverage(cmd, load, step); handled {
@@ -269,6 +298,7 @@ func writeProof(out io.Writer, data map[string]any) {
 		if run != nil {
 			fmt.Fprintf(out, "  Run %s at %s%s\n", proofTime(str(run, "recorded_at")), str(run, "commit"), proofBy(run["person"], str(run, "agent")))
 			writeAgentNote(out, run)
+			writeProofData(out, run)
 		}
 		exceptions := objects(step["exceptions"])
 		for _, exception := range exceptions {
@@ -283,6 +313,9 @@ func writeProof(out io.Writer, data map[string]any) {
 		writeStepCoverage(out, data, step)
 	}
 	writeCoverageTotal(out, data, number(release, "id"))
+	if stored, ok := data["proof_storage"].(map[string]any); ok {
+		fmt.Fprintf(out, "Proof files of this Release: %s in %s\n", byteCount(int64(number(stored, "bytes"))), pluralCount(number(stored, "runs"), "run", "runs"))
+	}
 	if held, ok := data["close"].(map[string]any); ok {
 		if blocked, _ := held["blocked"].(bool); blocked {
 			fmt.Fprintf(out, "The Release cannot close until these steps are green: %s\n", listedWords(held["steps"]))
@@ -314,14 +347,7 @@ func writeDifferences(out io.Writer, data map[string]any) {
 			fmt.Fprintf(out, "  %s: %s\n", str(test, "group"), testTitle(test))
 		}
 	}
-	page, size, total := number(data, "page"), max(number(data, "page_size"), 1), number(data, "total")
-	if pages := (total + size - 1) / size; pages > 1 {
-		fmt.Fprintf(out, "Page %d of %d", page, pages)
-		if page < pages {
-			fmt.Fprintf(out, "; read the next one with --page %d", page+1)
-		}
-		fmt.Fprintln(out)
-	}
+	writePage(out, data)
 }
 
 // ---------------------------------------------------------------- text

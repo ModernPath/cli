@@ -39,7 +39,8 @@ func modernizationStep(step map[string]any, dir string) (map[string]any, error) 
 		switch key {
 		case "step", "tool", "script", "command", "environment", "note", "could_not_run":
 			sent[key] = value
-		case "results":
+		// Epic 641: the files are sent apart (proof_files.go).
+		case "results", "log", "files":
 		default:
 			return nil, fmt.Errorf("unsupported field %q", key)
 		}
@@ -88,7 +89,8 @@ func modernizationStep(step map[string]any, dir string) (map[string]any, error) 
 
 // writeStepRecord prints what a record with steps, or a dry run, answered. A
 // red test is named and is no failure of the command: a red may be recorded.
-func writeStepRecord(out io.Writer, data map[string]any, releaseID int) {
+// files says by step what was sent with it, or in a dry run what would be.
+func writeStepRecord(out io.Writer, data map[string]any, releaseID int, files map[string]string) {
 	dry, _ := data["dry_run"].(bool)
 	if dry {
 		fmt.Fprintln(out, "Dry run: nothing was written.")
@@ -110,6 +112,7 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int) {
 		key := terminalLine(str(step, "step"))
 		if reason := str(step, "could_not_run"); reason != "" {
 			fmt.Fprintf(out, "%-*s  could not run: %s\n", width, key, terminalLine(reason))
+			writeStepFiles(out, files[str(step, "step")])
 			continue
 		}
 		comparison, compared := step["comparison"].(map[string]any)
@@ -127,6 +130,7 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int) {
 			text += fmt.Sprintf(" · %d accepted", excepted)
 		}
 		fmt.Fprintf(out, "%-*s  %s\n", width, key, text)
+		writeStepFiles(out, files[str(step, "step")])
 		writeRedTests(out, objects(step["red_tests"]), number(comparison, "red"))
 		writeTextsWithoutTests(out, step)
 		golden, _ := step["golden"].(map[string]any)
@@ -156,6 +160,12 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int) {
 		return
 	}
 	fmt.Fprintf(out, "Recorded run %s.\n", str(run, "id"))
+}
+
+func writeStepFiles(out io.Writer, text string) {
+	if text != "" {
+		fmt.Fprintf(out, "  %s\n", text)
+	}
 }
 
 func listedWords(value any) string {

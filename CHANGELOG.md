@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The files behind each step are stored and can be downloaded.**
+  `modernization record` also sends the result files of a step, its `log` and the
+  `files` the run file names, whether the step is green, red or could not run. It
+  asks for a dry run first, refuses what passes a limit before it sends anything,
+  and warns about lines that look like a secret without printing them.
+  `modernization proof --step <key> --files` lists them, `--run`, `--test` and
+  `--role` choose, and `--save-to` saves them below a folder or in one new zip;
+  `--all --save-to` saves every run of the Release. `proof`, the baseline's dry
+  run and the readiness in `roadmap` name steps without output files. An older
+  server takes the record without files, and the command says so (Epic 641,
+  SR-5454, SR-5455, SR-5458).
 - **Steps say which requirements they cover.** A step of a Proof Set can state
   `covers`: requirements and contexts, with all its tests or with those whose
   names start with a text. `modernization baseline --dry-run` names the kept

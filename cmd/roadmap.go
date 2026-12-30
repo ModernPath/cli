@@ -1248,6 +1248,10 @@ func writeRoadmapCanClose(cmd *cobra.Command, release map[string]any,
 		}
 		fmt.Fprintln(out, indent+"  "+line)
 	}
+	// Epic 641 (SR-5458): what a person should know and what stops nothing.
+	for _, note := range objects(data["notes"]) {
+		fmt.Fprintf(out, "%s  Note: %s\n", indent, terminalLine(str(note, "message")))
+	}
 }
 
 // roadmapReferenceRevisionNext is the step a Release with no reference

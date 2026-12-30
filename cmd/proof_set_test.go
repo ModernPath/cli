@@ -42,7 +42,7 @@ func newPSServer(t *testing.T, answers map[string]psAnswer) *psServer {
 		s.seen = append(s.seen, rvRequest{method: r.Method, path: r.URL.Path, query: r.URL.RawQuery, body: body})
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Query().Get("system_id") != "4" {
+		if r.URL.Query().Get("system_id") != "4" && r.URL.Path != "/api/import/capabilities" {
 			t.Errorf("%s %s is not scoped to the bound System", r.Method, r.URL)
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/api/compliance/releases/12" {
@@ -50,6 +50,11 @@ func newPSServer(t *testing.T, answers map[string]psAnswer) *psServer {
 			return
 		}
 		answer, ok := s.answers[r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/compliance/releases/12")]
+		// Epic 641: a server that takes no proof files, unless a test says else.
+		if !ok && r.URL.Path == "/api/import/capabilities" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		// Epic 632: a record of steps reads the names of their golden files first.
 		if !ok && r.Method == http.MethodGet && r.URL.Path == "/api/compliance/releases/12/proof-set" {
 			_, _ = io.WriteString(w, `{"data":{"proof_set":null}}`)
@@ -433,7 +438,7 @@ func TestModernizationRecordSteps(t *testing.T) {
 const rvFull = "0123456789abcdef0123456789abcdef01234567"
 
 const baselineAnswer = `{"data":{"dry_run":true,"release":{"id":12,"name":"Move to .NET 10"},"proof_set":{"number":2},"commit":"` + rvFull + `","commit_details":{"subject":"Fix flaky date","committed_at":"2026-12-21T10:00:00Z"},"reference_revision":{"current":null,"sets":"` + rvFull + `","also_sets":[{"id":13,"name":"Move the API"}]},"steps":[
-{"step":"unit","kind":"tests","required":true,"confirms":true,"reason":null,"against":null,"run":{"id":"run-1","commit":"` + rvFull + `","recorded_at":"2026-12-22T08:42:00Z","person":{"id":"p","name":"Ivan S."},"agent":"claude-code","counts":{"passed":10,"failed":0,"errored":0,"skipped":2,"inconclusive":0,"cases":12,"skipped_cases":3},"agent_note":"Clean clone.\u001b[2J","could_not_run":null},"red_tests":[],"skipped_tests":[{"unit":"c","name":"s1","cases":1},{"unit":"c","name":"s2","cases":1}],"partly_skipped_tests":[{"unit":"c","name":"p","cases":2,"skipped":1}]},
+{"step":"unit","kind":"tests","required":true,"confirms":true,"reason":null,"against":null,"run":{"id":"run-1","commit":"` + rvFull + `","recorded_at":"2026-12-22T08:42:00Z","person":{"id":"p","name":"Ivan S."},"agent":"claude-code","counts":{"passed":10,"failed":0,"errored":0,"skipped":2,"inconclusive":0,"cases":12,"skipped_cases":3},"agent_note":"Clean clone.\u001b[2J","could_not_run":null,"proof_data":{"stored":false,"message":"No proof data is stored."}},"red_tests":[],"skipped_tests":[{"unit":"c","name":"s1","cases":1},{"unit":"c","name":"s2","cases":1}],"partly_skipped_tests":[{"unit":"c","name":"p","cases":2,"skipped":1}]},
 {"step":"partner","kind":"tests","required":false,"confirms":false,"reason":"could not run: No VPN.","against":null,"run":null,"red_tests":[],"skipped_tests":[],"partly_skipped_tests":[]}],"refusals":[],"digest":"sha256:d1"}}`
 
 // SR-5447 (criteria 2877e003 and 50e7f81f): the CLI side of the baseline.
@@ -456,7 +461,7 @@ func TestModernizationBaseline(t *testing.T) {
 		"Recorded 2026-12-22 08:42 UTC by Ivan S. through claude-code", "Agent's note: Clean clone.",
 		"partner", "no baseline: could not run: No VPN. Not required.",
 		"Skipped, accepted with this baseline: 2 tests (list them with --json)",
-		"With some cases skipped: 1 test", "No proof data is stored",
+		"With some cases skipped: 1 test", "  No proof data is stored.\n",
 		"This sets the reference revision of Release 12 to "+rvFull, `Also of Release 13 "Move the API"`,
 		"Digest: sha256:d1", "Only on their explicit word", "--digest sha256:d1", "--words", "--reason")
 	if strings.Contains(out, "\u001b") {
