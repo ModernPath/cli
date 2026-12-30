@@ -78,3 +78,16 @@ func TestEvidenceLatestForwardsFiltersAndPreservesCurrentPair(t *testing.T) {
 		}
 	}
 }
+
+func TestTestCaseListRejectsMissingCursor(t *testing.T) {
+	// SR-5464: an omitted cursor is distinct from an explicit null cursor.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"items":[]}}`))
+	}))
+	defer server.Close()
+	root := newTestCasesCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+	root.SetArgs([]string{"list", "--json"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "missing next_cursor") {
+		t.Fatalf("expected missing cursor refusal, got %v", err)
+	}
+}

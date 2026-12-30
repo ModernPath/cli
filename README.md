@@ -54,7 +54,7 @@ Paths in this section are relative to `modernpath-core`.
 | Knowledge Core synchronization | [Download the export](cmd/docs_sync.go), [validate its paths](cmd/docs_paths.go) and [replace the bound System's documents](cmd/docs_export.go) |
 | Analysis | [Scan local files](cmd/docs_scan.go) and [start analysis for the bound System](cmd/docs_generate.go). [Preview and refresh](cmd/docs_incremental.go) use the [repository resolver](cmd/docs_repository.go). |
 | Source upload | `CODE:tools/modernpath/cmd/source.go` |
-| Requirements and native procedure/evidence commands | `CODE:tools/modernpath/cmd/requirements_list.go`, `CODE:tools/modernpath/cmd/requirements_search.go`, `CODE:tools/modernpath/cmd/compliance_native.go` |
+| Requirements and native procedure/evidence commands | `CODE:tools/modernpath/cmd/requirements_list.go`, `CODE:tools/modernpath/cmd/requirements_search.go`, registration in `CODE:tools/modernpath/cmd/compliance_native.go`, commands in `CODE:tools/modernpath/cmd/compliance_native_requirements.go`, `CODE:tools/modernpath/cmd/compliance_native_traces.go`, `CODE:tools/modernpath/cmd/compliance_native_testcases.go`, `CODE:tools/modernpath/cmd/compliance_native_evidence.go` |
 | Epic records, specifications and saved plan commands | `CODE:tools/modernpath/cmd/epics.go`, `CODE:tools/modernpath/cmd/epic_records.go`, `CODE:tools/modernpath/cmd/epic_plan.go` |
 | Agent hooks | `CODE:tools/modernpath/cmd/hooks.go:runHooksInstall`, `CODE:tools/modernpath/cmd/hooks_doctor.go:runHooksDoctor` |
 | Development review | `CODE:tools/modernpath/cmd/review.go` |
