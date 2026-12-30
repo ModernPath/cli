@@ -4093,8 +4093,12 @@ modernpath modernization proof --release-id 12 --coverage --step unit
 modernpath modernization proof --release-id 12 --coverage --uncovered
 ```
 
-Coverage is what the team states about its steps. It is no proof: it changes no status, no
-level of proof and no close.
+Coverage is what the team states about its steps. It changes no status and no level of
+proof. It can settle a kept requirement at the close of the Release: one required step that
+covers it is green, and no required step is red or not up to date for it. An optional step
+never counts. The line beside the level then goes on with "Enough proof for this
+requirement, unless an unfinished Epic still needs it." A changed requirement is settled
+only by its own proof.
 
 **Recording the steps.** A `modernization record` file can hold steps, with or
 without `tests`:

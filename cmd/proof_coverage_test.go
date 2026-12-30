@@ -250,4 +250,10 @@ func TestRoadmapProofPrintsWhatCoversARequirement(t *testing.T) {
 	if got := roadmapProofRowLine(row); got != before+" · Covered by 2 steps, all green" {
 		t.Fatalf("%q", got)
 	}
+	// Epic 650: the server's sentence on what settles is printed as it comes.
+	const enough = "Covered by 2 steps, all green. Enough proof for this requirement, unless an unfinished Epic still needs it."
+	row["covered_by"] = map[string]any{"steps": 2.0, "settles": true, "text": enough}
+	if got := roadmapProofRowLine(row); got != before+" · "+enough {
+		t.Fatalf("%q", got)
+	}
 }

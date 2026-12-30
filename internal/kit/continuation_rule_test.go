@@ -35,6 +35,7 @@ func TestProcessStatesTheContinuationRule(t *testing.T) {
 			"an initiative stays in its stored release",
 			"a close continues a partly done initiative in a linked initiative of the next modernization release",
 			"the linked initiative takes the epics carried to that release and the decisions that are not yet proved. a close is refused when no release can take them.",
+			"in place, a green required step of the proof set that covers a kept requirement settles it at the close",
 		} {
 			if !strings.Contains(text, phrase) {
 				t.Errorf("%s is missing %q", name, phrase)

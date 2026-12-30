@@ -70,7 +70,9 @@ agreed level and, while a person's acceptance of that lower level applies,
 accepted by <name> with their words; a row not proved yet reads Not proved
 yet. A kept requirement also says how many steps of the Release's Proof Set
 cover it, such as Covered by 2 steps, all green: the team states that in the
-Proof Set, and it does not change the level. A refusal prints the sentence in the body's error message.
+Proof Set, and it does not change the level. When green required steps settle
+the requirement at the close, the line says that this is enough proof. A refusal
+prints the sentence in the body's error message.
 
 Then come the Initiative's Done when items with where each stands, as its
 Overview tab lists them (All linked work is complete, Acceptance recorded, No

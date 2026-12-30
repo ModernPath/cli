@@ -55,7 +55,9 @@ names them says (proof-set set explains covers): red when a test of its own
 group is red, not up to date when the step is not, else green. A group without a
 test that ran covers nothing and says why. --step limits the list to one step,
 and --uncovered to the requirements that no step covers. Coverage is what the
-team states about its steps. It is no proof and holds no close.
+team states about its steps, and it changes no level of proof. A kept requirement
+is settled at the close when a required step is green for it and no required step
+is red or not up to date for it.
 
 --step with --files lists the files stored with one run of the step, each with
 its role, test, path and size, and the kept runs to choose from. --run takes
