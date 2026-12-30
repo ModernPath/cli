@@ -54,6 +54,17 @@
   also works when only a baseline of a Proof Set is recorded. Needs a server with
   the same change; an older one stores nothing and the command says so (Epic 631,
   SR-5450 to SR-5452).
+- **Changed golden files wait for a person.** A step of a Proof Set can name its
+  golden files, the saved expected outputs, and its compare scripts
+  (`golden_files`, `compare_scripts`). `modernization record` sends Git's id of
+  each. A file that changed since the baseline keeps the step from green until
+  a person confirmed it with `modernization golden`, which lists the changes in
+  groups of the same change with their differences. `--group` and `--path`
+  choose what to confirm, and `--withdraw` takes a confirmation back.
+  `modernization baseline`, `proof` and `proof-set show` print the files. A
+  step that names nothing works as before. Needs a server with the same change;
+  an older CLI is refused for a step that names golden files (Epic 632,
+  SR-5453, SR-5495).
 - **`roadmap apply` names who holds a requirement that refuses a
   `move_epic`.** With and without `--dry-run`, each `requirement_locked`
   entry of the server's answer prints as `operation <n> (<op>):

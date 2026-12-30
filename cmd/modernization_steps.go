@@ -88,7 +88,7 @@ func modernizationStep(step map[string]any, dir string) (map[string]any, error) 
 
 // writeStepRecord prints what a record with steps, or a dry run, answered. A
 // red test is named and is no failure of the command: a red may be recorded.
-func writeStepRecord(out io.Writer, data map[string]any) {
+func writeStepRecord(out io.Writer, data map[string]any, releaseID int) {
 	dry, _ := data["dry_run"].(bool)
 	if dry {
 		fmt.Fprintln(out, "Dry run: nothing was written.")
@@ -128,6 +128,8 @@ func writeStepRecord(out io.Writer, data map[string]any) {
 		}
 		fmt.Fprintf(out, "%-*s  %s\n", width, key, text)
 		writeRedTests(out, objects(step["red_tests"]), number(comparison, "red"))
+		golden, _ := step["golden"].(map[string]any)
+		writeGoldenNumbers(out, golden, key, releaseID)
 		for _, test := range objects(step["ended_exceptions"]) {
 			if dry {
 				fmt.Fprintf(out, "  This would end the exception of %s: the test is no longer as the person accepted it.\n", testTitle(test))

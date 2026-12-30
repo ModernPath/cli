@@ -4047,6 +4047,20 @@ workspace can read a Proof Set: when a text looks like it holds a secret, `set`
 prints `Warning: step <key>: <field> looks like it holds a secret` and still
 sends it, so name an environment variable instead.
 
+A step can also name its golden files, the saved expected outputs it compares with,
+and its compare scripts:
+
+```json
+{"key": "invoices", "kind": "comparison", "surface": "output", "required": true,
+ "golden_files": ["tests/invoices/expected", "tests/**/*.snap"],
+ "compare_scripts": ["tools/compare.py"]}
+```
+
+Each list holds at most 20 paths from the top of the repository: a file, a folder with
+everything below it, or a pattern with `*` inside a folder and `**` across folders.
+The project decides where these files are. A name with a leading `/` or `:`, a `..`
+folder or a backslash is refused (`invalid_proof_set`).
+
 **Recording the steps.** A `modernization record` file can hold steps, with or
 without `tests`:
 
@@ -4100,6 +4114,12 @@ command: the usual way is to fix it, run the step again and record the green.
 for example after a lost answer, is stored once. A server older than steps
 refuses the file, and the command says so.
 
+For a step that names golden files, `record` sends Git's id of each committed file the
+names match at the commit. The working folder and its line endings make no difference.
+A symbolic link counts by the link, not by its target, and the command names it. The
+answer names the files that changed since the baseline. An older CLI is refused for such
+a step (`golden_files_missing`).
+
 **The baseline.** `modernization baseline` confirms the newest run of each step at
 one commit: `--commit`, else the Release's reference revision, else the commit
 checked out here. A person makes this call, in their own words:
@@ -4118,6 +4138,12 @@ a digest. A red test that no person accepted, or a required step without a run a
 commit, refuses the baseline (`baseline_not_green`). The run that the newest baseline
 of a step already confirmed is confirmed again as it is. When anything the digest covers has changed, the
 write is refused with `dry_run_outdated`.
+
+The dry run also gives each step's number of golden files and compare scripts, and warns
+about a comparison step that names no golden files. A name without a committed file
+refuses the first baseline of a step (`golden_files_not_found`). A later baseline only
+names it, so golden files can move to a new folder. A golden file that changed since the
+earlier baseline and that no person confirmed refuses the baseline too.
 
 **The status.** `modernization proof --release-id 12` reads each step as green,
 red or not up to date. A step is up to date when its newest run holds the
@@ -4151,6 +4177,31 @@ the same number of cases, or failing in any way until it passes again. The first
 later run in which it is not ends the exception for good, whatever its commit or
 branch. `record` prints which exceptions a run ends. The step then reads `green with
 1 exception`. `--withdraw` takes back an exception given by mistake.
+
+**Confirming a changed golden file.** When a golden file is saved again with a wrong
+output, every test still passes. So a golden file or compare script that is not the one of
+the baseline keeps its step from green and holds the close, until a person confirms it:
+
+```sh
+modernpath modernization golden --release-id 12 --step invoices
+modernpath modernization golden --release-id 12 --step invoices --group 1 --dry-run
+modernpath modernization golden --release-id 12 --step invoices --group 1 \
+  --words "The new version number is right." \
+  --reason "USER:2026-12-30: The new version number is right." \
+  --agent claude-code --digest sha256:<the digest the dry run printed>
+```
+
+Without another flag the command lists the open changes in numbered groups, the largest
+first. Changed text files are in one group when exactly the same lines were removed and
+added, so a file that differs otherwise stands apart. Files that moved are one group, and
+each changed script or file that is not text is its own. The command reads the
+differences with Git, so run it in a checkout that holds the commits of the baseline and
+of the run. Without one of them it says which to fetch. `--json` gives every path.
+
+`--group` and `--path` choose what to confirm and can be repeated. A confirmation holds
+for exactly these versions: a later edit asks again, and a file that is again as at the
+baseline needs none. It accepts no red test. `modernization proof` lists the
+confirmations with their ids, and `--withdraw <id>` takes one back.
 
 `modernization history --system-id <id>` lists the commits at which every
 recorded result passed. Each line gives how many of the results recorded at

@@ -553,6 +553,7 @@ var leafDispositions = map[string]disposition{
 	"modernization baseline":         {kind: dispExecute, args: []string{"modernization", "baseline", "--release-id", "2", "--dry-run"}},
 	"modernization proof":            {kind: dispExecute, args: []string{"modernization", "proof", "--release-id", "2"}},
 	"modernization except":           {kind: dispExecute, args: []string{"modernization", "except", "--release-id", "2", "--step", "unit", "--test", "a", "--dry-run"}},
+	"modernization golden":           {kind: dispExecute, args: []string{"modernization", "golden", "--release-id", "2", "--step", "unit", "--path", "a", "--dry-run"}},
 
 	// Epic 292: the human's "not yet" at completion review. Like
 	// approve-completion it stops before the call without the completion

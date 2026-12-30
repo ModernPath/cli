@@ -23,7 +23,8 @@ change of it is a new version.
   2. record --file           record a run of the steps
   3. baseline                a person confirms the runs at one commit
   4. proof                   read each step: green, red or not up to date
-  5. except                  a person accepts a red test in their own words`
+  5. except                  a person accepts a red test in their own words
+  6. golden                  a person confirms a changed golden file`
 
 const proofSetSetHelp = `Store a JSON file as the Proof Set of a Modernization Release in place. The file
 holds the whole Proof Set, 1 to 20 steps in order:
@@ -34,6 +35,18 @@ holds the whole Proof Set, 1 to 20 steps in order:
    "how_to_run": {"script": "build/test.ps1",
                   "command": "pwsh build/test.ps1 -Configuration Release",
                   "needs": "Docker, and DB_PASSWORD in the environment"}}]}
+
+A step can also name its golden files, the saved expected outputs it compares
+with, and its compare scripts:
+
+   "golden_files": ["tests/invoices/expected", "tests/**/*.snap"],
+   "compare_scripts": ["tools/compare.py"]
+
+Each list holds at most 20 paths from the top of the repository: a file, a
+folder with everything below it, or a pattern with * inside a folder and **
+across folders. The project decides where these files are. When one of them
+changes, the step is green again only after a person confirmed the change
+(modernization golden).
 
 kind is tests, or comparison with the surface output, data or screen: what the
 step compares with the legacy system. The same file again changes nothing; a
@@ -248,7 +261,8 @@ func writeProofSetSteps(out io.Writer, set map[string]any) {
 		}
 		fmt.Fprintf(out, "%-*s  %s\n", width, terminalLine(str(step, "key")), terminalLine(facts))
 		run, _ := step["how_to_run"].(map[string]any)
-		for _, line := range [][2]string{{"", str(step, "description")}, {"Script: ", str(run, "script")}, {"Command: ", str(run, "command")}, {"Needs: ", str(run, "needs")}} {
+		for _, line := range [][2]string{{"", str(step, "description")}, {"Script: ", str(run, "script")}, {"Command: ", str(run, "command")}, {"Needs: ", str(run, "needs")},
+			{"Golden files: ", strings.Join(texts(step["golden_files"]), ", ")}, {"Compare scripts: ", strings.Join(texts(step["compare_scripts"]), ", ")}} {
 			if line[1] != "" {
 				fmt.Fprintf(out, "  %s%s\n", line[0], terminalLine(line[1]))
 			}

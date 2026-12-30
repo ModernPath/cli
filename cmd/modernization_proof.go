@@ -22,7 +22,10 @@ checked out here. When the Release has no reference revision yet, the baseline's
 commit becomes it. A red test that no person accepted (modernization except), or
 a required step without a run at the commit, refuses the baseline
 (baseline_not_green). The run that the newest baseline of a step already
-confirmed is confirmed again as it is.
+confirmed is confirmed again as it is. A golden file that changed since the
+earlier baseline and that no person confirmed (modernization golden) refuses it
+too, and so does a name without a committed file at a step's first baseline
+(golden_files_not_found).
 
 --dry-run prints what the person would confirm and a digest of it. The write
 takes that digest and is refused when anything it covers has changed since
@@ -38,6 +41,8 @@ merge commit of every done Epic of the Release. It is then green when no test is
 red against the baseline. A test is red when it failed, is missing, was skipped,
 lost a case, or is new and does not pass. A red test that a person accepted
 (modernization except) does not make the step red: it is listed as an exception.
+A golden file or compare script that changed since the baseline keeps the step
+from green until a person confirmed it (modernization golden).
 Whatever is missing or unclear is never green. A required step that is not green
 holds the close of the Release.
 
@@ -124,6 +129,9 @@ func writeBaseline(out io.Writer, data map[string]any) {
 			partly += len(objects(step["partly_skipped_tests"]))
 		case reason != "":
 			fmt.Fprintf(out, "%-*s  no baseline: %s\n", width, key, terminalLine(sentence(reason)+notRequired(step)))
+		case len(objects(step["red_tests"])) == 0:
+			// SR-5447: every test is green and a golden file changed.
+			fmt.Fprintf(out, "%-*s  not green  %s\n", width, key, testCounts(run))
 		default:
 			fmt.Fprintf(out, "%-*s  red    %s\n", width, key, testCounts(run))
 			writeRedTests(out, objects(step["red_tests"]), len(objects(step["red_tests"])))
@@ -131,6 +139,12 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		if run != nil {
 			fmt.Fprintf(out, "  Recorded %s%s\n", proofTime(str(run, "recorded_at")), proofBy(run["person"], str(run, "agent")))
 			writeAgentNote(out, run)
+		}
+		golden, _ := step["golden"].(map[string]any)
+		writeGoldenNumbers(out, golden, key, number(release, "id"))
+		writeGoldenPreview(out, golden)
+		if warning := str(step, "warning"); warning != "" {
+			fmt.Fprintf(out, "  %s\n", terminalLine(warning))
 		}
 		for _, test := range objects(step["accepted_tests"]) {
 			fmt.Fprintf(out, "  %s\n", acceptedTest(test, test))
@@ -247,6 +261,9 @@ func writeProof(out io.Writer, data map[string]any) {
 		if more := number(step, "exceptions_total") - len(exceptions); more > 0 {
 			fmt.Fprintf(out, "  and %s\n", pluralCount(more, "more exception", "more exceptions"))
 		}
+		golden, _ := step["golden"].(map[string]any)
+		writeGoldenNumbers(out, golden, str(step, "key"), number(release, "id"))
+		writeGoldenConfirmations(out, golden)
 	}
 	if held, ok := data["close"].(map[string]any); ok {
 		if blocked, _ := held["blocked"].(bool); blocked {

@@ -119,6 +119,16 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 			} else {
 				fmt.Fprintf(cmd.ErrOrStderr(), "the run carries no commit chain: %s\n", checkout.Reason)
 			}
+			// SR-5453: the names come from the current Proof Set, the ids from git.
+			if hasTests(payload["steps"]) {
+				set, err := proofRequest(cmd, load, http.MethodGet, "/proof-set", "", nil)
+				if err != nil {
+					return err
+				}
+				if err := goldenSteps(set, payload["steps"].([]any), ".", checkout.FullID, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
+			}
 			payload["system_id"] = env.SystemID
 			route := fmt.Sprintf("/api/compliance/releases/%d/modernization/test-runs?system_id=%s", releaseID, url.QueryEscape(fmt.Sprint(env.SystemID)))
 			status, body, err := env.write("POST", route, payload)
@@ -164,7 +174,7 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), "the server keeps no commit details yet; the run was recorded without them.")
 			}
 			if withSteps || dryRun {
-				return proofPrint(cmd, data, func(out io.Writer) { writeStepRecord(out, data) })
+				return proofPrint(cmd, data, func(out io.Writer) { writeStepRecord(out, data, releaseID) })
 			}
 			return writeRecord(cmd, data)
 		},
@@ -177,7 +187,7 @@ func newModernizationCommand(load func() (*cliEnv, error)) *cobra.Command {
 	cmd.Flags().String("agent", "", "the coding agent that records the steps, beside the signed-in person (only with steps)")
 	cmd.Flags().Bool("dry-run", false, "check the file and print what it would record, with each red test; write nothing")
 	cmd.Flags().Bool("json", false, "emit JSON")
-	root.AddCommand(cmd, newModernizationBaseline(load), newModernizationProof(load), newModernizationExcept(load), newProofSetCommand(load))
+	root.AddCommand(cmd, newModernizationBaseline(load), newModernizationProof(load), newModernizationExcept(load), newModernizationGolden(load), newProofSetCommand(load))
 
 	history := &cobra.Command{
 		Use: "history", Short: "Read bounded history for a legacy System or the Release's own System, with or without a Release",
@@ -289,6 +299,11 @@ tests: failed, missing, skipped now, or with fewer cases. A record with a red
 test is stored and is no error of the command. --dry-run gives the same answer
 and stores nothing, so look at it first: a test that is missing or skipped
 against the baseline shows there.
+
+When a step names golden files or compare scripts in the Proof Set, the record
+also carries Git's id of each committed file they match at the commit. A file
+that changed since the baseline is named, and a person confirms it
+(modernization golden).
 
 The server stores the run, its results, their traces and the chain atomically,
 or refuses the whole file and stores nothing; a broken chain is refused with

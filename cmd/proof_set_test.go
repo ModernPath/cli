@@ -50,6 +50,11 @@ func newPSServer(t *testing.T, answers map[string]psAnswer) *psServer {
 			return
 		}
 		answer, ok := s.answers[r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/compliance/releases/12")]
+		// Epic 632: a record of steps reads the names of their golden files first.
+		if !ok && r.Method == http.MethodGet && r.URL.Path == "/api/compliance/releases/12/proof-set" {
+			_, _ = io.WriteString(w, `{"data":{"proof_set":null}}`)
+			return
+		}
 		if !ok {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
 			answer = psAnswer{404, `{"error":"not_found"}`}
