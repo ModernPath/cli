@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.34.0 — Modernization Proof Sets, build records and requirement reads
 
 - **Reads show in-flight criteria and test links.** `requirements list
   --criteria --json` and `requirements get` carry `criteria_source`
