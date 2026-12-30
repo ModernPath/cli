@@ -1,6 +1,10 @@
 # Changelog
 
+## Unreleased
+
 ## v0.34.0 — Modernization Proof Sets, build records and requirement reads
+
+Released on 2026-12-30 from monorepo commit `0e5ad57528`.
 
 - **Reads show in-flight criteria and test links.** `requirements list
   --criteria --json` and `requirements get` carry `criteria_source`
