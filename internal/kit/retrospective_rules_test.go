@@ -234,11 +234,23 @@ func TestAssumedDefaultNeverContradictsAnApprovedCriterion(t *testing.T) {
 	}, nil)
 }
 
-func TestBuildStopsAtATestOfAnotherEpic(t *testing.T) {
+// SR-5515 (criterion 9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e)
+// TestCase 6347c09b-2f27-4180-9340-8dafde0e2497
+func TestBuildOmitsOtherEpicsTestBlockingRule(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-build"), []string{
+		"Never disable or weaken tests to get past a project check.",
+		"Compatibility and user-flow checks",
+	}, []string{
 		"Do not change a test of another Epic that the plan does not list as changed: stop and raise it with the approver.",
-	}, nil)
+		"Other Epics' tests",
+		"Find each stored criterion that test verifies",
+		"Record the test as passing again only after the approver's decision is carried out",
+	})
+	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-autopilot"), nil, []string{
+		"If a lock refuses another Epic's failing test",
+		"another Epic's unlisted test",
+	})
 }
 
 func TestUserFlowTestRunsOnceBeforeTheImplementationReview(t *testing.T) {
@@ -606,14 +618,6 @@ func TestClauseTableHasARowForEachCaseAndEachChangedFunction(t *testing.T) {
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-build"), []string{
 		"changed product function is exercised by assertions before wrapping up the build",
 		"making a brief hand-made behavioral break to implemented code, confirming the test fails, removing the break before committing, and rerunning without recording the broken run.",
-	}, nil)
-}
-
-func TestStopAtAnotherEpicsTestRecordsItsFailingOutcomeAtOnce(t *testing.T) {
-	root := planningLoopInstall(t)
-	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-build"), []string{
-		"Find each stored criterion that test verifies (`traces list`) and record the failing outcome for it at once, so that the store does not keep showing an earlier pass.",
-		"Record the test as passing again only after the approver's decision is carried out and the test has run again.",
 	}, nil)
 }
 

@@ -33,13 +33,9 @@ For each changed clause:
 1. **Test strength:** After a test passes, verify strength by making a brief hand-made behavioral break to implemented code, confirming the test fails, removing the break before committing, and rerunning without recording the broken run. Strengthen any weak test under its `TestCase` or raise it with the approver.
 2. **Clause and diff coverage:** Ensure every changed criterion clause, edge case, state transition, recorded planning assumption, and changed product function is exercised by assertions before wrapping up the build (also after any post-review fix). Re-test criteria whose proof was cleared on a return to planning after reapproval.
 
-### Other Epics' tests and compatibility
+### Compatibility and user-flow checks
 
-1. **Other Epics' tests:** Do not change a test of another Epic that the plan does not list as changed: stop and raise it with the approver.
-   - When you stop at such a test because the change makes it fail, report the test, its file, and its `TestCase` (if named) with the failing outcome.
-   - Find each stored criterion that test verifies (`traces list`) and record the failing outcome for it at once, so that the store does not keep showing an earlier pass. If the server refuses because another member holds that requirement, tell that member and the approver which test fails and why, and record nothing for it.
-   - Record the test as passing again only after the approver's decision is carried out and the test has run again.
-2. **Compatibility and user-flow checks:** Check backward compatibility and migration/rollout ordering when changing external contracts or schemas. If the user flow fails while lower-level or component tests pass, keep the user requirement open, diagnose the failing flow, and record its actual result while retaining applicable lower-level results.
+1. **Compatibility and user-flow checks:** Check backward compatibility and migration/rollout ordering when changing external contracts or schemas. If the user flow fails while lower-level or component tests pass, keep the user requirement open, diagnose the failing flow, and record its actual result while retaining applicable lower-level results.
 
 ### Record build proof
 
