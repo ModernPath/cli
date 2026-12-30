@@ -27,7 +27,8 @@ earlier baseline and that no person confirmed (modernization golden) refuses it
 too, and so does a name without a committed file at a step's first baseline
 (golden_files_not_found).
 
---dry-run prints what the person would confirm and a digest of it. The write
+--dry-run prints what the person would confirm and a digest of it. It also names
+the kept requirements that no step covers; they refuse no baseline. The write
 takes that digest and is refused when anything it covers has changed since
 (dry_run_outdated).
 
@@ -49,8 +50,16 @@ holds the close of the Release.
 --step lists the tests of one step that differ from the baseline, the red ones
 first, 200 on a page.
 
+--coverage lists the kept requirements of the Release with what each step that
+names them says (proof-set set explains covers): red when a test of its own
+group is red, not up to date when the step is not, else green. A group without a
+test that ran covers nothing and says why. --step limits the list to one step,
+and --uncovered to the requirements that no step covers. Coverage is what the
+team states about its steps. It is no proof and holds no close.
+
 Example: modernpath modernization proof --release-id 12
-Example: modernpath modernization proof --release-id 12 --step unit`
+Example: modernpath modernization proof --release-id 12 --step unit
+Example: modernpath modernization proof --release-id 12 --coverage --uncovered`
 
 func newModernizationBaseline(load func() (*cliEnv, error)) *cobra.Command {
 	c := &cobra.Command{Use: "baseline", Short: "Record a person's confirmation of the Proof Set's baseline (on their explicit word)", Long: modernizationBaselineHelp, Args: cobra.NoArgs}
@@ -143,6 +152,7 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		golden, _ := step["golden"].(map[string]any)
 		writeGoldenNumbers(out, golden, key, number(release, "id"))
 		writeGoldenPreview(out, golden)
+		writeStepCoverage(out, data, step)
 		if warning := str(step, "warning"); warning != "" {
 			fmt.Fprintf(out, "  %s\n", terminalLine(warning))
 		}
@@ -162,6 +172,7 @@ func writeBaseline(out io.Writer, data map[string]any) {
 	if partly > 0 {
 		fmt.Fprintf(out, "With some cases skipped: %s (list them with --json)\n", pluralCount(partly, "test", "tests"))
 	}
+	writeUncovered(out, data)
 	fmt.Fprintln(out, "No proof data is stored with these runs, such as a log or a report.")
 	writeReferenceSet(out, release, data, "This sets the reference revision of Release %d to %s.\n")
 
@@ -192,9 +203,14 @@ func newModernizationProof(load func() (*cliEnv, error)) *cobra.Command {
 	proofFlags(c)
 	c.Flags().String("step", "", "list the tests of this step that differ from the baseline")
 	c.Flags().Int("page", 1, "the page of --step's list, from 1")
+	c.Flags().Bool("coverage", false, "list the kept requirements with the steps that cover them; --step or --uncovered limits the list")
+	c.Flags().Bool("uncovered", false, "with --coverage: only the requirements that no step covers")
 	c.RunE = func(cmd *cobra.Command, _ []string) error {
 		step, _ := cmd.Flags().GetString("step")
 		page, _ := cmd.Flags().GetInt("page")
+		if handled, err := runCoverage(cmd, load, step); handled {
+			return err
+		}
 		if step == "" {
 			if cmd.Flags().Changed("page") {
 				return fmt.Errorf("--page needs --step: it pages the tests of one step")
@@ -264,7 +280,9 @@ func writeProof(out io.Writer, data map[string]any) {
 		golden, _ := step["golden"].(map[string]any)
 		writeGoldenNumbers(out, golden, str(step, "key"), number(release, "id"))
 		writeGoldenConfirmations(out, golden)
+		writeStepCoverage(out, data, step)
 	}
+	writeCoverageTotal(out, data, number(release, "id"))
 	if held, ok := data["close"].(map[string]any); ok {
 		if blocked, _ := held["blocked"].(bool); blocked {
 			fmt.Fprintf(out, "The Release cannot close until these steps are green: %s\n", listedWords(held["steps"]))

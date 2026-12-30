@@ -128,6 +128,7 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int) {
 		}
 		fmt.Fprintf(out, "%-*s  %s\n", width, key, text)
 		writeRedTests(out, objects(step["red_tests"]), number(comparison, "red"))
+		writeTextsWithoutTests(out, step)
 		golden, _ := step["golden"].(map[string]any)
 		writeGoldenNumbers(out, golden, key, releaseID)
 		for _, test := range objects(step["ended_exceptions"]) {

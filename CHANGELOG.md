@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Steps say which requirements they cover.** A step of a Proof Set can state
+  `covers`: requirements and contexts, with all its tests or with those whose
+  names start with a text. `modernization baseline --dry-run` names the kept
+  requirements that no step covers. `modernization proof` gives the numbers, and
+  `--coverage` lists each kept requirement with what its steps say, limited by
+  `--step` or `--uncovered`. `modernization record` names a text that no test
+  starts with. `roadmap proof` prints, for example, `Covered by 2 steps, all
+  green` beside the level, which does not change. A file without `covers` takes
+  the statement out, and the answer says so. Needs a server with the same
+  change; an older one refuses the field (Epic 633, SR-5459 to SR-5461).
+
 ## v0.34.0 — Modernization Proof Sets, build records and requirement reads
 
 Released on 2026-12-30 from monorepo commit `0e5ad57528`.

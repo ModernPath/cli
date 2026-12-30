@@ -48,6 +48,23 @@ across folders. The project decides where these files are. When one of them
 changes, the step is green again only after a person confirmed the change
 (modernization golden).
 
+A step can also state what it covers: requirements, contexts or both, with all
+its tests or with those whose names start with a text:
+
+   "covers": [{"requirements": ["SR-12"], "contexts": ["billing"],
+               "tests": "Invoices.Totals."}]
+
+Then the baseline's dry run lists the kept requirements that no step covers, and
+a red test puts only the requirements of its own entry at risk. A context stands
+for the kept requirements that have it when the coverage is read. A test belongs
+to an entry when the text starts its unit and name, joined by a space or a dot,
+or the name alone. Letter case counts. End the text with a separator:
+"Invoices.Total" also takes the tests of Invoices.Totals. Without "tests" the
+entry covers with the whole step. The answer names a step that covered something
+and covers nothing now, as a file written before covers existed does. It is no
+proof: it changes no status and no level of proof. A changed statement needs a
+new confirmation of the baseline, which the runs already recorded can give.
+
 kind is tests, or comparison with the surface output, data or screen: what the
 step compares with the legacy system. The same file again changes nothing; a
 changed one is stored as the next version.
@@ -217,6 +234,7 @@ func writeProofSetWrite(out io.Writer, data map[string]any) {
 		fmt.Fprintf(out, "Stored as version %d.\n", number(set, "number"))
 	}
 	writeProofSetSteps(out, set)
+	writeCoverageLoss(out, data)
 	writeProofSetLoss(out, data, dry)
 }
 
@@ -267,6 +285,7 @@ func writeProofSetSteps(out io.Writer, set map[string]any) {
 				fmt.Fprintf(out, "  %s%s\n", line[0], terminalLine(line[1]))
 			}
 		}
+		writeCovers(out, step)
 	}
 }
 

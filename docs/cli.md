@@ -4061,6 +4061,42 @@ everything below it, or a pattern with `*` inside a folder and `**` across folde
 The project decides where these files are. A name with a leading `/` or `:`, a `..`
 folder or a backslash is refused (`invalid_proof_set`).
 
+**What a step covers.** A step can state which requirements it checks:
+
+```json
+{"key": "unit", "kind": "tests", "required": true,
+ "covers": [{"requirements": ["SR-12", "SR-13"], "tests": "Invoices.Totals."},
+            {"contexts": ["billing"]}]}
+```
+
+An entry names `requirements`, `contexts` or both. A context stands for the kept
+requirements that have it at the time of the read. With `tests` the entry covers with a
+group of tests: those where the text starts the unit and name joined by a space or a dot,
+or the name alone. Letter case counts. End the text with a separator, because
+`Invoices.Total` also takes the tests of `Invoices.Totals`. Without `tests` the entry covers
+with the whole step. A step has at most 50 entries, an entry 500 requirements and 50
+contexts, and a text 1,000 characters.
+
+`set` and `copy` name each step that covered something and covers nothing now, as a file
+written before `covers` existed does, and what a step names that is not kept in this
+Release. `record` names a text that no test starts with. A changed statement needs a new
+confirmation of the baseline; the runs already recorded can give it.
+
+A kept requirement reads red when a test of its own group is red, not up to date when the
+step is not, else green. A group without a test that ran covers nothing. `modernization
+baseline --dry-run` names the first 20 kept requirements that no step covers and refuses
+nothing for them. The digest holds the kept requirements, so a decision made in between
+makes it outdated.
+
+```sh
+modernpath modernization proof --release-id 12 --coverage
+modernpath modernization proof --release-id 12 --coverage --step unit
+modernpath modernization proof --release-id 12 --coverage --uncovered
+```
+
+Coverage is what the team states about its steps. It is no proof: it changes no status, no
+level of proof and no close.
+
 **Recording the steps.** A `modernization record` file can hold steps, with or
 without `tests`:
 

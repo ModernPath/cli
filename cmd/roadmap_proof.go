@@ -68,7 +68,9 @@ level reached with its reason, then its marks, and the differences that name
 it by reference and state. A row below its agreed level says proved below the
 agreed level and, while a person's acceptance of that lower level applies,
 accepted by <name> with their words; a row not proved yet reads Not proved
-yet. A refusal prints the sentence in the body's error message.
+yet. A kept requirement also says how many steps of the Release's Proof Set
+cover it, such as Covered by 2 steps, all green: the team states that in the
+Proof Set, and it does not change the level. A refusal prints the sentence in the body's error message.
 
 Then come the Initiative's Done when items with where each stands, as its
 Overview tab lists them (All linked work is complete, Acceptance recorded, No
@@ -201,6 +203,11 @@ func roadmapProofRowLine(row map[string]any) string {
 		marks = append(marks, "legacy changed since recorded")
 	}
 	line := fmt.Sprintf("  %s: %s · %s · %s", orDash(name), orDash(str(row, "outcome")), agreed, roadmapProofReached(row))
+	// Epic 633 (SR-5461): what the Proof Set's steps cover, in the server's words.
+	// It is no proof, so it stands apart from the level.
+	if covered, ok := row["covered_by"].(map[string]any); ok {
+		line += " · " + terminalLine(str(covered, "text"))
+	}
 	if len(marks) > 0 {
 		line += " · " + strings.Join(marks, " · ")
 	}

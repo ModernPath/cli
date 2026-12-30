@@ -1,6 +1,10 @@
 package kit
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // Epic 457: at most three plan reviews in a planning cycle. The planner reads
 // named reconnaissance areas before the first draft, the agent checks the
@@ -108,5 +112,39 @@ func TestEntryReviewSkillPresentsTheChoicesOfTheCap(t *testing.T) {
 	root := planningLoopInstall(t)
 	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-plan"), []string{
 		"If the 3-review cap is reached, do not offer or request a further review on your own; present the cap choices of [review of the change](references/review-of-the-change.md): approve as-is (recording human resolutions for open material findings), request one more revision with review, split the Epic, or reject. The cap stops the agent, not the person: a revision or review beyond the cap starts only on the person's word for this plan, recorded with its `USER:` source.",
+	}, nil)
+}
+
+// SR-5513 (criterion 4e69a5c7-9c1d-4d62-9f4b-8a6b0d2c7e31)
+// TestCase fda48101-1b3e-4233-9e23-93da6dde88ce
+func TestHumanRequestedPlanRevisionImpliesFollowUpReview(t *testing.T) {
+	root := planningLoopInstall(t)
+
+	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-epic-plan"), []string{
+		"When the human instructs you to update or revise this plan, that choice includes running and recording the resulting independent plan review (including beyond the cap); do not pause after saving to ask permission to review again.",
+		"Run the post-revision review without asking again: a human instruction to update or revise the plan implies running and recording its independent plan review (following [review of the change](references/review-of-the-change.md), including the automatic full review before approval when due), even when that review crosses the three-review cap. Do not pause after saving a requested revision to ask whether to review it again.",
+		"otherwise never revise or request another review before the human decides.",
+	}, nil)
+
+	reviewRef := planningLoopFiles(t, root,
+		"assets/rdd/skills/rdd-epic-plan/references/review-of-the-change.md",
+		".modernpath/rdd/skills/rdd-epic-plan/references/review-of-the-change.md",
+		".claude/skills/rdd-epic-plan/references/review-of-the-change.md")
+	requirePlanningLoopText(t, reviewRef, []string{
+		"A human instruction to update or revise this plan includes running and recording the resulting plan review (including beyond the cap) without pausing after saving to ask whether to review again.",
+	}, nil)
+
+	requirePlanningLoopText(t, planningLoopSkill(t, root, "rdd-start"), []string{
+		"When the human has asked to update or revise the plan, apply the revision and run its independent plan review without pausing after saving to ask whether to review again.",
+	}, nil)
+
+	loopBody, err := os.ReadFile(filepath.Join("..", "..", "cmd", "reference-loop.md"))
+	if err != nil {
+		t.Fatalf("read cmd/reference-loop.md: %v", err)
+	}
+	requirePlanningLoopText(t, []planningLoopCopy{
+		{name: "cmd/reference-loop.md", text: kitWhitespaceNormalised(loopBody)},
+	}, []string{
+		"when the human asks to update or revise the plan, run and record the resulting plan review without pausing after saving to ask whether to review again",
 	}, nil)
 }
