@@ -290,7 +290,7 @@ func TestDeliveryReferenceDocumentsToolingGapScopeAndRetirementStatus(t *testing
 		"read the bound System name with `modernpath status`",
 		"If the name contains `modernpath` (case-insensitive)",
 		"`modernpath backlog create --file <report.json> --focus` with kind `tooling`",
-		"A focus failure creates no report",
+		"The reporter automatically watches the report. If watching fails, no report is created",
 		"For every other System, create no missing-capability report or backlog item",
 	} {
 		if !strings.Contains(text, phrase) {

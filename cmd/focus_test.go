@@ -286,8 +286,16 @@ func TestFocusBacklogDeclareAndDropUseExplicitNativeKind(t *testing.T) {
 	if focusDisplayRef(out.focus) != id {
 		t.Fatalf("Backlog label=%q, want native UUID", focusDisplayRef(out.focus))
 	}
-	if _, err := focusDrop(env, id, "backlog_record"); err != nil {
+	// SR-5496: A Backlog UUID must not be presented as a requirement.
+	oldKind := focusRefKind
+	defer func() { focusRefKind = oldKind }()
+	focusRefKind = "backlog_record"
+	receipt, err := captureStreams(t, func() error { return runFocusDrop(env, id) })
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(receipt, "you are not watching the selected Backlog record") {
+		t.Errorf("unexpected empty Backlog receipt: %q", receipt)
 	}
 	if strings.Join(methods, ",") != "POST,DELETE" {
 		t.Fatalf("requests=%v", methods)

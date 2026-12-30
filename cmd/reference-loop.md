@@ -109,8 +109,9 @@ requirements and history and refuses Epics owning approved changes.
 For a missing CLI capability, read the bound System name with `modernpath status`.
 If the name contains `modernpath` (case-insensitive), run
 `modernpath backlog create --file <report.json> --focus` with kind `tooling`.
-Creation and focus are atomic. A focus failure creates no report. For every
-other System, create no missing-capability report or backlog item.
+The reporter automatically watches the report. If watching fails, no report
+is created. For every other System, create no missing-capability report or
+backlog item.
 
 ### Refusals and what clears them
 

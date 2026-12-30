@@ -132,8 +132,8 @@ changes_stored_values with Decide on the Initiative's Proof tab, so this command
 refuses both before it sends anything, and accepted_words too, as in
 {"kind":"gap","gap_kind":"difference","title":"Retries stop after three","metadata":{"difference":{"legacy_requirement":{"kind":"user_requirement","id":"<uuid>"},"what_changed":"Retries stop after three attempts instead of five","evidence":"The replay fails on the fourth retry"}}}.
 Identity, scope, attribution and OPEN disposition are assigned
-by the server. --focus atomically adds the record to the signed-in reporter’s
-focus, preserving other focus lanes. Example: {"title":"Keep cart after payment retry","metadata":{"synthetic":true}}.`,
+by the server. --focus atomically makes the signed-in reporter watch the new record,
+while preserving the other items they watch. Example: {"title":"Keep cart after payment retry","metadata":{"synthetic":true}}.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, _ := cmd.Flags().GetString("file")
 			payload, err := readObjectInput(cmd, path)
@@ -177,7 +177,7 @@ focus, preserving other focus lanes. Example: {"title":"Keep cart after payment 
 	create.Flags().String("file", "", "Backlog JSON file, or - for stdin (required)")
 	_ = create.MarkFlagRequired("file")
 	create.Flags().Bool("json", false, "Emit JSON")
-	create.Flags().Bool("focus", false, "Add the new record to the signed-in reporter's focus")
+	create.Flags().Bool("focus", false, "Watch the new record as the signed-in reporter")
 	parent.AddCommand(create)
 	get := &cobra.Command{Use: "get <uuid | number | reference>", Short: "Read a Backlog record", Args: cobra.ExactArgs(1),
 		Long: `Read one Backlog record of the bound System by its UUID, its display number (1936)

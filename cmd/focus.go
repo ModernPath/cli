@@ -28,17 +28,18 @@ var (
 
 var requirementUUIDFocusRef = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// SR-5496: The existing focus command presents personal work as Watching.
 var focusCmd = &cobra.Command{
 	Use:   "focus [<uuid>|<epic-id>] [--requirement-kind system_requirement|user_requirement] [--ref-kind backlog_record]",
-	Short: "Declare what you're working on right now (visibility only — no assignment, no lock)",
-	Long: `Declare what you are on so teammates see it where they pick work.
+	Short: "Watch work and see who is watching it",
+	Long: `Watch work so teammates can see what you follow. Watching does not assign or lock work.
 
-	  modernpath focus 8f3d6ca1-4dc2-4bc3-9f4a-1bc50e830001 --requirement-kind system_requirement
-	  modernpath focus 42  declare focus on an epic
-	  modernpath focus --drop <uuid-or-epic-id>  drop one focus lane
-  modernpath focus <uuid> --ref-kind backlog_record  declare focus on a Backlog record
-  modernpath focus --clear       end all your focus lanes
-  modernpath focus               list who is on what, on this system`,
+  modernpath focus 8f3d6ca1-4dc2-4bc3-9f4a-1bc50e830001 --requirement-kind system_requirement
+  modernpath focus 42  watch an Epic
+  modernpath focus --drop <uuid-or-epic-id>  stop watching one item
+  modernpath focus <uuid> --ref-kind backlog_record  watch a Backlog record
+  modernpath focus --clear       stop watching all your items
+  modernpath focus               list who is watching what in this System`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if focusRefKind != "" && (focusRefKind != "backlog_record" || focusRequirementKind != "") {
@@ -74,9 +75,9 @@ var focusCmd = &cobra.Command{
 }
 
 func init() {
-	focusCmd.Flags().Bool("json", false, "Emit focus rows or the change receipt as JSON")
-	focusCmd.Flags().BoolVar(&focusClearFlag, "clear", false, "End all your focus lanes")
-	focusCmd.Flags().StringVar(&focusDropRef, "drop", "", "Drop your focus on one typed UUID or Epic integer ID")
+	focusCmd.Flags().Bool("json", false, "Emit watching rows or the change receipt as JSON")
+	focusCmd.Flags().BoolVar(&focusClearFlag, "clear", false, "Stop watching all your items")
+	focusCmd.Flags().StringVar(&focusDropRef, "drop", "", "Stop watching one typed UUID or Epic integer ID")
 	focusCmd.Flags().StringVar(&focusRefKind, "ref-kind", "", "Use backlog_record with a Backlog UUID")
 	focusCmd.Flags().StringVar(&focusRequirementKind, "requirement-kind", "", "Requirement kind required with a requirement UUID")
 	// --infer posts a typed inferred focus conclusion.
@@ -111,7 +112,7 @@ func runFocusJSON(cmd *cobra.Command, env *cliEnv, args []string) error {
 		return err
 	}
 	if out.status != 200 {
-		return fmt.Errorf("focus %s: %s", operation, out.message)
+		return fmt.Errorf("watching request failed (%s): %s", operation, out.message)
 	}
 	if operation == "listed" {
 		items := make([]map[string]any, 0, len(out.list))
@@ -231,7 +232,7 @@ func focusList(env *cliEnv) (focusOutcome, error) {
 // response carries the resulting current focus.
 func focusInfer(env *cliEnv, ref, source, requirementKind string) (focusOutcome, error) {
 	if requirementKind == "backlog_record" {
-		return focusOutcome{}, fmt.Errorf("Backlog focus must be declared explicitly")
+		return focusOutcome{}, fmt.Errorf("Backlog records must be watched explicitly")
 	}
 	nativeRef, kind, err := focusReference(ref, requirementKind)
 	if err != nil {
@@ -346,11 +347,11 @@ func focusReference(value, requirementKind string) (any, string, error) {
 	}
 	if id, err := strconv.ParseInt(ref, 10, 64); err == nil && id > 0 {
 		if requirementKind != "" {
-			return nil, "", fmt.Errorf("--requirement-kind applies only to requirement UUIDs; Epic focus uses its integer ID")
+			return nil, "", fmt.Errorf("--requirement-kind applies only to requirement UUIDs; use an Epic integer ID")
 		}
 		return id, "", nil
 	}
-	return nil, "", fmt.Errorf("focus requires a typed requirement UUID, an explicit Backlog UUID or Epic integer ID")
+	return nil, "", fmt.Errorf("to watch an item, use an Epic number, a typed requirement UUID with --requirement-kind, or a Backlog UUID with --ref-kind backlog_record")
 }
 
 func focusAge(startedAt string) string {
@@ -381,9 +382,9 @@ func runFocusDeclare(env *cliEnv, id string) error {
 		return err
 	}
 	if out.status != 200 {
-		return fmt.Errorf("focus request refused: %s", out.message)
+		return fmt.Errorf("watch request refused: %s", out.message)
 	}
-	printSuccess("focus: %s", formatFocusLine(out.focus))
+	printSuccess("watching: %s", formatFocusLine(out.focus))
 	return nil
 }
 
@@ -393,36 +394,40 @@ func runFocusClear(env *cliEnv) error {
 		return err
 	}
 	if out.status != 200 {
-		return fmt.Errorf("focus request refused: %s", out.message)
+		return fmt.Errorf("watch request refused: %s", out.message)
 	}
 	if len(out.ended) == 0 {
-		printInfo("no focus to clear")
+		printInfo("you are not watching any items")
 		return nil
 	}
 	for _, e := range out.ended {
-		printSuccess("cleared focus: %s", focusDisplayRef(e))
+		printSuccess("stopped watching: %s", focusDisplayRef(e))
 	}
 	return nil
 }
 
 func runFocusDrop(env *cliEnv, ref string) error {
-	out, err := focusDrop(env, ref, selectedFocusKind())
+	kind := selectedFocusKind()
+	out, err := focusDrop(env, ref, kind)
 	if err != nil {
 		return err
 	}
 	if out.status != 200 {
-		return fmt.Errorf("focus request refused: %s", out.message)
+		return fmt.Errorf("watch request refused: %s", out.message)
 	}
 	if len(out.ended) == 0 {
-		if requirementUUIDFocusRef.MatchString(strings.TrimSpace(ref)) {
-			printInfo("no focus on the selected requirement to drop")
-		} else {
-			printInfo("no focus on %s to drop", strings.ToUpper(strings.TrimSpace(ref)))
+		switch kind {
+		case "backlog_record":
+			printInfo("you are not watching the selected Backlog record")
+		case "system_requirement", "user_requirement":
+			printInfo("you are not watching the selected requirement")
+		default:
+			printInfo("you are not watching %s", strings.ToUpper(strings.TrimSpace(ref)))
 		}
 		return nil
 	}
 	for _, e := range out.ended {
-		printSuccess("dropped focus: %s", focusDisplayRef(e))
+		printSuccess("stopped watching: %s", focusDisplayRef(e))
 	}
 	return nil
 }
@@ -431,7 +436,7 @@ func runFocusDrop(env *cliEnv, ref string) error {
 func runFocusInfer(env *cliEnv) error {
 	out, err := focusInfer(env, focusInferRef, focusInferSource, selectedFocusKind())
 	if err != nil {
-		printWarning("inferred focus not recorded: %v", err)
+		printWarning("inferred watching not recorded: %v", err)
 		return nil
 	}
 	if out.status != 200 {
@@ -447,10 +452,10 @@ func runFocusList(env *cliEnv) error {
 		return err
 	}
 	if out.status != 200 {
-		return fmt.Errorf("focus list refused: %s", out.message)
+		return fmt.Errorf("watching list refused: %s", out.message)
 	}
 	if len(out.list) == 0 {
-		printInfo("nobody has declared focus on this system")
+		printInfo("nobody is watching work in this System")
 		return nil
 	}
 	for _, entry := range out.list {

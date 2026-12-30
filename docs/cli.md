@@ -3093,9 +3093,8 @@ not proof that a document supports intent, code implements it or a test passed.
 Handle unsupported endpoint reads under the System-name rule in the delivery
 loop reference: tooling backlog items only when the bound System name contains
 `modernpath` (case-insensitive). Create these reports with
-`modernpath backlog create --file <report.json> --focus` so they enter the
-signed-in reporter's focus atomically. Preserve other lanes; do not claim a
-report was created if its focus failed. Create no missing-capability reports or backlog items
+`modernpath backlog create --file <report.json> --focus` so the reporter starts
+watching the record in the same operation. If watching fails, creation rolls back. Create no missing-capability reports or backlog items
 for other Systems. Never query private transport. During planning assess intended targets; during verification and
 completion assess current criterion outcomes and scoped Traces.
 
@@ -3311,7 +3310,7 @@ phase-to-command map of the delivery loop and the refusal glossary into
 | Area | Commands |
 |---|---|
 | Connection | `auth`, `init`, `env`, `status` |
-| Current work visibility | `focus` |
+| Watching work | `focus` |
 | Knowledge | `search`, `ask`, `context`, `read-doc`, `read-file`, `docs`, `system-docs`, `datamodel` |
 | Source and analysis | `import`, `source`, `analysis`, `scan`, `github` |
 | requirements | `requirements create`, `requirements update`, `requirements list`, `requirements search`, `requirements get`, `requirements obsolete`, `requirements set-context`, `requirements contexts` |
@@ -3465,8 +3464,8 @@ for a question nobody had answered. Its `title` is the default and its
 assumption without a question before it sends anything, and the server gives it
 the reference `Assumed default <n>`. Use
 `modernpath backlog create --help` for content fields and examples.
-Add `--focus` to atomically append a declared lane for the signed-in reporter.
-Existing focus remains intact; a focus failure rolls back creation. Automatic
+Add `--focus` to start watching the record when you create it.
+If watching fails, creation rolls back. Automatic
 issue reports in ModernPath Systems must use `--focus`.
 Read back with `modernpath backlog list --json` and
 `modernpath backlog get <uuid> --full --json`. `backlog get` also takes the
@@ -4397,7 +4396,7 @@ their explicit word, run it again without `--dry-run`, with `--digest
 `--reason`. A write prints `Reference revision of <Release>: <revision>` and
 `Chosen by <name> on <YYYY-MM-DD>`. `--json` writes the server's answer.
 
-## Personal focus on Backlog records
+## Watching Backlog records
 
 Use a Backlog UUID with an explicit discriminator:
 
@@ -4407,10 +4406,10 @@ modernpath focus
 modernpath focus --drop <uuid> --ref-kind backlog_record
 ```
 
-The declaration and scoped drop use the bound System. The list shows the
+Watch and stop watching use the bound System. The list shows the
 record ID and title. `--requirement-kind` remains for requirement UUIDs and cannot
-be combined with `--ref-kind`. Backlog focus is explicit only and remains until
-dropped, including after the record disposition changes. These operations do
+be combined with `--ref-kind`. You watch a Backlog record only when you choose to.
+You keep watching it through disposition changes until you stop watching. These operations do
 not assign ownership or change the record's disposition.
 
 ### Backlog Initiative grouping
