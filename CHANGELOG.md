@@ -89,6 +89,16 @@
   green` beside the level, which does not change. A file without `covers` takes
   the statement out, and the answer says so. Needs a server with the same
   change; an older one refuses the field (Epic 633, SR-5459 to SR-5461).
+- **What comes next for a Proof Set.** `modernization proof` ends with a `Next:`
+  line in the words of the platform, and the kit holds the skill `rdd-proof-set`,
+  which sets a Proof Set up and runs it. An older server gives no such line
+  (Epic 634, SR-5462).
+- **The tests of a dropped requirement need no second word.** When `covers` names
+  tests for a requirement decided as drop and a done Epic retired it, its missing
+  tests are no red. `modernization proof`, `record` and `baseline --dry-run` print
+  how many, with the requirement and the Epic, and the dry run says beforehand for
+  how many tests a person is still asked. Needs a server with the same change; an
+  older one keeps the tests red (Epic 651, SR-5526, SR-5459).
 
 ## v0.34.0 — Modernization Proof Sets, build records and requirement reads
 

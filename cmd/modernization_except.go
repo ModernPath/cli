@@ -28,7 +28,8 @@ with the same number of cases, or failing in any way. The first later run in
 which it is not, on any branch, ends the exception for good. The test is then
 red again when it fails.
 
---withdraw takes back exceptions given by mistake; the tests are red again.
+--withdraw takes back exceptions given by mistake; the tests are red again,
+unless a drop decision accepts them (proof-set set explains it).
 
 --dry-run prints each test and a digest. The write takes that digest and is
 refused when anything it covers has changed since (dry_run_outdated).

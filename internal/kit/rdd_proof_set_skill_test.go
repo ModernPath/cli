@@ -89,6 +89,17 @@ func TestRddProofSetBaselineRunsAndRules(t *testing.T) {
 	})
 }
 
+// Epic 651 (UR-1057): what lets the drop decision accept the removed tests.
+func TestRddProofSetNamesTheTestsOfDroppedRequirements(t *testing.T) {
+	requireBuildRecordPhrases(t, rddProofSetAsset+" Setup", proofSetPart(t, "Setup"), []string{
+		"Name the tests of each dropped requirement too, with their own text",
+	})
+	requireBuildRecordPhrases(t, rddProofSetAsset+" Runs", proofSetPart(t, "Runs"), []string{
+		"An Epic that removes a dropped requirement lists it under retire in its plan",
+		"When an Epic removes every test of a step, the step cannot be green again. Take it out on the person's word",
+	})
+}
+
 // SR-5463 criterion a90ffaf9; its CLI reference row is TestReferenceProofSetRow.
 // TestCase 8c9fa5a5-b988-41a6-9972-71a5fb4a6583
 func TestRddProofSetSkillAndPointers(t *testing.T) {

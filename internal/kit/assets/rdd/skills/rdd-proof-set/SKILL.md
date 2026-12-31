@@ -24,7 +24,7 @@ Start every session with the status of the Proof Set. It says at which stage the
 2. Ask whether the kept requirements were rechecked against the code at this commit. The answer informs the person and blocks nothing.
 3. Sort the kept requirements by context into three groups: proven by tests, tests exist but are not linked, and no tests. Show the person the numbers.
 4. For each context ask the person once how to prove what has no proof: add tests, add a golden or screen comparison, or review only. A review cannot be recorded yet, so such a requirement stays Not proved yet, with the person's reason.
-5. Propose the steps. Start with the whole test suites that exist, and add a comparison only for what they do not show. Say for each step what it proves, how it runs, what it needs, whether it is required and what it covers. A required step holds the close of the Release until it is green.
+5. Propose the steps. Start with the whole test suites that exist, and add a comparison only for what they do not show. Say for each step what it proves, how it runs, what it needs, whether it is required and what it covers. A required step holds the close of the Release until it is green. Name the tests of each dropped requirement too, with their own text: the drop decision then accepts that they are missing, and nobody is asked again.
 6. Ask once for each comparison step whether its files and its log may be stored. Everyone in the workspace can read them.
 7. Name golden files and compare scripts by the places the project itself keeps them. A golden file is a saved expected output. When a named file changes, a person has to confirm the change.
 8. Commit the scripts before the baseline, in the commit that becomes the reference revision. When a reference revision that does not hold them is already chosen, ask the person to change it.
@@ -42,6 +42,8 @@ A changed step needs a new confirmation of the baseline. The runs that are alrea
 ## Runs
 
 - During an Epic, run the steps its change touches as often as it helps. Record a run when the person or the team wants to see it.
+- An Epic that removes a dropped requirement lists it under `retire` in its plan. Without that its missing tests stay red.
+- When an Epic removes every test of a step, the step cannot be green again. Take it out on the person's word.
 - After an Epic is done and its merge commit is recorded, run every step at that commit or a later one. Until then its steps read not up to date.
 - Before the close every required step is green. Read the status once more and tell the person which steps are not, and why.
 

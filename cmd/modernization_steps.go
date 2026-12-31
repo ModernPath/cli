@@ -132,6 +132,7 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int, files ma
 		fmt.Fprintf(out, "%-*s  %s\n", width, key, text)
 		writeStepFiles(out, files[str(step, "step")])
 		writeRedTests(out, objects(step["red_tests"]), number(comparison, "red"))
+		writeDropped(out, step)
 		writeTextsWithoutTests(out, step)
 		golden, _ := step["golden"].(map[string]any)
 		writeGoldenNumbers(out, golden, key, releaseID)

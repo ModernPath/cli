@@ -23,7 +23,8 @@ change of it is a new version.
   2. record --file           record a run of the steps
   3. baseline                a person confirms the runs at one commit
   4. proof                   read each step: green, red or not up to date
-  5. except                  a person accepts a red test in their own words
+  5. except                  a person accepts a red test in their own words; the
+                             removed tests of a dropped requirement need no word
   6. golden                  a person confirms a changed golden file`
 
 const proofSetSetHelp = `Store a JSON file as the Proof Set of a Modernization Release in place. The file
@@ -62,8 +63,17 @@ or the name alone. Letter case counts. End the text with a separator:
 "Invoices.Total" also takes the tests of Invoices.Totals. Without "tests" the
 entry covers with the whole step. The answer names a step that covered something
 and covers nothing now, as a file written before covers existed does. It is no
-proof: it changes no status and no level of proof. A changed statement needs a
-new confirmation of the baseline, which the runs already recorded can give.
+proof: it changes no level of proof. A changed statement needs a new confirmation
+of the baseline, which the runs already recorded can give.
+
+Name also the tests of a requirement that is decided as drop:
+
+   "covers": [{"requirements": ["SR-40"], "tests": "Fax "}]
+
+They have to pass while the feature exists. When a done Epic retired SR-40, a
+missing test of them is no red, and nobody is asked: the drop decision accepts
+it. A test that another text also names for something that stays, or that fails
+instead of being missing, is still red. An entry without "tests" accepts nothing.
 
 kind is tests, or comparison with the surface output, data or screen: what the
 step compares with the legacy system. The same file again changes nothing; a

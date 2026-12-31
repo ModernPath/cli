@@ -28,9 +28,10 @@ too, and so does a name without a committed file at a step's first baseline
 (golden_files_not_found).
 
 --dry-run prints what the person would confirm and a digest of it. It also names
-the kept requirements that no step covers; they refuse no baseline. The write
-takes that digest and is refused when anything it covers has changed since
-(dry_run_outdated).
+the kept requirements that no step covers; they refuse no baseline. For each text
+that names tests of a requirement decided as drop it says for how many of them
+nobody will be asked once they are gone. The write takes that digest and is
+refused when anything it covers has changed since (dry_run_outdated).
 
 Example: modernpath modernization baseline --release-id 12 --dry-run
 Example: modernpath modernization baseline --release-id 12 --words "Yes, this is our baseline." --reason "USER:2026-12-22: Yes, this is our baseline." --agent claude-code --digest sha256:<the digest the dry run printed>`
@@ -42,6 +43,9 @@ merge commit of every done Epic of the Release. It is then green when no test is
 red against the baseline. A test is red when it failed, is missing, was skipped,
 lost a case, or is new and does not pass. A red test that a person accepted
 (modernization except) does not make the step red: it is listed as an exception.
+Nor does a missing test that the drop decision accepts: the step's covers names
+it for a requirement decided as drop, for nothing that stays, and a done Epic
+retired that requirement.
 A golden file or compare script that changed since the baseline keeps the step
 from green until a person confirmed it (modernization golden).
 Whatever is missing or unclear is never green. A required step that is not green
@@ -178,6 +182,8 @@ func writeBaseline(out io.Writer, data map[string]any) {
 		for _, test := range objects(step["accepted_tests"]) {
 			fmt.Fprintf(out, "  %s\n", acceptedTest(test, test))
 		}
+		writeDropped(out, step)
+		writeNamedForDropped(out, step)
 		if stops, _ := step["stops_being_required"].(bool); stops {
 			fmt.Fprintln(out, "  With this baseline the close no longer needs this step.")
 		}
@@ -310,6 +316,7 @@ func writeProof(out io.Writer, data map[string]any) {
 		if more := number(step, "exceptions_total") - len(exceptions); more > 0 {
 			fmt.Fprintf(out, "  and %s\n", pluralCount(more, "more exception", "more exceptions"))
 		}
+		writeDropped(out, step)
 		golden, _ := step["golden"].(map[string]any)
 		writeGoldenNumbers(out, golden, str(step, "key"), number(release, "id"))
 		writeGoldenConfirmations(out, golden)
@@ -356,6 +363,8 @@ func writeDifferences(out io.Writer, data map[string]any) {
 			fmt.Fprintf(out, "  %s\n", redTest(test))
 		} else if accepted, ok := test["accepted"].(map[string]any); ok {
 			fmt.Fprintf(out, "  %s\n", acceptedTest(test, accepted))
+		} else if requirements := test["accepted_by_drop"]; requirements != nil {
+			fmt.Fprintf(out, "  %s: %s: %s\n", str(test, "group"), testTitle(test), droppedFor(requirements))
 		} else {
 			fmt.Fprintf(out, "  %s: %s\n", str(test, "group"), testTitle(test))
 		}

@@ -4125,6 +4125,29 @@ written before `covers` existed does, and what a step names that is not kept in 
 Release. `record` names a text that no test starts with. A changed statement needs a new
 confirmation of the baseline; the runs already recorded can give it.
 
+**Tests of a dropped requirement.** Name them too, with their own text:
+
+```json
+"covers": [{"requirements": ["SR-40"], "tests": "Fax "}]
+```
+
+While the feature exists they have to pass. When a done Epic retired `SR-40`, a missing
+test of them is no red and nobody is asked, because the drop is decided already. `proof`,
+`record` and the baseline's dry run then print `2 missing tests accepted by the drop
+decision: SR-40, Epic 640`. This is about missing tests only: one that fails is red. A test
+that another entry with a text also names for something that stays is red too; an entry
+without `tests` neither names nor prevents it. When the decision or the Epic changes back,
+the tests are red again. The baseline's dry run says for how many tests nobody will be asked:
+
+```text
+Tests that start with "Fax " and are named for SR-40, which is decided as drop: 3. When an
+Epic that retires SR-40 is done and they are missing, nobody is asked for 2 of them. A person
+is still asked for 1, because it is also named for something that stays.
+```
+
+A run recorded before the server knew this rule stays red until the same record is sent
+again or a baseline is confirmed.
+
 A kept requirement reads red when a test of its own group is red, not up to date when the
 step is not, else green. A group without a test that ran covers nothing. `modernization
 baseline --dry-run` names the first 20 kept requirements that no step covers and refuses
@@ -4137,8 +4160,7 @@ modernpath modernization proof --release-id 12 --coverage --step unit
 modernpath modernization proof --release-id 12 --coverage --uncovered
 ```
 
-Coverage is what the team states about its steps. It changes no status and no level of
-proof. It can settle a kept requirement at the close of the Release: one required step that
+Coverage is what the team states about its steps. It changes no level of proof. It can settle a kept requirement at the close of the Release: one required step that
 covers it is green, and no required step is red or not up to date for it. An optional step
 never counts. The line beside the level then goes on with "Enough proof for this
 requirement, unless an unfinished Epic still needs it." A changed requirement is settled
@@ -4309,7 +4331,8 @@ every run of the Release, each in a folder named by step, time, commit and the s
 run's id; started again after it broke off, it takes what is missing.
 
 **Accepting a red test.** Usually a red is fixed. When it is meant, such as a test
-removed with its feature, a person accepts it in their own words:
+removed with its feature, a person accepts it in their own words. The removed tests of a
+dropped requirement need no word when a step names them (see above):
 
 ```sh
 modernpath modernization except --release-id 12 --step unit \
@@ -4330,7 +4353,8 @@ An exception holds while the test stays as it was accepted: missing, skipped, wi
 the same number of cases, or failing in any way until it passes again. The first
 later run in which it is not ends the exception for good, whatever its commit or
 branch. `record` prints which exceptions a run ends. The step then reads `green with
-1 exception`. `--withdraw` takes back an exception given by mistake.
+1 exception`. `--withdraw` takes back an exception given by mistake; the test is red again,
+unless a drop decision accepts it.
 
 **Confirming a changed golden file.** When a golden file is saved again with a wrong
 output, every test still passes. So a golden file or compare script that is not the one of
