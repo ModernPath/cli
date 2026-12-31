@@ -16,12 +16,17 @@ func newRequirementCreateCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Use: "create", Short: "Create a requirement in the bound System", Args: cobra.NoArgs,
 		Long: `Create a user or system requirement for new behavior. Supply a JSON object
 with title and optional content fields using --file or --file - for stdin.
+A requirement belongs to an Epic or is a small change. For a user requirement,
+name its Epic with --epic or its small change's system requirement with --small-change.
+For a system requirement, --epic is optional.
 The server assigns its UUID, display reference, revision 0 and DRAFT
 status. Use the returned kind and UUID in an Epic plan to propose acceptance
 criteria and requirement changes. Example: {"title":"Rotate signing keys","description":"Keys can be rotated without interrupting requests"}.` + epicDraftHelp,
 	}
 	command.Flags().String("kind", "", "requirement kind: user or system (required)")
 	command.Flags().String("file", "", "requirement content JSON file, or - for stdin (required)")
+	command.Flags().Int64("epic", 0, "Epic id for the new requirement")
+	command.Flags().String("small-change", "", "system requirement UUID or display reference for a small change")
 	command.Flags().Bool("json", false, "emit the creation receipt as JSON")
 	_ = command.MarkFlagRequired("kind")
 	_ = command.MarkFlagRequired("file")
@@ -29,6 +34,24 @@ criteria and requirement changes. Example: {"title":"Rotate signing keys","descr
 		kind, _ := cmd.Flags().GetString("kind")
 		if kind != "user" && kind != "system" {
 			return fmt.Errorf("--kind must be user or system")
+		}
+		// cd567cb4: validate placement before loading the workspace or looking up a reference.
+		epic, _ := cmd.Flags().GetInt64("epic")
+		smallChange, _ := cmd.Flags().GetString("small-change")
+		hasEpic, hasChange := cmd.Flags().Changed("epic"), cmd.Flags().Changed("small-change")
+		if kind == "user" && hasEpic == hasChange {
+			return fmt.Errorf("--kind user requires exactly one of --epic or --small-change")
+		}
+		if kind == "system" && hasChange {
+			return fmt.Errorf("--small-change is only valid with --kind user")
+		}
+		if hasEpic && epic <= 0 {
+			return fmt.Errorf("--epic requires a positive Epic id")
+		}
+		if hasChange && !requirementUUIDPattern.MatchString(smallChange) {
+			if inferred, valid := requirementKindFromDisplayRef(smallChange); !valid || inferred != "system" {
+				return fmt.Errorf("--small-change requires a system requirement UUID or SR-<number>-<revision>")
+			}
 		}
 		path, _ := cmd.Flags().GetString("file")
 		payload, err := readObjectInput(cmd, path)
@@ -46,6 +69,25 @@ criteria and requirement changes. Example: {"title":"Rotate signing keys","descr
 			return fmt.Errorf("requirement creation requires a bound System")
 		}
 		payload["system_id"] = env.SystemID
+		if hasEpic {
+			payload["epic_id"] = epic
+		}
+		if hasChange {
+			if !requirementUUIDPattern.MatchString(smallChange) {
+				route := fmt.Sprintf("/api/compliance/requirements/by-ref/%s?system_id=%d", strings.ToUpper(smallChange), env.SystemID)
+				body, err := nativeGetData(env, route, "small change requirement", true)
+				if err != nil {
+					return err
+				}
+				data := body["data"].(map[string]any)
+				entity := data["entity"].(map[string]any)
+				if !strings.EqualFold(str(data, "display_id"), smallChange) || !requirementUUIDPattern.MatchString(str(entity, "id")) {
+					return fmt.Errorf("--small-change lookup returned a different reference or missing identity")
+				}
+				smallChange = str(entity, "id")
+			}
+			payload["small_change_requirement_id"] = smallChange
+		}
 		status, body, err := env.write("POST", "/api/compliance/"+kind+"-requirements", payload)
 		if err != nil {
 			return err

@@ -9,6 +9,8 @@ Read `.modernpath/rdd/AGENTS.md` and the project's root `AGENTS.md`, and look up
 
 ## Record requirements and source-file Traces
 
+Keep reverse-engineered requirements outside Epics. The discovery filter `requirements list --without-epic` excludes them.
+
 1. Inspect code, tests, and documents. Describe observed actor, outcome, limits, and side effects using established domain terms and meaningful criteria.
 2. Read and reuse existing requirements by identity and kind, preserving their content. Link serving system requirements to the user outcomes they implement.
 3. **Bounded context:** Read the System's list of contexts before recording. Take a matching listed code (leaving its name to the list), or add a new context only when none fits using a code and name no listed context has. A requirement sent with no context and no name is recorded as `Unclassified` until regrouped; the store refuses a context name without a code or a disagreeing code/name. Regroup an existing requirement through its supported update.

@@ -873,9 +873,25 @@ modernpath requirements get <uuid> --kind user --fields title,description
 Create a requirement for new behavior in the bound System:
 
 ```sh
-modernpath requirements create --kind user --file user-requirement.json --json
+modernpath requirements create --kind user --epic 42 --file user-requirement.json --json
+modernpath requirements create --kind user --small-change SR-12-0 --file user-requirement.json --json
 modernpath requirements create --kind system --file - --json < system-requirement.json
 ```
+
+A requirement belongs to an Epic or is a small change. Use `--epic` for
+a planning Epic. For a small change, create the system requirement first.
+Use its UUID or display reference with `--small-change` to create the
+optional user requirement. The server links it with an active derives trace.
+A user requirement needs exactly one target. A system requirement takes
+an optional `--epic`. Include the requirement in the next saved plan to
+keep the membership. Creation leaves the saved plan and its review intact.
+
+`requirement_epic_required` means the user requirement needs a target.
+For `small_change_not_available`, check the System, status and Epic
+membership of the system requirement. For `system_requirement_required`,
+add a system requirement to the plan. Entry approval requires at least one
+system requirement and one active criterion on every requirement. A retire-only
+plan is exempt from the count.
 
 The JSON object requires `title`. Optional common content fields are
 `description`, `context`, `context_name`, `release_note` and
@@ -1382,11 +1398,17 @@ grouping values in the requirement audit trail.
 
 ### Find synced requirements
 
+Use `requirements list --without-epic` to find unfinished requirements in no
+live Epic and outside small changes. Reverse-engineered requirements are
+excluded. Add each result to a plan, start a small change, or mark it Obsolete.
+The filter supports the usual search, status, ordering and cursor flags.
+
 Use `requirements list` to read compact requirement summaries from the
 bound system:
 
 ```sh
 modernpath requirements list
+modernpath requirements list --without-epic
 modernpath requirements list --status IN_REVIEW --kind user --context AUTH --query "two factor" --limit 25
 modernpath requirements list --status IN_REVIEW --kind user --context AUTH --query "two factor" --limit 25 --cursor "<next_cursor>" --json
 ```
@@ -1642,21 +1664,31 @@ Release's and an Initiative's planning context prints under its name, as
 stored; `--json` carries `planning_context` on each Release and each
 Initiative, with references as stored and no titles.
 
-Under each Initiative a line says whether it is done. An Initiative is done
-when at least one item of its linked work counts and every one of them is
-DONE; its linked work is its Epics, the user requirements linked to it
-directly and a system requirement that is its own link, and an item counts
-unless it was deleted, is OBSOLETE or is a candidate that still needs
-confirmation. The line reads `Done` (also for an open Release's Additional work
-with no work), `No work yet` when no linked work counts,
-or `Not done: 1 of 2 Epics complete`, naming only the kinds it has (Epics,
-user requirements, system requirements). Under an Initiative that is not done,
-one line per unfinished item gives its title, its step (Blocked, Not shaped
-into work yet, Being built, Plan being prepared, Constraint review not
-recorded yet, Link states waiting for approval, Plan waiting for approval,
-Completion waiting for approval, Deferred) and whose turn it is (The team, A
-person on the team), blocked items first and deferred ones last; one with no
-linked work waits for the team to shape it into work. A proposed Epic reads
+Counts are in Epics. Planning, Ready to build, Being built, Waiting on someone
+and Done make up the total. Deferred is counted separately. Obsolete Epics
+are hidden. A finished Initiative shows Done. An open Release's Additional work Initiative with no work reads Done. For an unfinished Initiative,
+`roadmap show` prints the groups and, when positive, Backlog items not routed.
+
+```text
+3 of 11 Epics done · 3 planning · 1 ready to build · 2 being built · 2 waiting on someone · 1 deferred
+2 Backlog items not routed
+```
+
+With no counted Epic it reads `No Epics yet`. An Initiative must be Proposed to be done. When all its counted Epics are
+done, acceptance, differences and proof can still hold up completion as described
+below. The default Initiative remains open. A Draft with all its Epics done still
+waits for the team to propose it.
+
+The stage words are Draft, Proposed, In planning, Ready for implementation,
+In progress and In review, then the delivery and acceptance stages below.
+An older server without Epic groups gives `No work yet` when no linked work
+counts,
+or `Not done: 1 of 2 Epics complete`. A Draft Initiative shows
+`Waits for the team to propose it` (Not proposed yet). A Proposed Initiative
+without a counting Epic shows `Waits for the team to add an Epic` (No Epic yet).
+The default Initiative has neither wait.
+Each unfinished item gives its title, step and turn, with blocked items first
+and deferred ones last. An Epic in planning reads
 `Plan being prepared`, the team's turn, until its plan can go to the Entry
 gate's check: its current planning cycle holds a plan review, an answer to
 each decision the plan names and a confirmation of each removal, and no
@@ -1750,8 +1782,8 @@ while the proof waits for the reference revision (null otherwise), and
 for the merge commit to be recorded or for a run at it. Under a closed Release
 the item is not there.
 
-An Initiative that is built, accepted or done prints its stage in the web
-app's words in place of the done line:
+With older servers, an Initiative that is built, accepted or done prints its
+stage in the web app's words in place of the earlier completion line:
 
 - `Built · waits for acceptance`: its work is complete and its acceptance is
   not recorded yet.
@@ -1762,9 +1794,9 @@ app's words in place of the done line:
 - `Done`, or `Done · accepted` for an Initiative of new work whose Release has
   a signed-off acceptance report.
 
-Any other Initiative prints `Not done` or `No work yet` as before. Under one
-that is not done, `waiting_for` adds the proof items, each with its step and
-whose turn it is:
+Other Initiatives on these older servers print `Not done` or `No work yet`.
+For every unfinished Initiative, `waiting_for` adds the proof items. Each
+line shows its step and whose turn it is.
 
 ```text
 Waits for 2 proved below the agreed level: Prove it at the agreed level or accept the lower level by name, A person on the team
@@ -1993,6 +2025,10 @@ the message after the reason; after `scope_overlap` and
 with the Releases' ids or `"confirm_new_work"` with the Initiatives' ids. Add
 a confirmation only on the person's word. An `unknown_field` refusal prints
 the allowed fields.
+
+`propose_line` takes the existing Initiative UUID in `line_id`.
+Use `{"op":"propose_line","line_id":"<initiative id>"}` after linking at least
+one counting Epic. The proposal locks the Initiative's planning context.
 
 `link_epic` `{"op": "link_epic", "line_id": "<initiative id>", "epic_id": <epic id>}`
 puts an Epic under an Initiative, and moves it from another Initiative that
@@ -2544,13 +2580,15 @@ modernpath roadmap open-for-change --initiative <initiative-id> --reason "<why>"
 modernpath roadmap open-for-change --release <release-id> --reason "<why>" --json
 ```
 
+Proposing an Initiative locks its planning context.
 An Epic's approval or an agreement of the Now plan locks the planning context
 of an Initiative and of its Release. While it is locked, a
 changed value is refused with `planning_context_locked`, by the pages and by
 `roadmap apply`, its dry run included; the stored value sent again passes.
 `roadmap open-for-change` opens it, as Open for change on the Initiative's page
 or the Release page does. Any member of the workspace may open it; an agent
-runs the command only on a person's word, with the person's reason. The
+runs the command only on a person's word, with the person's reason. A Proposed
+Initiative returns to Draft, including when its context is already open. The
 opening is recorded with the reason and the signed-in person, and the next
 agreement of a Now plan that holds the planning context locks it again.
 
@@ -2567,7 +2605,7 @@ Approved Epics that read it: #42 Pay with a wallet
 ```
 
 A refusal prints the server's code and the command exits non-zero:
-`planning_context_not_locked` (it is open already), `release_closed` (the
+`planning_context_not_locked` (open already with no proposal to withdraw), `release_closed` (the
 Release is released or archived), `reason_required`, and `not_found` when the
 bound System, the Initiative or the Release is not found. `--json` writes the
 server's answer, the lock state after the opening.
@@ -3565,11 +3603,12 @@ outdated.
 ### Initiative records
 
 - `modernpath initiative list [--json]` lists the bound System's Initiatives in
-  one read: ID, text, release, horizon and progress. An Initiative that is
-  built, accepted or done shows its stage in the words of `roadmap show`, such
-  as `Built · waits for acceptance`, `Accepted · 2 proved below the agreed
-  level` or `Done · accepted`; one at an earlier step shows its progress code.
-  `--json` prints the served list.
+  one read. The stages match `roadmap show`, from Draft, Proposed, In planning,
+  Ready for implementation, In progress and In review to Built, Accepted with
+  what remains, and Done. After ID, text, release, horizon and stage comes a short count,
+  for example `3 of 11 Epics done  2 Backlog items not routed`. It reads
+  `No Epics yet` at zero and omits the Backlog count when zero. Older servers
+  show only the stage after the horizon. `--json` prints the served list.
 - `modernpath initiative get <initiative-uuid> [--json]` prints one Initiative
   with its work and sources, read from the same list, its stage on its own line
   as `initiative list` shows it and each work item with its progress code. An
@@ -3578,6 +3617,13 @@ outdated.
   Initiative. The object takes `text` (required), `horizon`, `release_id`,
   `goal_label`, `line_type`, `source` and `notes`; any other field is refused
   before the workspace loads (`--file field <name> is not allowed`).
+- `modernpath initiative propose <initiative-uuid> [--json]` proposes a Draft
+  Initiative once it has a counting Epic. It prints
+  `Pay in one step is Proposed. Its planning context is locked.` for an
+  Initiative called Pay in one step. JSON carries the returned Initiative
+  including `proposed_at`. A refusal prints the server code and exits nonzero,
+  for example `initiative_has_no_epic`, `initiative_not_draft` or
+  `default_initiative_protected`. Use `roadmap open-for-change` to replan.
 - `modernpath initiative link <initiative-uuid> --epic <id>` links an Epic.
   An Epic belongs to one live Initiative. A second placement returns
   `already_on_roadmap` with the Epic ID. Different Epics can share requirements.

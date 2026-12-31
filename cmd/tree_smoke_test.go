@@ -571,6 +571,7 @@ var leafDispositions = map[string]disposition{
 	"initiative images download":        {kind: dispExecute, args: []string{"initiative", "images", "download", "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002", "--output", "initiative-image.png"}},
 	"initiative images upload":          {kind: dispExecute, args: []string{"initiative", "images", "upload", "10000000-0000-4000-8000-000000000001", "smoke-image.png", "--request-id", "10000000-0000-4000-8000-000000000002"}},
 	"initiative images remove":          {kind: dispExecute, args: []string{"initiative", "images", "remove", "10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002"}},
+	"initiative propose":                {kind: dispExecute, args: []string{"initiative", "propose", iniLine}},
 	"initiative list":                   {kind: dispExecute, args: []string{"initiative", "list"}},
 	"initiative get":                    {kind: dispExecute, args: []string{"initiative", "get", "10000000-0000-4000-8000-000000000001"}},
 	"initiative create":                 {kind: dispExecute, args: []string{"initiative", "create", "--file", "-", "--json"}},

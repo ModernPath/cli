@@ -12,8 +12,15 @@ import (
 )
 
 // UR-CLI-DISCOVERY-001: requirements list uses the authenticated compact
+// f9aaf44b, e3d69fc5-12ed-45a9-8649-b5308cf8b480
 // discovery endpoint and follows its opaque cursor when the user supplies it.
 func TestRequirementsListUserFlow(t *testing.T) {
+	help := requirementsListCmd.Flags().Lookup("without-epic").Usage
+	for _, text := range []string{"in no Epic", "not a small change", "Reverse-engineered requirements are excluded"} {
+		if !strings.Contains(help, text) {
+			t.Errorf("help omits %q", text)
+		}
+	}
 	var requests []url.Values
 	var rawQueries []string
 	legacyRequests := 0
@@ -65,7 +72,7 @@ func TestRequirementsListUserFlow(t *testing.T) {
 	cobraWorkspace(t, srv)
 
 	queryText := "firewall%_ &"
-	firstOutput, err := runRoot(t, "requirements", "list", "--query", queryText, "--context", "SECURITY", "--limit", "2", "--order", "title", "--json")
+	firstOutput, err := runRoot(t, "requirements", "list", "--without-epic", "--query", queryText, "--context", "SECURITY", "--limit", "2", "--order", "title", "--json")
 	if err != nil {
 		t.Fatalf("requirements list first page: %v", err)
 	}
@@ -99,7 +106,7 @@ func TestRequirementsListUserFlow(t *testing.T) {
 		t.Fatalf("first next_cursor = %q, err=%v", next, err)
 	}
 
-	secondOutput, err := runRoot(t, "requirements", "list", "--query", queryText, "--context", "SECURITY", "--limit", "2", "--order", "title", "--cursor", "opaque-cursor-2", "--json")
+	secondOutput, err := runRoot(t, "requirements", "list", "--without-epic", "--query", queryText, "--context", "SECURITY", "--limit", "2", "--order", "title", "--cursor", "opaque-cursor-2", "--json")
 	if err != nil {
 		t.Fatalf("requirements list continuation: %v", err)
 	}
@@ -115,6 +122,7 @@ func TestRequirementsListUserFlow(t *testing.T) {
 	}
 	wantBase := url.Values{"system_id": {"1"}, "q": {queryText}, "context": {"SECURITY"}, "limit": {"2"}}
 	wantBase.Set("order", "title")
+	wantBase.Set("placement", "without_epic")
 	if !reflect.DeepEqual(requests[0], wantBase) {
 		t.Errorf("first-page query = %v, want %v", requests[0], wantBase)
 	}
@@ -124,6 +132,7 @@ func TestRequirementsListUserFlow(t *testing.T) {
 	wantContinuation := url.Values{
 		"system_id": {"1"}, "q": {queryText}, "context": {"SECURITY"}, "limit": {"2"}, "cursor": {"opaque-cursor-2"}, "order": {"title"},
 	}
+	wantContinuation.Set("placement", "without_epic")
 	if !reflect.DeepEqual(requests[1], wantContinuation) {
 		t.Errorf("continuation query = %v, want %v", requests[1], wantContinuation)
 	}

@@ -21,6 +21,7 @@ var requirementsListLimit int
 var requirementsListOrder string
 var requirementsListCursor string
 var requirementsListJSON bool
+var requirementsListWithoutEpic bool
 
 var requirementsCmd = &cobra.Command{
 	Use:   "requirements",
@@ -65,6 +66,7 @@ func init() {
 	requirementsListCmd.Flags().StringVar(&requirementsListOrder, "order", "id", "server ordering: id or title")
 	requirementsListCmd.Flags().StringVar(&requirementsListCursor, "cursor", "", "continue after a prior page")
 	requirementsListCmd.Flags().BoolVar(&requirementsListJSON, "json", false, "emit items and next_cursor as JSON")
+	requirementsListCmd.Flags().BoolVar(&requirementsListWithoutEpic, "without-epic", false, "list requirements in no Epic that are not a small change. Reverse-engineered requirements are excluded")
 	requirementsListCmd.Flags().BoolVar(&requirementsListCriteria, "criteria", false, "with --json, add each requirement's active criteria")
 	requirementsCmd.AddCommand(requirementsListCmd)
 	rootCmd.AddCommand(requirementsCmd)
@@ -119,6 +121,10 @@ func runRequirementsList(cmd *cobra.Command, _ []string) error {
 				query.Set(flag, value)
 			}
 		}
+	}
+	// f9aaf44b
+	if requirementsListWithoutEpic {
+		query.Set("placement", "without_epic")
 	}
 	query.Set("limit", fmt.Sprint(requirementsListLimit))
 	query.Set("order", requirementsListOrder)

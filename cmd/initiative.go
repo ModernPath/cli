@@ -45,8 +45,8 @@ func init() { rootCmd.AddCommand(newInitiativeCommand(cliEnvLoad)) }
 
 func newInitiativeCommand(load func() (*cliEnv, error)) *cobra.Command {
 	parent := &cobra.Command{Use: "initiative", Short: "Initiatives of the bound System and Initiative rounds of their Epics",
-		Long: `Initiatives (roadmap lines) of the bound System: list, get, create, link and
-unlink, over the existing roadmap line routes. API fields keep the name line.
+		Long: `Initiatives (roadmap lines) of the bound System: list, get, create, propose,
+link and unlink, over the existing roadmap line routes. API fields keep the name line.
 
 Initiative rounds: review-bundle, review, check, approve-implementation,
 submit-review, presentation and approve-completion take one Initiative and the
@@ -54,7 +54,7 @@ explicit list of its Epics.
 
 ` + initiativeRoundRules}
 	parent.AddCommand(
-		newInitiativeListCommand(load), newInitiativeGetCommand(load), newInitiativeCreateCommand(load),
+		newInitiativeListCommand(load), newInitiativeGetCommand(load), newInitiativeCreateCommand(load), newInitiativeProposeCommand(load),
 		newInitiativeLinkCommand(load, "link"), newInitiativeLinkCommand(load, "unlink"),
 		newPlanningImagesCommand(load, "Initiative", "/api/roadmap/lines/"),
 	)
@@ -69,10 +69,10 @@ explicit list of its Epics.
 func newInitiativeListCommand(load func() (*cliEnv, error)) *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "List the bound System's Initiatives", Args: cobra.NoArgs,
 		Long: `List the bound System's Initiatives in one read: <uuid>  <text>  release <id>
-horizon <horizon>  <progress>. An Initiative that is built, accepted or done
-shows its stage in the words of roadmap show (Built · waits for acceptance,
-Accepted and what remains, Done or Done · accepted); one at an earlier step
-shows its progress code. --json prints the served list.`,
+horizon <horizon>  <stage>  3 of 11 Epics done  2 Backlog items not routed.
+With no counted Epic it says No Epics yet. The stages are Draft, Proposed, In planning,
+Ready for implementation, In progress, In review, Built · waits for acceptance,
+Accepted and what remains, Done or Done · accepted. --json prints the served list.` + initiativeGroupHelp,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			lines, _, err := initiativeLines(load)
 			if err != nil {
@@ -166,6 +166,38 @@ Example: {"text":"Pay in one step","horizon":"now","release_id":7}.`,
 	acceptanceFileFlag(create, "Initiative JSON file, or - for stdin (required)", true)
 	create.Flags().Bool("json", false, "Emit JSON")
 	return create
+}
+
+// Epic 603, d8bcfec9. The server verifies Epic coverage and locks the planning context.
+func newInitiativeProposeCommand(load func() (*cliEnv, error)) *cobra.Command {
+	propose := &cobra.Command{
+		Use: "propose <initiative-uuid>", Short: "Propose a Draft Initiative and lock its planning context", Args: cobra.ExactArgs(1),
+		Long: `Propose a Draft Initiative of the bound System once it has at least one
+counting Epic. Proposal locks its planning context. Use roadmap open-for-change
+to return the Initiative to Draft. A refusal prints the server's code.
+--json prints the returned Initiative, including proposed_at.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := acceptanceUUID(args[0], "Initiative"); err != nil {
+				return err
+			}
+			path := "/api/roadmap/lines/" + url.PathEscape(args[0]) + "/propose"
+			data, err := initiativeWrite(load, "POST", path, map[string]any{})
+			if err != nil {
+				return err
+			}
+			line, _ := data.(map[string]any)
+			if !strings.EqualFold(str(line, "id"), args[0]) || str(line, "text") == "" {
+				return fmt.Errorf("Initiative response is missing the requested Initiative")
+			}
+			if machine, _ := cmd.Flags().GetBool("json"); machine {
+				return writeCommandJSON(cmd, line)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s is Proposed. Its planning context is locked.\n", oneLine(str(line, "text")))
+			return err
+		},
+	}
+	propose.Flags().Bool("json", false, "Emit the proposed Initiative as JSON")
+	return propose
 }
 
 func newInitiativeLinkCommand(load func() (*cliEnv, error), verb string) *cobra.Command {
@@ -366,11 +398,25 @@ func initiativeReleases(line map[string]any) string {
 }
 
 func initiativeSummary(line map[string]any) string {
-	// Epic 459 (H2): an Initiative that is built, accepted or done prints the
-	// web app's stage phrase; an earlier step prints its progress code.
 	stage := roadmapStagePhrase(line)
-	if stage == "" {
+	if stage == "" && line["is_default"] != true {
 		stage = orDash(str(line, "progress"))
+	}
+	if count, backlog := initiativeCounts(line, false); count != "" {
+		stage += "  " + count
+		if backlog != "" {
+			stage += "  " + backlog
+		}
+	}
+	waiting, _ := line["waiting_for"].([]any)
+	for _, w := range waiting {
+		item, _ := w.(map[string]any)
+		if str(item, "kind") == "initiative" {
+			switch step := str(item, "step"); step {
+			case "not_proposed", "no_epic":
+				stage += "  " + roadmapSteps[step]
+			}
+		}
 	}
 	return fmt.Sprintf("%s  %s  %s  horizon %s  %s", orDash(str(line, "id")), orDash(oneLine(str(line, "text"))),
 		initiativeReleases(line), orDash(str(line, "horizon")), stage)

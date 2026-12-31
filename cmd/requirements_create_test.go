@@ -24,7 +24,7 @@ func TestRequirementCreatePostsBoundNativeContentAndReturnsPlanIdentity(t *testi
 				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 					t.Fatal(err)
 				}
-				if payload["system_id"] != float64(4) || payload["title"] != "New behavior" || payload["description"] != "Requested outcome" || len(payload) != 3 {
+				if payload["system_id"] != float64(4) || payload["title"] != "New behavior" || payload["description"] != "Requested outcome" || (kind == "system" && len(payload) != 3) || (kind == "user" && (len(payload) != 4 || payload["epic_id"] != float64(64))) {
 					t.Errorf("payload = %#v", payload)
 				}
 				w.WriteHeader(http.StatusCreated)
@@ -40,7 +40,11 @@ func TestRequirementCreatePostsBoundNativeContentAndReturnsPlanIdentity(t *testi
 				}
 			}
 			command := newRequirementCreateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
-			command.SetArgs([]string{"--kind", kind, "--file", file, "--json"})
+			args := []string{"--kind", kind, "--file", file, "--json"}
+			if kind == "user" {
+				args = append(args, "--epic", "64")
+			}
+			command.SetArgs(args)
 			command.SetIn(strings.NewReader(input))
 			var out bytes.Buffer
 			command.SetOut(&out)
@@ -102,7 +106,7 @@ func TestRequirementCreateReportsRefusalsAndRejectsUnscopedReceipts(t *testing.T
 			}))
 			defer server.Close()
 			command := newRequirementCreateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
-			command.SetArgs([]string{"--kind", "user", "--file", "-"})
+			command.SetArgs([]string{"--kind", "user", "--epic", "64", "--file", "-"})
 			command.SetIn(strings.NewReader(`{"title":"New behavior"}`))
 			if err := command.Execute(); err == nil || !strings.Contains(err.Error(), scenario.want) {
 				t.Fatalf("error = %v", err)
@@ -115,5 +119,55 @@ func TestRequirementCreateEmptyObjectExplainsMissingTitle(t *testing.T) {
 	err := validateRequirementCreate(map[string]any{}, "system")
 	if err == nil || err.Error() != "requirement title is required" {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+// cd567cb4, 2d160092-dcff-45f4-aa49-0be17bb9861e
+func TestRequirementCreatePlacement(t *testing.T) {
+	help := newRequirementCreateCommand(nil).Long
+	for _, text := range []string{"belongs to an Epic or is a small change", "--epic", "--small-change"} {
+		if !strings.Contains(help, text) {
+			t.Errorf("help omits %q", text)
+		}
+	}
+	const id = "11111111-1111-4111-8111-111111111111"
+	for _, tc := range []struct{ kind, flag, value string }{
+		{"user", "--epic", "64"}, {"system", "--epic", "64"}, {"user", "--small-change", id}, {"user", "--small-change", "SR-9-4"},
+	} {
+		t.Run(tc.kind+tc.flag+tc.value, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" {
+					if tc.value != "SR-9-4" || r.URL.RequestURI() != "/api/compliance/requirements/by-ref/SR-9-4?system_id=4" {
+						t.Errorf("unexpected lookup %s", r.URL)
+					}
+					fmt.Fprintf(w, `{"data":{"entity":{"id":%q,"system_id":4},"display_id":"SR-9-4"}}`, id)
+					return
+				}
+				var payload map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Error(err)
+					return
+				}
+				if r.Method != "POST" || len(payload) != 3 || (tc.flag == "--epic" && payload["epic_id"] != float64(64)) || (tc.flag == "--small-change" && payload["small_change_requirement_id"] != id) {
+					t.Errorf("unexpected placement %v", payload)
+				}
+				fmt.Fprintf(w, `{"data":{"id":"22222222-2222-4222-8222-222222222222","requirement_kind":%q,"display_ref":"UR-1-0","system_id":4,"title":"New behavior","work_status":"DRAFT","revision":0}}`, tc.kind+"_requirement")
+			}))
+			defer server.Close()
+			command := newRequirementCreateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+			command.SetArgs([]string{"--kind", tc.kind, "--file", "-", tc.flag, tc.value})
+			command.SetIn(strings.NewReader(`{"title":"New behavior"}`))
+			if err := command.Execute(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	for _, args := range [][]string{{"user"}, {"user", "--epic", "12", "--small-change", id}, {"system", "--small-change", id}} {
+		command := newRequirementCreateCommand(func() (*cliEnv, error) { t.Fatal("loaded workspace"); return nil, nil })
+		command.SetArgs(append([]string{"--file", "-", "--kind"}, args...))
+		command.SetIn(strings.NewReader(`{"title":"New behavior"}`))
+		if err := command.Execute(); err == nil || !strings.Contains(err.Error(), "--small-change") || (args[0] == "user" && !strings.Contains(err.Error(), "--epic")) {
+			t.Errorf("placement %v: %v", args, err)
+		}
 	}
 }

@@ -17,8 +17,11 @@ import (
 // the server's.
 
 func newRoadmapOpenForChangeCommand(load func() (*cliEnv, error)) *cobra.Command {
-	open := &cobra.Command{Use: "open-for-change", Short: "Open a locked planning context of an Initiative or a Release for change, with a reason", Args: cobra.NoArgs,
-		Long: `Open the locked planning context of the Initiative --initiative <id> or the
+	open := &cobra.Command{Use: "open-for-change", Short: "Open an Initiative or Release planning context for change with a reason", Args: cobra.NoArgs,
+		Long: `A Proposed Initiative returns to Draft when opened for change, even if its
+planning context is already open. Proposing an Initiative locks that context.
+
+Open the planning context of the Initiative --initiative <id> or the
 Release --release <id> of the bound System for change, with --reason <text>, as
 Open for change on the Initiative's page or the Release page does. An Epic's
 approval or an agreement of the Roadmap locks a planning context; while it is
@@ -34,7 +37,7 @@ reopens and the approved Epics that read the planning context, as the server
 returns them. --json writes the server's answer.
 
 A refusal prints the server's code and the command exits non-zero:
-planning_context_not_locked (it is open already), release_closed (the Release
+planning_context_not_locked (already open and no proposal to withdraw), release_closed (the Release
 is released or archived), reason_required, and not_found when the bound System,
 the Initiative or the Release is not found.
 Example: modernpath roadmap open-for-change --initiative <uuid> --reason "The provider changed its API"`,

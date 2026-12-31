@@ -48,6 +48,8 @@ New Epics and requirements start in Draft. Propose with `modernpath epics propos
 
 ### Write the plan body, requirements, and obligations
 
+For discovery, run `modernpath requirements list --without-epic`. Add each relevant requirement to the plan. Create a user requirement with `modernpath requirements create --kind user --epic <id> --file <file>`. Keep the membership in the next plan save by including its kind and UUID. Entry approval needs at least one system requirement and an active criterion on every requirement. A retire-only plan is exempt from the count.
+
 1. **Plan body structure (technical specification for implementation):** State what is true of the plan now (no revision history, change marks, size history, delivered backlog IDs, or quoted answers) so an AI builder or reviewer can understand and implement the design directly:
    - **Outcome, scope & deferrals:** Plain-language summary of what changes, why, exclusions, and named Backlog records for work left for later (confirm each named deferred Backlog record exists and matches the plan).
    - **Existing context (`Reconnaissance`):** Verified code paths, reused patterns/components/requirements, authoritative sources, `EC-<number>` constraints, and declared decision titles.

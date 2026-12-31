@@ -64,6 +64,12 @@ func TestCLIGuideOmitsRepositoryInternals(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCustomerDocumentation(t, path, string(guide))
+	// Epic 604, 36b2ff11.
+	for _, term := range []string{"Planning", "Ready to build", "Being built", "Waiting on someone", "Done", "Deferred", "Backlog items not routed", "3 of 11 Epics done · 3 planning · 1 ready to build · 2 being built · 2 waiting on someone · 1 deferred"} {
+		if !strings.Contains(strings.Join(strings.Fields(string(guide)), " "), term) {
+			t.Errorf("guide missing %q", term)
+		}
+	}
 }
 
 func assertCustomerDocumentation(t *testing.T, name, body string) {

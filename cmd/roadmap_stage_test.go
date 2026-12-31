@@ -4,7 +4,7 @@ package cmd
 // criterion 0 (86b19856): roadmap show prints under an Initiative that is
 // built, accepted or done the web app's stage phrase (Built · waits for
 // acceptance, Accepted · and what remains, Done or Done · accepted), and under
-// any other Not done or No work yet as before; under one that is not done it
+// earlier stages the linked work counts. Under an unfinished Initiative it
 // prints each proof item of waiting_for with its step words and turn as the
 // web app shows them, with its count or the refusal's sentence. --json carries
 // progress, accepted, done_when and waiting_for. initiative get and initiative
@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 const h2StageNotModernization = "The initiative's release does not replace a legacy system."
@@ -362,8 +364,8 @@ func TestInitiativeListAndGetPrintTheStagePhraseOnTheInitiativesLine(t *testing.
 		"c2000001-0000-4000-8000-000000000001  Order history  release 31  horizon now  Built · waits for acceptance",
 		"c2000002-0000-4000-8000-000000000002  Order export  release 31  horizon now  Accepted · 2 proved below the agreed level · 1 not proved yet · 1 open difference",
 		"c2000008-0000-4000-8000-000000000008  Gift cards  release 7  horizon now  Done · accepted",
-		// An earlier step keeps its code, as before.
-		"c2000010-0000-4000-8000-000000000010  Card wallet  release 7  horizon now  in_progress",
+		// An earlier step uses the same stage words as roadmap show.
+		"c2000010-0000-4000-8000-000000000010  Card wallet  release 7  horizon now  In progress",
 	} {
 		if !strings.Contains(out, want+"\n") {
 			t.Errorf("initiative list lacks the line %q:\n%s", want, out)
@@ -387,5 +389,131 @@ func TestInitiativeListAndGetPrintTheStagePhraseOnTheInitiativesLine(t *testing.
 	// The work item's line keeps its progress code (plan review 3).
 	if work := roadmapLineWith(out, "Export engine"); !strings.HasSuffix(work, "  done") || strings.Contains(work, "Accepted") {
 		t.Errorf("the work line = %q; want it to end with its progress code done", work)
+	}
+}
+
+// c4bcf642. Each unfinished Initiative prints its own waits below the counts.
+func TestServedGroupsBeforeWaits(t *testing.T) {
+	for _, n := range []int{0, 2} {
+		var row map[string]any
+		if err := json.Unmarshal([]byte(`{"done":false,"epic_groups":{"planning":1},"waiting_for":[{"kind":"epic","id":42,"title":"Wallet screens","step":"building","turn":"team"}]}`), &row); err != nil {
+			t.Fatal(err)
+		}
+		row["backlog_not_routed"] = float64(n)
+		var out strings.Builder
+		cmd := &cobra.Command{}
+		cmd.SetOut(&out)
+		writeRoadmapDone(cmd, row, "", "open")
+		text := out.String()
+		count, backlog, wait := strings.Index(text, "1 planning"), strings.Index(text, "Backlog"), strings.Index(text, "Wallet screens")
+		if count < 0 || wait <= count || (n == 0 && backlog >= 0) || (n > 0 && (backlog <= count || backlog >= wait)) {
+			t.Errorf("wrong order with %d unrouted items: %s", n, text)
+		}
+	}
+}
+
+// Epic 604, c4bcf642 and bb89ce2f.
+func TestRoadmapShowServedGroups(t *testing.T) {
+	const groups = `"epic_groups":{"planning":3,"ready_to_build":1,"being_built":2,"waiting_on_someone":2,"done":3,"deferred":1},"backlog_not_routed":2`
+	payload := strings.ReplaceAll(h2StageRoadmap, `"done":false`, groups+`,"done":false`)
+	payload = strings.ReplaceAll(payload, `"done":true`, groups+`,"done":true`)
+	server, _ := roadmapServer(t, http.StatusOK, payload)
+	cobraWorkspace(t, server, 1)
+	out, err := runRoot(t, "roadmap", "show")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Done · accepted") {
+		t.Fatal(out)
+	}
+	count := "3 of 11 Epics done · 3 planning · 1 ready to build · 2 being built · 2 waiting on someone · 1 deferred"
+	if !strings.Contains(out, count) || !strings.Contains(out, "2 Backlog items not routed") || strings.Contains(out, "Not done:") {
+		t.Fatalf("expected groups before waits: %s", out)
+	}
+	// The count, Backlog and waits appear in this order on every unfinished row.
+	for _, block := range strings.Split(out, count)[1:] {
+		first := strings.TrimSpace(block)
+		if !strings.HasPrefix(first, "2 Backlog items not routed\n") {
+			t.Fatalf("Backlog must be just below groups: %s", first)
+		}
+	}
+	raw, err := runRoot(t, "roadmap", "show", "--json")
+	if err != nil || !strings.Contains(raw, "epic_groups") || !strings.Contains(raw, "backlog_not_routed") {
+		t.Fatalf("JSON: %s %v", raw, err)
+	}
+}
+
+// Epic 603, d8bcfec9, 1ebb6bed and c29a7ccc de2006b8
+func TestRoadmapInitiativeLifecycle(t *testing.T) {
+	stages := map[string]string{
+		"draft": "Draft", "proposed": "Proposed",
+		"in_planning": "In planning", "ready_for_implementation": "Ready for implementation",
+		"in_progress": "In progress", "in_review": "In review",
+	}
+	for step, words := range map[string]string{"not_proposed": "Not proposed yet", "no_epic": "No Epic yet"} {
+		if got := roadmapWaitingWords(map[string]any{"step": step, "turn": "team", "title": "Payments"}); got != "Payments: "+words+", The team" {
+			t.Errorf("%s wait = %q", step, got)
+		}
+	}
+	var lines []any
+	for code := range stages {
+		line := map[string]any{"text": "Work " + code, "progress": code, "done": false, "id": iniLine}
+		switch code {
+		case "draft":
+			line["waiting_for"] = []any{map[string]any{"kind": "initiative", "step": "not_proposed"}}
+			line["done_when"] = []any{
+				map[string]any{"key": "proposed", "met": false},
+				map[string]any{"key": "work_complete", "met": true, "counts": map[string]any{"epic": map[string]int{"counting": 1, "done": 1}}},
+			}
+		case "proposed":
+			line["waiting_for"] = []any{map[string]any{"kind": "initiative", "step": "no_epic"}}
+		}
+		lines = append(lines, line)
+	}
+	for _, args := range [][]string{{"initiative", "list"}, {"roadmap", "show"}} {
+		data := any(lines)
+		if args[0] == "roadmap" {
+			data = map[string]any{"releases": []any{}, "no_release": map[string]any{"now": lines}}
+		}
+		server, _ := iniServer(t, iniOK(data))
+		cobraWorkspace(t, server, 1)
+		out, err := runRoot(t, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, label := range []string{"Not proposed yet", "No Epic yet"} {
+			if !strings.Contains(out, label) {
+				t.Errorf("%v missing %q in %s", args, label, out)
+			}
+		}
+		for _, words := range stages {
+			if !strings.Contains(out, " "+words+"\n") && !strings.Contains(out, " "+words+"  ") {
+				t.Errorf("%v missing %q in %s", args, words, out)
+			}
+		}
+		if args[0] == "roadmap" {
+			if strings.Contains(out, "\n      Done\n") {
+				t.Errorf("draft with all work complete was marked Done:\n%s", out)
+			}
+			for _, words := range []string{"Waits for the team to propose it", "Waits for the team to add an Epic", "Not done: 1 of 1 Epic", "No work yet"} {
+				if !strings.Contains(out, words) {
+					t.Errorf("roadmap show missing %q in %s", words, out)
+				}
+			}
+		}
+	}
+}
+
+func TestRoadmapProposalHelp(t *testing.T) {
+	requireHelpPhrases(t, "open-for-change", helpText(t, "roadmap", "open-for-change"), []string{"returns to Draft"})
+	requireHelpPhrases(t, "apply", helpText(t, "roadmap", "apply"), []string{"propose_line: line_id"})
+}
+
+func TestAdditionalWorkHasNoProposalStage(t *testing.T) {
+	if got := initiativeSummary(map[string]any{"is_default": true, "progress": "draft"}); strings.Contains(strings.ToLower(got), "draft") {
+		t.Fatal(got)
+	}
+	if got := roadmapStagePhrase(map[string]any{"is_default": true, "progress": "draft"}); got != "" {
+		t.Fatal(got)
 	}
 }

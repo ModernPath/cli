@@ -944,7 +944,7 @@ func TestRoadmapShowsStandaloneWork(t *testing.T) {
 // SR-5327-0: summary omits done and the supporting work counts.
 func TestRoadmapDetailSummaryProgress(t *testing.T) {
 	const response = `{"data":{"no_release":{"now":[
-		{"text":"A","progress":"in_progress"},
+		{"text":"A","progress":"in_progress","epic_groups":{"being_built":1}},
 		{"text":"B","progress":"built"},
 		{"text":"C","progress":"accepted"},
 		{"text":"D","progress":"done"}

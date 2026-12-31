@@ -110,13 +110,16 @@ of its Epics, else its own — then the Initiatives with no Release, by horizon
 work, and the Epics it covers. A Release's and an Initiative's planning
 context (decisions, assumptions, open questions and references, as stored)
 prints under its name; an empty one prints nothing. The first line says whether
-the Now plan is agreed. Under each Initiative a line says whether it is done:
-Done; No work yet when none of its linked work counts; or Not done with how
-many of its Epics, user requirements and system requirements are complete
-(only the kinds it has). An open Release's Additional work Initiative with no
-work reads Done. Under an Initiative that is not done, one line per
-unfinished item of its linked work gives its step and whose turn it is, or
-says it waits for the team to shape it into work. A proposed Epic reads Plan
+the Now plan is agreed. A named Initiative must be Proposed to be done.
+An open Release's Additional work Initiative with no work reads Done.
+The Epic groups follow the stage of each unfinished Initiative.
+Earlier servers show No work yet when no linked work counts, or Not done with
+the completed counts by kind. A Draft waits for the team to propose it (Not
+proposed yet). A Proposed Initiative with no counting Epic waits for the team
+to add an Epic (No Epic yet). The default Initiative has neither wait.
+The stages before Built are Draft, Proposed, In planning, Ready for implementation,
+In progress and In review. Each unfinished item's line gives its step and
+whose turn it is. An Epic in planning reads Plan
 being prepared, the turn of The team, until its plan can go to the Entry
 gate's check: its current planning cycle holds a plan review, an answer to
 each decision the plan names and a confirmation of each removal, and no
@@ -175,13 +178,9 @@ acceptance at a close is read as before: done when its work is complete.
 Under an open Release or under none, such an Initiative is also done only when
 its proof is as agreed: every kept or changed requirement on its Proof tab is
 proved as agreed, or proved below the agreed level with the lower level
-accepted by name. An Initiative that is built, accepted or done prints its
-stage in the web app's words instead of the done line: Built · waits for
-acceptance; Accepted, then what remains (n proved below the agreed level, n
-not proved yet, proof waits for the reference revision or proof cannot be
-read, n open differences), such as "Accepted · 2 proved below the agreed level
-· 1 open difference"; Done; or Done · accepted for new work whose Release has
-a signed-off acceptance report. Under one that is not done the lines also give
+accepted by name. On older servers, an Initiative that is built, accepted or
+done prints its stage in place of the earlier completion line. For an
+unfinished Initiative the lines also give
 its proof: "<n> proved below the agreed level: Prove it at the agreed level or
 accept the lower level by name", the turn of A person on the team, or, while
 every row below the agreed level only waits for the merge commit to be
@@ -272,7 +271,7 @@ up to more than the block's Built.
 
 --json prints the served read: releases, no_release, contexts and plan_state,
 with planning_context on each Release and Initiative; progress, accepted,
-done, done_when (its work_complete item and, for an Initiative that replaces
+done, proposed_at, done_when (its proposed and work_complete items and, for an Initiative that replaces
 part of the legacy system, its acceptance and differences_resolved items, and
 under an open Release or none its proof_as_agreed item), waiting_for,
 planning_waits (each item's kind, id, step, turn, and count, or person and
@@ -283,7 +282,7 @@ on each Initiative; and modernization (each context's
 in_scope, undecided, decided, drafted and built) and new_since_agreement_count
 on each Release. With --readiness, each Modernization Release's modernization
 also carries proof_waits_for_reference_revision, standing, readiness, built,
-accepted, ledger_misses and replays.`,
+accepted, ledger_misses and replays.` + initiativeGroupHelp,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			detail, _ := cmd.Flags().GetString("detail")
 			readiness, _ := cmd.Flags().GetBool("readiness")
@@ -346,7 +345,7 @@ func newRoadmapApplyCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Long: `Apply a Roadmap plan from --file (or --file - for stdin) to the bound System, in
 one call and all or nothing, with the checks Chat's plan card runs. The file is
 a JSON object {"request_id": "...", "operations": [...]}: create_release,
-update_release, create_line, update_line, reorder, move_epic, archive_line,
+update_release, create_line, update_line, reorder, move_epic, archive_line, propose_line,
 link_epic and set_selection, at most 50 operations besides the set_selection
 ones. Each operation takes these fields besides "op":
   create_release: ref, name, target_period, deadline, roadmap_horizon, release_type, legacy_system_id, scope, confirm_overlap
@@ -356,8 +355,12 @@ ones. Each operation takes these fields besides "op":
   reorder: horizon, release_id, release_ref, line_ids
   move_epic: epic_id, release_id, release_ref, horizon
   archive_line: line_id
+  propose_line: line_id
   set_selection: line_id, line_ref, rows, clear
   link_epic: line_id, epic_id
+
+propose_line proposes a Draft Initiative with a counting Epic and locks its
+planning context. Use the existing Initiative's UUID in line_id.
 
 create_release creates an open Release, through the create of the web app's
 New release; later operations name it by its "ref" in "release_ref".
@@ -1525,6 +1528,8 @@ var roadmapSteps = map[string]string{
 	"not_shaped":     "Not shaped into work yet",
 	"building":       "Being built",
 	"ready_to_build": "Ready to build",
+	"not_proposed":   "Not proposed yet",
+	"no_epic":        "No Epic yet",
 	// Epic 546: a proposed Epic whose plan cannot go to the Entry gate's check yet.
 	"plan_being_prepared": "Plan being prepared",
 	// Small change of 2 Dec 2026: the Entry gate's constraint review holds the plan.
@@ -1699,12 +1704,25 @@ func roadmapDoneWhenItem(m map[string]any, key string) map[string]any {
 	return nil
 }
 
-// roadmapStagePhrase is the web app's stage phrase of an Initiative that is
-// built, accepted or done (Epic 459, H2): Built · waits for acceptance;
-// Accepted, then what remains; Done, or Done · accepted when done_when holds
-// no acceptance item and the line is accepted. Any other progress gives "".
+// Epic 603, d8bcfec9. Keep stage labels separate from completion counts:
+// all Epics of a Draft Initiative may already be done.
 func roadmapStagePhrase(m map[string]any) string {
+	if m["is_default"] == true {
+		return ""
+	}
 	switch str(m, "progress") {
+	case "draft":
+		return "Draft"
+	case "proposed":
+		return "Proposed"
+	case "in_planning":
+		return "In planning"
+	case "ready_for_implementation":
+		return "Ready for implementation"
+	case "in_progress":
+		return "In progress"
+	case "in_review":
+		return "In review"
 	case "built":
 		return "Built · waits for acceptance"
 	case "accepted":
@@ -1753,45 +1771,83 @@ func roadmapAcceptedRemains(m map[string]any) []string {
 	return parts
 }
 
-// writeRoadmapDone prints under an Initiative whether it is done (Epic 326,
-// A3): Done; No work yet when no linked work counts; or Not done with n of m
-// for each kind that has an item that counts. Under an Initiative that is not
-// done, one line per item of waiting_for with its title, its step and whose
-// turn it is: from Epic 337 (D3) also the acceptance, as Acceptance for
-// <Release>, and each open difference by its reference and title. From Epic
-// 459 (H2) an Initiative that is built, accepted or done prints its stage
-// phrase instead, and the proof items print in the Overview's words. A read
-// without done shows its summary progress when available (SR-5327-0).
+const initiativeGroupHelp = `
+
+Counts are in Epics. Planning, Ready to build, Being built, Waiting on someone
+and Done form the total. Deferred is counted separately. No Epics yet means zero counted Epics.
+Backlog items not routed
+appear only when positive. For example, roadmap show prints:
+3 of 11 Epics done · 3 planning · 1 ready to build · 2 being built · 2 waiting on someone · 1 deferred
+2 Backlog items not routed
+initiative list shortens this to 3 of 11 Epics done  2 Backlog items not routed.`
+
+// Epic 604, b279be7b. An absent map identifies a server using the legacy text.
+func initiativeCounts(line map[string]any, full bool) (string, string) {
+	groups, ok := line["epic_groups"].(map[string]any)
+	if !ok {
+		return "", ""
+	}
+	done := roadmapCount(groups["done"])
+	total := done
+	parts := []string{}
+	for _, key := range []string{"planning", "ready_to_build", "being_built", "waiting_on_someone", "deferred"} {
+		n := roadmapCount(groups[key])
+		if key != "deferred" {
+			total += n
+		}
+		if full && n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, strings.ReplaceAll(key, "_", " ")))
+		}
+	}
+	count := "No Epics yet"
+	if total > 0 {
+		name := "Epics"
+		if total == 1 {
+			name = "Epic"
+		}
+		count = fmt.Sprintf("%d of %d %s done", done, total, name)
+	}
+	backlog := ""
+	if n := roadmapCount(line["backlog_not_routed"]); n > 0 {
+		name := "items"
+		if n == 1 {
+			name = "item"
+		}
+		backlog = fmt.Sprintf("%d Backlog %s not routed", n, name)
+	}
+	return strings.Join(append([]string{count}, parts...), " · "), backlog
+}
+
+// Epic 604. Show the served counts before the waits for unfinished work.
+// The completion summary below is kept for servers without Epic groups.
 func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent, releaseStatus string) {
 	out := cmd.OutOrStdout()
 	done, ok := m["done"].(bool)
-	if !ok {
-		phrase := roadmapStagePhrase(m)
-		if phrase == "" {
-			phrase = map[string]string{
-				"note":        "Note",
-				"idea":        "Idea",
-				"planned":     "Planned",
-				"shaped":      "Shaped",
-				"in_progress": "In progress",
-				"in_review":   "In review",
-			}[str(m, "progress")]
-		}
-		if phrase != "" {
-			fmt.Fprintln(out, indent+phrase)
-		}
-		return
+	phrase := roadmapStagePhrase(m)
+	if phrase == "" && !ok && m["is_default"] != true {
+		phrase = map[string]string{
+			"note": "Note", "idea": "Idea", "planned": "Planned", "shaped": "Shaped",
+			"in_progress": "In progress", "in_review": "In review",
+		}[str(m, "progress")]
 	}
-	if phrase := roadmapStagePhrase(m); phrase != "" {
+	if phrase == "" && done {
+		phrase = "Done"
+	}
+	if phrase != "" {
 		fmt.Fprintln(out, indent+phrase)
-		if done {
-			return
+	}
+	counts, backlog := initiativeCounts(m, true)
+	if counts != "" {
+		fmt.Fprintln(out, indent+counts)
+		if backlog != "" {
+			fmt.Fprintln(out, indent+backlog)
 		}
-		writeRoadmapWaits(out, m, indent, releaseStatus)
+	}
+	if !ok || done {
 		return
 	}
-	if done {
-		fmt.Fprintln(out, indent+"Done")
+	if counts != "" || str(m, "progress") == "built" || str(m, "progress") == "accepted" || str(m, "progress") == "done" {
+		writeRoadmapWaits(out, m, indent, releaseStatus)
 		return
 	}
 	var parts []string
@@ -1831,7 +1887,15 @@ func writeRoadmapWaits(out io.Writer, m map[string]any, indent, releaseStatus st
 			continue
 		}
 		if str(item, "kind") == "initiative" {
-			fmt.Fprintln(out, indent+"  Waits for the team to shape it into work")
+			switch str(item, "step") {
+			case "not_proposed":
+				fmt.Fprintln(out, indent+"  Waits for the team to propose it ("+roadmapSteps["not_proposed"]+")")
+			case "no_epic":
+				fmt.Fprintln(out, indent+"  Waits for the team to add an Epic ("+roadmapSteps["no_epic"]+")")
+			default:
+				// Pre-proposal servers send not_shaped.
+				fmt.Fprintln(out, indent+"  Waits for the team to shape it into work")
+			}
 			continue
 		}
 		fmt.Fprintf(out, "%s  Waits for %s\n", indent, roadmapWaitingWordsFor(item, tester))

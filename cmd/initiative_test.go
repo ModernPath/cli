@@ -440,7 +440,7 @@ func iniLines() []any {
 			"work": []any{map[string]any{"kind": "epic", "id": 345, "title": "Card payment Epic", "status": "IN_PROGRESS", "own": true}},
 		},
 		map[string]any{
-			"id": iniOther, "text": "Refund by card", "release_id": nil, "horizon": "later", "progress": "shaped", "work": []any{},
+			"id": iniOther, "text": "Refund by card", "release_id": nil, "horizon": "later", "progress": "draft", "work": []any{},
 		},
 	}
 }
@@ -459,7 +459,7 @@ func TestInitiativeListReadsTheBoundSystemsInitiativesInOneGETAndPrintsIdTextRel
 	if len(*seen) != 1 || (*seen)[0].method != "GET" || (*seen)[0].path != "/api/roadmap/lines" || (*seen)[0].query["system_id"] != "1" {
 		t.Fatalf("list requests = %#v", *seen)
 	}
-	for _, want := range []string{iniLine, "Pay in one step", "7", "now", "in_progress", iniOther, "Refund by card", "later", "shaped"} {
+	for _, want := range []string{iniLine, "Pay in one step", "7", "now", "In progress", iniOther, "Refund by card", "later", "Draft"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("list output lacks %q:\n%s", want, out)
 		}
@@ -709,5 +709,29 @@ func TestInitiativeSummaryListsReleases(t *testing.T) {
 	line["releases"] = []any{}
 	if got := initiativeSummary(line); !strings.Contains(got, "No release") {
 		t.Fatal(got)
+	}
+}
+
+// Epic 604, fe3abf6a and bb89ce2f.
+func TestInitiativeListServedGroups(t *testing.T) {
+	lines := iniLines()
+	line := lines[0].(map[string]any)
+	line["epic_groups"] = map[string]int{"planning": 3, "ready_to_build": 1, "being_built": 2, "waiting_on_someone": 2, "done": 3, "deferred": 1}
+	line["backlog_not_routed"] = 2
+	lines = append(lines, map[string]any{"id": "empty", "epic_groups": map[string]int{"deferred": 1}, "progress": "idea"})
+	server, _ := iniServer(t, iniOK(lines))
+	cobraWorkspace(t, server, 1)
+	out, err := runRoot(t, "initiative", "list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSpace(out), "\n")
+	if len(rows) != 3 || !strings.HasSuffix(rows[0], "  3 of 11 Epics done  2 Backlog items not routed") || strings.Contains(rows[1], "Epics") || !strings.HasSuffix(rows[2], "  No Epics yet") {
+		t.Fatalf("unexpected list: %s", out)
+	}
+	raw, err := runRoot(t, "initiative", "list", "--json")
+	var result []map[string]any
+	if err != nil || json.Unmarshal([]byte(raw), &result) != nil || len(result) != 3 || result[0]["backlog_not_routed"] != float64(2) || result[0]["epic_groups"] == nil || result[1]["epic_groups"] != nil {
+		t.Fatalf("JSON: %s %v", raw, err)
 	}
 }

@@ -30,6 +30,8 @@ Do not infer scope from a branch, worktree, latest activity, changed files, or a
 
 ## Route to the right skill
 
+Run `modernpath requirements list --without-epic` to find requirements in no Epic that are outside small changes. Reverse-engineered requirements stay outside Epics and are excluded from this list.
+
 - **Small change lane:** Route to `rdd-small-change`.
 - **Modernization lane:** Route to `rdd-modernize` (or to `rdd-epic-plan` / `rdd-epic-build` / `rdd-epic-complete` under it for an Initiative Epic once captures are ready).
 - **Autopilot lane:** Route to `rdd-autopilot` (which runs `rdd-epic-plan`, `rdd-epic-build`, and `rdd-epic-complete` under the grant).
