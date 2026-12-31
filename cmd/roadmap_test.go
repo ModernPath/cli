@@ -1081,3 +1081,36 @@ func TestRoadmapShowsScopedReadinessFailures(t *testing.T) {
 	}
 	requireOneRoadmapRequest(t, seen, http.MethodGet, "/api/v1/systems/1/roadmap")
 }
+
+// TestCase 0adba537-dd44-4ef2-865e-81017d0c9e8a (SR-5508, criterion 9203c378):
+// an empty Additional work Initiative the server reads as done prints Done, an
+// Initiative from today's summary with an Epic in progress prints In progress,
+// and the help says an open Release's empty Additional work reads Done.
+func TestSR5508RoadmapShowPrintsAnEmptyDoneDefaultAsDone(t *testing.T) {
+	reply := `{"data":{"system_id":1,"plan_state":"agreed","contexts":[],
+"releases":[{"id":7,"name":"Spring","status":"active","initiatives":[
+  {"id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","text":"Additional work","is_default":true,"horizon":"now","release_id":7,"epic_ids":[],
+   "done":true,"done_when":[{"key":"work_complete","met":true,"counts":{"epic":{"done":0,"counting":0},"user_requirement":{"done":0,"counting":0},"system_requirement":{"done":0,"counting":0}}}],"waiting_for":[]},
+  {"id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","text":"Card wallet","horizon":"now","release_id":7,"epic_ids":[41],"progress":"in_progress"}]}],
+"no_release":{"now":[],"next":[],"later":[]}}}`
+	server, _ := roadmapServer(t, http.StatusOK, reply)
+	cobraWorkspace(t, server, 1)
+
+	out, err := runRoot(t, "roadmap", "show")
+	if err != nil {
+		t.Fatalf("roadmap show: %v\n%s", err, out)
+	}
+	blocks := roadmapBlocks(out, []string{"Additional work", "Card wallet"})
+	requireRoadmapMatch(t, "Additional work", blocks["Additional work"], `(?m)^\s+Done$`)
+	requireNoRoadmapMatch(t, "Additional work", blocks["Additional work"], `No work yet`)
+	requireRoadmapMatch(t, "Card wallet", blocks["Card wallet"], `(?m)^\s+In progress$`)
+
+	help, err := runRoot(t, "roadmap", "show", "--help")
+	if err != nil {
+		t.Fatalf("roadmap show --help: %v\n%s", err, help)
+	}
+	flat := strings.Join(strings.Fields(help), " ")
+	if want := "An open Release's Additional work Initiative with no work reads Done."; !strings.Contains(flat, want) {
+		t.Errorf("help lacks %q:\n%s", want, help)
+	}
+}

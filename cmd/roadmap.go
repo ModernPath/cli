@@ -113,7 +113,8 @@ prints under its name; an empty one prints nothing. The first line says whether
 the Now plan is agreed. Under each Initiative a line says whether it is done:
 Done; No work yet when none of its linked work counts; or Not done with how
 many of its Epics, user requirements and system requirements are complete
-(only the kinds it has). Under an Initiative that is not done, one line per
+(only the kinds it has). An open Release's Additional work Initiative with no
+work reads Done. Under an Initiative that is not done, one line per
 unfinished item of its linked work gives its step and whose turn it is, or
 says it waits for the team to shape it into work. A proposed Epic reads Plan
 being prepared, the turn of The team, until its plan can go to the Entry

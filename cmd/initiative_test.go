@@ -337,7 +337,7 @@ func TestInitiativeRoundShowsChangedDestinationsWithoutRetrying(t *testing.T) {
 	})
 	cobraWorkspace(t, server, 1)
 	out, err := runRoot(t, "initiative", "approve-implementation", iniLine, "--epics", "7,3", "--reason", "Review")
-	if err == nil || !strings.Contains(err.Error(), "fresh round review") || len(*seen) != 1 {
+	if err == nil || !strings.Contains(err.Error(), "read its round review bundle with its explicit Epic IDs and review the Epics with review_needed true and every Epic whose full review before approval is due") || len(*seen) != 1 {
 		t.Fatalf("output %q, error %v, requests %#v", out, err, *seen)
 	}
 	for _, want := range []string{"Selected Epics: 7,3", "First initiative", "Release June: Epics 7", "Second initiative", "Release July: Epics 3"} {
@@ -345,6 +345,88 @@ func TestInitiativeRoundShowsChangedDestinationsWithoutRetrying(t *testing.T) {
 			t.Errorf("output %q does not contain %q", out, want)
 		}
 	}
+}
+
+// TestCase 686fecdf-5fac-4044-8c4b-6d0c459cdafd (Epic 652, SR-5524, criterion N2 3fa671f1)
+func TestEpic652N2GatesCheckAndInitiativeCheckPrintEachEpicsPlanReviewsAndHowManyAreLeft(t *testing.T) {
+	counted := map[string]any{"count": 2, "remaining": 1}
+	served := map[string]any{"count": float64(2), "remaining": float64(1)}
+	round := func(reviews bool) map[string]any {
+		first := map[string]any{"epic_id": 3, "ready": true, "blockers": []any{}}
+		if reviews {
+			first["plan_reviews"] = counted
+		}
+		return map[string]any{"phase": "plan-ready", "ready": true, "members": []any{
+			first,
+			map[string]any{"epic_id": 7, "ready": true, "blockers": []any{}},
+		}}
+	}
+	single := func(reviews bool) map[string]any {
+		report := map[string]any{"epic_id": 42, "phase": "plan-ready", "ready": true, "blockers": []any{}, "skills": []any{"rdd-epic-plan"}}
+		if reviews {
+			report["plan_reviews"] = counted
+		}
+		return report
+	}
+	run := func(t *testing.T, data map[string]any, args ...string) string {
+		t.Helper()
+		server, _ := iniServer(t, iniOK(data))
+		cobraWorkspace(t, server, 1)
+		out, err := runRoot(t, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	roundArgs := []string{"initiative", "check", iniLine, "--epics", "3,7", "--phase", "plan-ready"}
+	singleArgs := []string{"epics", "gates", "check", "42", "--phase", "plan-ready"}
+	header := "Initiative " + iniLine + " · plan-ready · ready: true\n"
+
+	for _, tc := range []struct {
+		name, want string
+		args       []string
+		data       map[string]any
+	}{
+		{"initiative check", header + "Epic 3 · ready: true\nplan reviews: 2 of 3 (1 left)\nEpic 7 · ready: true\n", roundArgs, round(true)},
+		{"initiative check without plan_reviews", header + "Epic 3 · ready: true\nEpic 7 · ready: true\n", roundArgs, round(false)},
+		{"epics gates check", "Epic 42 · plan-ready · ready: true\nplan reviews: 2 of 3 (1 left)\nRDD skills: [rdd-epic-plan]\n", singleArgs, single(true)},
+		{"epics gates check without plan_reviews", "Epic 42 · plan-ready · ready: true\nRDD skills: [rdd-epic-plan]\n", singleArgs, single(false)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if out := run(t, tc.data, tc.args...); out != tc.want {
+				t.Errorf("output %q, want %q", out, tc.want)
+			}
+		})
+	}
+
+	// --json writes plan_reviews as served, for both commands.
+	t.Run("initiative check --json", func(t *testing.T) {
+		var decoded map[string]any
+		if err := json.Unmarshal([]byte(run(t, round(true), append(roundArgs, "--json")...)), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		members, _ := decoded["members"].([]any)
+		if len(members) != 2 {
+			t.Fatalf("members = %#v", decoded["members"])
+		}
+		first, _ := members[0].(map[string]any)
+		second, _ := members[1].(map[string]any)
+		if !reflect.DeepEqual(first["plan_reviews"], served) {
+			t.Errorf("plan_reviews = %#v, want %#v", first["plan_reviews"], served)
+		}
+		if _, ok := second["plan_reviews"]; ok {
+			t.Errorf("a member without plan_reviews gained one: %#v", second)
+		}
+	})
+	t.Run("epics gates check --json", func(t *testing.T) {
+		var decoded map[string]any
+		if err := json.Unmarshal([]byte(run(t, single(true), append(singleArgs, "--json")...)), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(decoded["plan_reviews"], served) {
+			t.Errorf("plan_reviews = %#v, want %#v", decoded["plan_reviews"], served)
+		}
+	})
 }
 
 func iniLines() []any {

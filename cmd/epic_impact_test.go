@@ -364,6 +364,7 @@ func TestEpicImpactUpdateAndRemoveChangeOneFindingAndPrintTheAssessment(t *testi
 
 // SR-5070 criterion 8e8522cf.
 // TestCase 82d701f6-aa6c-4af5-aacf-dde8be9e0b7b
+// TestCase 9253fd38-083b-464f-819f-7d8a0823672e
 func TestEpicImpactWritesPrintTheServerRefusal(t *testing.T) {
 	finding := `{"target_type":"code","display_ref":"a.go","description":"d","proposed_action":"p"}`
 	for _, refusal := range []struct {
@@ -373,6 +374,10 @@ func TestEpicImpactWritesPrintTheServerRefusal(t *testing.T) {
 	}{
 		{409, `{"error":"Epic planning fields are editable only while the Epic is PROPOSED"}`,
 			[]string{"server 409", "Epic planning fields are editable only while the Epic is PROPOSED"}},
+		// Epic 648 (SR-5512, TestCase 9253fd38-083b-464f-819f-7d8a0823672e): an older
+		// server's 422, before Epic 637, prints as the server sent it.
+		{422, `{"errors":{"impact_assessment":["each item must be a valid finding"]}}`,
+			[]string{"server 422", "impact_assessment: each item must be a valid finding"}},
 		// Epic 637 (SR-5467): the server names the item and field; the CLI prints it.
 		{422, `{"errors":{"impact_assessment":["items[1].target_type must be one of: user_requirement, system_requirement, test_case, code"]}}`,
 			[]string{"server 422", "impact_assessment: items[1].target_type must be one of: user_requirement, system_requirement, test_case, code"}},

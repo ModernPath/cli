@@ -473,3 +473,46 @@ func TestRequirementsUpdateAddModeRefusalsAndHelp(t *testing.T) {
 		}
 	}
 }
+
+// TestCase 6024f3cd-291d-484f-93f4-a39b76cd492c (SR-5511, criterion cd3dacc3)
+func TestSR5511CompletionReceiptForReasonAlone(t *testing.T) {
+	const words = "USER:2026-12-30: done"
+	for _, tc := range []struct {
+		name, requested, file, receipt string
+	}{
+		{"requirement", "SR-3-0", `{"work_status":"DONE"}`,
+			`{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"system_requirement","display_ref":"SR-3-1","system_id":4,"title":"Verified","work_status":"DONE","revision":1,"result":"completed","reason":"` + words + `","version_id":"22222222-2222-4222-8222-222222222222","approved_by_id":5,"approved_at":"2026-12-30T12:00:00Z"}}`},
+		{"proposal", standaloneRequirementID, `{"work_status":"DONE","proposal_id":"` + standaloneProposalID + `","proposal_generation":2}`,
+			`{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"system_requirement","display_ref":"SR-3-6","system_id":4,"title":"Verified","work_status":"DONE","revision":6,"result":"completed","proposal_id":"` + standaloneProposalID + `","proposal_generation":2,"reason":"` + words + `","version_id":"33333333-3333-4333-8333-333333333333","approved_by_id":5,"approved_at":"2026-12-30T12:00:00Z"}}`},
+	} {
+		for _, mismatch := range []bool{false, true} {
+			receipt := tc.receipt
+			if mismatch {
+				receipt = strings.Replace(receipt, words, "USER:2026-12-30: something else", 1)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var got map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				if _, has := got["source"]; has || got["reason"] != words {
+					t.Errorf("%s: payload = %#v", tc.name, got)
+				}
+				fmt.Fprint(w, receipt)
+			}))
+			command := newRequirementUpdateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+			command.SetArgs([]string{tc.requested, "--kind", "system", "--file", "-", "--reason", words})
+			command.SetIn(strings.NewReader(tc.file))
+			var out bytes.Buffer
+			command.SetOut(&out)
+			err := command.Execute()
+			server.Close()
+			switch {
+			case !mismatch && err != nil:
+				t.Errorf("%s: the completed receipt for --reason alone was refused: %v", tc.name, err)
+			case !mismatch && !strings.Contains(out.String(), "DONE"):
+				t.Errorf("%s: the completed record was not printed: %q", tc.name, out.String())
+			case mismatch && err == nil:
+				t.Errorf("%s: a receipt whose reason differs was accepted", tc.name)
+			}
+		}
+	}
+}

@@ -46,6 +46,7 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 			}
 		} else {
 			fmt.Fprintf(cmd.OutOrStdout(), "Epic %s · %s · ready: %v\n", args[0], phase, data["ready"])
+			writePlanReviews(cmd.OutOrStdout(), data)
 			writeGateBlockers(cmd.OutOrStdout(), data["blockers"])
 			fmt.Fprintf(cmd.OutOrStdout(), "RDD skills: %v\n", data["skills"])
 		}
@@ -132,6 +133,22 @@ func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
 // (causes:; trace_ids stays in --json) and the other Epics whose build named a
 // file of the plan (epics:). epics gates check and the next gate of epics
 // build record (Epic 622, SR-5397) print it.
+// writePlanReviews prints a PROPOSED Epic's plan reviews of the planning cycle
+// and how many of three are left (Epic 652, SR-5524). A report without
+// plan_reviews prints nothing.
+func writePlanReviews(out io.Writer, report map[string]any) {
+	reviews, ok := report["plan_reviews"].(map[string]any)
+	if !ok {
+		return
+	}
+	count, countOK := numberAsInt(reviews["count"])
+	remaining, remainingOK := numberAsInt(reviews["remaining"])
+	if !countOK || !remainingOK {
+		return
+	}
+	fmt.Fprintf(out, "plan reviews: %d of 3 (%d left)\n", count, remaining)
+}
+
 func writeGateBlockers(out io.Writer, raw any) {
 	blockers, _ := raw.([]any)
 	for _, item := range blockers {
@@ -279,10 +296,12 @@ the Epic, its reviews, the readiness of that phase and the source files:
   completion         the readiness before completion approval
 
 review.test_cases holds the TestCase of each criterion obligation and project
-check, keyed by TestCase UUID. review.missing_test_cases lists each one the
-bundle could not include, in plan order, including a criterion whose id is
-missing or not a UUID, with its index in its plan list (counted from 1) and
-the reason: no_test_case, not_found or other_system.
+check, and each TestCase a verifies trace of plan.traces names, keyed by
+TestCase UUID. review.missing_test_cases lists each one the bundle could not
+include, in plan order (criteria, checks, then traces as obligation trace),
+including a criterion whose id is missing or not a UUID, with its index in its
+plan list (counted from 1) and the reason: no_test_case, not_found or
+other_system.
 
 With --phase, epic.shared_context equals the shared_context of epics get
 when the Epic has one, and is null when it has none (epics get then shows

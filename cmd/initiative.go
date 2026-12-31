@@ -22,8 +22,11 @@ var initiativeCreateFields = []string{"text", "horizon", "release_id", "goal_lab
 const initiativeRoundRules = `A round is the explicit list of the Initiative's Epics that one command names
 with --epics (at most 10 distinct Epic IDs); nothing stores it. A round command
 writes each Epic's own records, all or nothing: the same records as the
-single-Epic commands, in one transaction, so every Epic passes or nothing is
-written, and a refusal names the Epic by index and ID ("item 1 (Epic 7)").
+single-Epic commands, in one transaction, so every record is written or none
+is. A plan review whose file names epic_ids records reviews only for the Epics
+it names and keeps the other Epics' reviews. A refusal of one Epic names it by
+index and ID ("item 1 (Epic 7)"); a refusal of the whole file, such as
+round_review_invalid_selection, names no Epic.
 The member who submits a round must hold every affected active requirement. Any one person may approve a round's completion after taking over any locks
 held by another member. Each Epic keeps its own
 approvals, reviews, gate checks and completion, and can still be returned to
@@ -31,9 +34,12 @@ planning or to implementation alone with the single-Epic commands.
 When implementation approval prompts for placement, place the selected Epics
 through the Roadmap and review their destination. If the Epics now belong to
 different Initiatives, the CLI lists the original selection and each destination.
-Review each destination with its explicit --epics before you approve it.
+Before you approve a destination, read its round review bundle with its
+explicit --epics and review the Epics with review_needed true and every Epic
+whose full review before approval is due. Round approval accepts each Epic's
+current passed round review of the same Initiative.
 A round runs in one transaction bounded at two minutes. After an uncertain
-answer (a timeout or a lost connection), read an Epic of the round back before
+answer (a timeout or a lost connection), read the round review bundle before
 retrying; split a large round if it times out.`
 
 func init() { rootCmd.AddCommand(newInitiativeCommand(cliEnvLoad)) }
@@ -364,9 +370,17 @@ review.`},
 --file or --file - for stdin, sent unchanged: phase (plan or implementation),
 reviewer_context, reason, and members listing exactly the round: each Epic's
 epic_id and that Epic's criteria, obligations (every one of its criteria and
-obligations), findings and scope_implemented. It writes one review per Epic,
-each recording the Initiative and the Epic list it covered; any refusal writes
-no review.`},
+obligations), findings and scope_implemented. Each review records the
+Initiative and the Epic list it covered; any refusal writes no review.
+For a plan review, name in epic_ids the Epics you reviewed: at least every
+Epic with review_needed true in the round review bundle, and every Epic whose
+full review before approval is due. The write records a review for exactly
+those Epics and keeps the other Epics' latest reviews. It refuses a finding on
+an Epic that epic_ids does not name (round_review_findings_not_recorded), and
+an Epic not named that needs a review at the write
+(round_review_selection_stale). Without epic_ids it records a review for every
+Epic. An implementation review records for every Epic and takes no epic_ids.
+The answer lists recorded and kept, the Epic IDs of each.`},
 		{use: "check", short: "Record each Epic's own gate check of a round", method: "POST", suffix: "/gates/check", phase: true, sha: true,
 			long: `Record each Epic's own gate check of --phase and print every Epic's readiness.
 Exits nonzero when any Epic of the round is not ready.`},
@@ -585,6 +599,7 @@ func initiativePrintCheck(cmd *cobra.Command, line, phase string, data map[strin
 				continue
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Epic %s · ready: %v\n", acceptanceText(report["epic_id"]), report["ready"])
+			writePlanReviews(cmd.OutOrStdout(), report)
 			blockers, _ := report["blockers"].([]any)
 			for _, b := range blockers {
 				if blocker, ok := b.(map[string]any); ok {

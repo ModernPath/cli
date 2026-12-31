@@ -222,7 +222,7 @@ func TestTCW8_9422120e_ProposalSaveAndCancelRefuseBeforeSending(t *testing.T) {
 
 // TestCase a9f57569-32da-40ed-afc5-5ef0a8eaa543
 func TestTCW9_a9f57569_RefusedCompletionSentenceAndGlossaryRows(t *testing.T) {
-	sentence := `work_status DONE needs "source": "USER:<the person's decision>" in the file and a --reason`
+	sentence := sr5511Hint
 	for _, file := range []string{
 		`{"work_status":"DONE"}`,
 		`{"work_status":"DONE","proposal_id":"` + standaloneProposalID + `","proposal_generation":2,"no_user_requirement_reason":"Internal repair"}`,
@@ -284,5 +284,36 @@ func TestTCW9_a9f57569_RefusedCompletionSentenceAndGlossaryRows(t *testing.T) {
 		if !strings.Contains(stale, want) {
 			t.Errorf("the proposal_stale row does not say %q: %s", want, stale)
 		}
+	}
+}
+
+// The completion hint of Epic 648 (SR-5511): the person's words once, and what an older server needs.
+const sr5511Hint = `work_status DONE needs --reason "USER:<the person's words>"; an older server also needs the same words as "source" in the file`
+
+// TestCase 69b25030-c0a6-4934-81c2-f3d54d0bb154 (SR-5511, criterion 8c16724c)
+func TestSR5511RefusedCompletionHintAndLocalSourceCheck(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"reason": "attributable_decision_required"}})
+	}))
+	defer server.Close()
+	run := func(file, reason string) error {
+		c := newRequirementUpdateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
+		c.SetArgs([]string{standaloneRequirementID, "--kind", "system", "--file", "-", "--reason", reason})
+		c.SetIn(strings.NewReader(file))
+		var out bytes.Buffer
+		c.SetOut(&out)
+		c.SetErr(&out)
+		return c.Execute()
+	}
+	for _, reason := range []string{"Accept the change", "USER:", "USER:   "} {
+		err := run(`{"work_status":"DONE"}`, reason)
+		if err == nil || !strings.Contains(err.Error(), "attributable_decision_required") || !strings.Contains(err.Error(), sr5511Hint) {
+			t.Errorf("reason %q: the refusal must name the code and the hint: %v", reason, err)
+		}
+	}
+	err := run(`{"work_status":"DONE","source":"AGENT:x"}`, "USER:2026-12-30: done")
+	if err == nil || !strings.Contains(err.Error(), "source must name a USER decision") {
+		t.Errorf("AGENT:x must be refused locally as today: %v", err)
 	}
 }

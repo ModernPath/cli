@@ -335,7 +335,8 @@ func reasonSentence(reason string) string {
 		return "repeated failures locked the PIN for a while — retry later"
 	case "attributable_decision_required":
 		// Epic 545 (criterion 7e08b595): only requirements update to DONE meets it.
-		return `work_status DONE needs "source": "USER:<the person's decision>" in the file and a --reason`
+		// SR-5511 (Epic 648): the person's words once; an older server also needs them as source.
+		return `work_status DONE needs --reason "USER:<the person's words>"; an older server also needs the same words as "source" in the file`
 	}
 	return ""
 }

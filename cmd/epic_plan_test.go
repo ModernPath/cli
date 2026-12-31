@@ -698,3 +698,35 @@ func TestEpicPlanMutationsKeepPlanIssues(t *testing.T) {
 		})
 	}
 }
+
+// TestCase 58db9033-efed-48be-bc89-fc8b9536f200 (SR-5512, criterion 374e9739; Epic 648)
+func TestSR5512ApprovalRefusalPrintsTheOpenProposalBlocker(t *testing.T) {
+	const message = "SR-7-2 is held by open standalone proposal 33333333-3333-4333-8333-333333333333 (generation 4)."
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/systems" {
+			healthyProbe(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
+			"reason": "epic_gate_blocked", "message": "The implementation gate is blocked.",
+			"gate": map[string]any{"ready": false, "blockers": []any{map[string]any{
+				"code": "open_standalone_proposal", "display_ref": "SR-7-2",
+				"proposal_id": "33333333-3333-4333-8333-333333333333", "proposal_generation": 4,
+				"saved_by": map[string]any{"id": 9, "name": "Saver Person"}, "saved_at": "2026-12-29T10:00:00Z",
+				"message": message,
+			}}},
+		}})
+	}))
+	t.Cleanup(server.Close)
+	cobraWorkspace(t, server)
+	out, err := runRoot(t, "epics", "plan", "approve-implementation", "42", "--reason", "USER: go")
+	if err == nil || !strings.Contains(err.Error(), "epic_gate_blocked") {
+		t.Fatalf("the refused approval must fail with epic_gate_blocked: %v", err)
+	}
+	for _, want := range []string{"open_standalone_proposal", "SR-7-2", "33333333-3333-4333-8333-333333333333", "Saver Person", "2026-12-29T10:00:00Z", message} {
+		if !strings.Contains(out+err.Error(), want) {
+			t.Errorf("the refusal output must name %q:\n%s\n%v", want, out, err)
+		}
+	}
+}

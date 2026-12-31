@@ -928,8 +928,10 @@ its planned criteria: epics plan show N --fields plan --json`, an Epic that
 retires it as `Epic N retires this requirement`, and `criteria_source` `none`
 as `none: no published version and no active criteria`. `--json` passes both
 fields as served. An older server serves neither, and nothing is printed for
-them. `--fields` prints exactly the fields named, after the identity fields;
-an unknown field is refused before any request with the list of available
+them. `--fields` prints exactly the fields named with the identity fields, one
+line each in alphabetical order of their keys (so `description` prints before
+the identity fields and `work_status` after them); `--json` holds exactly those
+keys. An unknown field is refused before any request with the list of available
 fields.
 
 ```sh
@@ -1197,8 +1199,8 @@ Use the same update command to set `work_status` to `DONE` after reviewing the
 current requirement, criteria, test results and source traces and obtaining human approval:
 
 ```sh
-# completion.json: {"work_status":"DONE","source":"USER:<completion decision>","no_user_requirement_reason":"Internal maintenance with no applicable UR"}
-modernpath requirements update SR-12-0 --file completion.json --reason "<human completion decision>" --json
+# completion.json: {"work_status":"DONE","no_user_requirement_reason":"Internal maintenance with no applicable UR"}
+modernpath requirements update SR-12-0 --file completion.json --reason "USER:<the person's completion words>" --json
 ```
 
 A blocked update reports requirement and criterion blockers without writes. An ordinary new completion requires a
@@ -1211,7 +1213,7 @@ Missing or nonpassing pairs block completion. Revision numbers and historical
 outcomes do not determine readiness. Shared requirement readiness is also used
 by Epic gates and existing-behavior acceptance.
 
-A new completion requires a `USER:` source and a nonblank reason. It atomically sets DONE,
+A new completion takes the person's words once: a `--reason` that starts with `USER:` is also the audit source. A `source` in the file still works and wins; a source that is not `USER:` with text is refused by the CLI before anything is sent. A server older than this change needs both, so for it put the same words in `source` as well. A completion receipt is accepted when its reason equals the reason sent. It atomically sets DONE,
 records completion time, increments revision once, and publishes an immutable
 version containing content, criteria, structural traces and human approval
 attribution. Current proof remains separate from the accepted version. The Audit Trail records
@@ -1300,8 +1302,8 @@ The scenario and changed SRs require complete current proof. A directly complete
 The server retains the declaration with the authenticated completion decision.
 Missing or invalid declarations return concrete blockers. Already-DONE replay, Epic completion and explicit existing-behavior acceptance retain their existing rules.
 
-A proposal completion file contains `work_status:DONE`, `source:USER:...`, `proposal_id`, `proposal_generation` and the selected outcome fields.
-Use `requirements update REQUIREMENT-UUID --kind system --file completion.json --reason "Human completion decision" --json` only after explicit human approval.
+A proposal completion file contains `work_status:DONE`, `proposal_id`, `proposal_generation` and the selected outcome fields.
+Use `requirements update REQUIREMENT-UUID --kind system --file completion.json --reason "USER:<the person's completion words>" --json` only after explicit human approval.
 Completion rechecks the baseline, generation, endpoints and current proof under locks, then publishes one new revision and closes the proposal atomically.
 An applied proposal retry returns its own immutable version receipt, including after another revision publishes.
 Cancellation removes only draft proof and leaves accepted content, proof and versions unchanged.
@@ -1709,7 +1711,8 @@ when at least one item of its linked work counts and every one of them is
 DONE; its linked work is its Epics, the user requirements linked to it
 directly and a system requirement that is its own link, and an item counts
 unless it was deleted, is OBSOLETE or is a candidate that still needs
-confirmation. The line reads `Done`, `No work yet` when no linked work counts,
+confirmation. The line reads `Done` (also for an open Release's Additional work
+with no work), `No work yet` when no linked work counts,
 or `Not done: 1 of 2 Epics complete`, naming only the kinds it has (Epics,
 user requirements, system requirements). Under an Initiative that is not done,
 one line per unfinished item gives its title, its step (Blocked, Not shaped
@@ -2675,16 +2678,16 @@ the line after the blocker:
 | Cause | What counts |
 |---|---|
 | `plan_content` | A plan save that changed the body, a requirement, a criterion or the retire list. |
-| `requirement_edit` | A requirement's content or stored criteria edited outside a plan save. |
+| `requirement_edit` | A requirement's content or stored criteria edited outside a plan save, or another Epic's completion that publishes or retires a requirement the plan changes or retires. A standalone requirement completion names no Epic and does not count. |
 | `verification` | A plan save that changes which test proves a criterion or the test boundaries; the delete of a test the plan names, needs or has a trace row to; a move to another System of a test whose System before or after the change is the Epic's System. |
 | `decision` | A new or different answer; a decision added to or removed from the plan. |
 | `planning_context` | A change to the planning context of the Release or Initiative the Epic reads. |
 | `release` | The Epic moved to another Release, or the Initiative the Epic reads moved to another Release. A move of the Epic to another Release names `initiative` as well, because the Epic then belongs to that Release's Initiative. |
 | `initiative` | The Initiative that covers the Epic changed. |
-| `stored_trace` | A change to a stored trace of the plan's requirements or criteria, of a requirement it retires, or between a test of the plan and code. |
+| `stored_trace` | A change to a stored trace of the plan's requirements or criteria, of a requirement it retires, or between a test of the plan and code. A trace that a round partner's build, restoration or completion wrote does not count while its `updated_at` still equals the one that event recorded, unless it ends at a requirement both plans change or one of its criteria. A trace written by an older build, restoration or completion, recorded before they stored `updated_at`, still counts. |
 | `trace_removal` | A plan save that changes the plan's `remove_traces` list. |
 | `modernizes_trace` | A plan save that changes the plan's modernizes traces. |
-| `other_epic_build` | Another Epic recorded a build, at or after the review, on a source file the plan's review bundle lists. |
+| `other_epic_build` | Another Epic recorded a build, at or after the review, that wrote or restored a trace on a source file the plan's review bundle lists (a build recorded before builds named those files counts every file it lists). A round partner of the review (an Epic its round names, with no plan save since the review) does not count. |
 
 When `stored_trace` is a cause, the blocker also has `trace_ids`, the ids of the
 changed stored traces. `trace_ids` appears only in the `--json` output; the text
@@ -2754,17 +2757,20 @@ resolutions, `readiness`, and source-file identities. Within `review`,
 `test_cases` is keyed by TestCase UUID and `evidence` by criterion UUID.
 Each criterion shows its current outcome and result identities.
 `test_cases` holds the TestCase of each criterion obligation and project
-check. Each entry carries `code_traces` (Epic 638): every active trace between
+check, and each TestCase of the System that a `verifies` trace of
+`plan.traces` names, in either direction (Epic 648). Each entry carries `code_traces` (Epic 638): every active trace between
 the TestCase and a source file, any link kind and either direction, as
 `{trace_id, link_kind, direction, repository_key, path, source_file_id}`, with
 `direction` `from_test_case` when the TestCase is the trace's source and
 `to_test_case` otherwise, ordered by repository key and path, the path read
 live; `[]` when there is none; `missing_test_cases` lists each one the bundle could not include, in
-plan order (criterion obligations, then checks), including a criterion
+plan order (criterion obligations, then checks, then plan traces with
+`obligation` `trace`, `id` the trace id and `name` null), including a criterion
 whose id is missing or not a UUID, as `{obligation, index, id, name,
 test_case_id, reason}` with the reason `no_test_case`, `not_found` or
-`other_system`; `index` is the obligation's place in its plan list, counted
-from 1. The Epic context holds `shared_context`: it equals the
+`other_system`; `index` is the obligation's place in its plan list
+(`plan.traces` for a trace), counted from 1. Gate reports do not read these
+trace entries. The Epic context holds `shared_context`: it equals the
 `shared_context` of `epics get` when the Epic has one, and is `null` when it
 has none (`epics get` then shows `{}`). `epic.shared_context`,
 `review.planning_contexts` and `review.impact_assessment` are always present:
@@ -2799,6 +2805,22 @@ A preview lists each conflicting criterion and its owner. Other validation
 errors match the save. A successful preview prints `Would save.` and rolls
 back all changes. Use `--json` to read the server's answer,
 `{"would_save": true|false, "conflicts": [...]}`.
+
+A plan save, its dry run and `epics plan approve-implementation` name each
+criterion held elsewhere (`criterion_has_other_owner`, Epic 639): `criterion
+<id> at requirements[i].criteria[j].id is held by <owner>.`, or `of
+requirements[i] (not in the file)` when the plan leaves that requirement's
+criteria out and Core checks the stored ones. The owner is the requirement's
+reference and the Epic changing it (`SR-12-2 in Epic 31`), the reference alone
+when no Epic changes it, `Epic <n>` for a criterion an Epic holds directly or a
+claim on a requirement with no stored row, and `a requirement in another
+System` when any requirement or Epic it names is in another System. The
+refusal is the same as before in where and when it comes: on the first
+conflict, before later checks. The server's error is `{reason, message,
+criterion_id, path, in_file, owner}` with `owner` `{kind, id, ref, epic_id}`
+or `{other_system: true}`; with `--json` save and approval write it to standard
+output and exit non-zero. Chat, Initiative rounds and `requirements update`
+keep the bare refusal. An older server's refusal prints as before.
 
 The saved plan has `body`, `requirements`, `traces`, optional `remove_traces`
 and `verification`. Requirement proposals retain `kind`, `id`, exact proposed
@@ -3636,9 +3658,11 @@ A round is the explicit list of the Initiative's Epics that one command names
 with `--epics <id,id>`: at most 10 distinct Epic IDs (else `--epics must list 1 to 10 distinct
 Epic IDs`), each linked to the Initiative and in its System. Nothing stores a round. A round command writes
 each Epic's own records, all or nothing: the same records as the single-Epic
-commands for every Epic in the round, in one transaction, so every Epic passes
-or nothing is written, and a refusal names the Epic by index and ID
-(`epic_gate_blocked — item 1 (Epic 7)`). The member who submits a round must hold every affected active requirement. Any one person may
+commands, in one transaction, so every record is written or none is. A plan
+review whose file names `epic_ids` records reviews only for the Epics it names
+and keeps the other Epics' reviews. A refusal of one Epic names it by index and
+ID (`epic_gate_blocked — item 1 (Epic 7)`); a refusal of the whole file, such
+as `round_review_invalid_selection`, names no Epic. The member who submits a round must hold every affected active requirement. Any one person may
 approve a round's completion after taking over any locks held by another member.
 Each Epic keeps its own approvals, reviews, gate checks and
 completion, and can still be returned to planning or to implementation alone
@@ -3651,14 +3675,34 @@ with the single-Epic commands.
   one review of the round, sent unchanged: `phase` (`plan` or
   `implementation`), `reviewer_context`, `reason` and `members`, listing
   exactly the round: each Epic's `epic_id` and that Epic's `criteria`,
-  `obligations`, `findings` and `scope_implemented`. It writes one review per
-  Epic, each recording `round: {line_id, epic_ids}`, and answers
-  `{items: [{index, epic_id, review_id}]}`.
+  `obligations`, `findings` and `scope_implemented`. Each review records
+  `round: {line_id, epic_ids}`. For a plan review, the file's optional
+  `epic_ids` names the Epics reviewed: at least every Epic with
+  `review_needed` true in the round review bundle (`plan-ready` or
+  `implementation` phase) and every Epic whose full review before approval is
+  due. The write records a review for exactly those Epics and keeps the other
+  Epics' latest reviews; without `epic_ids` it records for every Epic. It
+  refuses `round_review_invalid_selection` (422: `epic_ids` empty, repeated,
+  outside the round, or sent with an implementation review),
+  `round_review_findings_not_recorded` (422: a finding on an Epic not named)
+  and `round_review_selection_stale` (409: an Epic not named needs a review at
+  the write, at its index). It answers
+  `{items: [{index, epic_id, review_id}], recorded, kept}`: `items` lists only
+  the Epics a review was recorded for, each with its index in the file's
+  `members`; `recorded` and `kept` are Epic IDs, ascending, and a kept Epic
+  has no item.
 - `modernpath initiative check <initiative-uuid> --epics <ids> --phase <phase> [--git-sha <sha>]`
   records each Epic's own gate check and exits nonzero when any Epic is not
-  ready.
+  ready. For a PROPOSED Epic at `plan-ready` or `implementation` it prints
+  `plan reviews: <count> of 3 (<remaining> left)` (the report's
+  `plan_reviews`), as `epics gates check` does. At `implementation`, an Epic
+  whose latest plan review is not a current passed round review of this
+  Initiative has the blocker `round_review_required`.
 - `modernpath initiative approve-implementation <initiative-uuid> --epics <ids> --reason "USER:..." [--agent <slug>]`
-  applies the human's one implementation approval to the round. The three
+  applies the human's one implementation approval to the round. It accepts
+  each Epic's current passed round review of the same Initiative, from this
+  round or an earlier one, and refuses any other Epic with
+  `round_review_required` at its index. The three
   approval commands take `--agent` as the single commands do and answer
   `{line_id, items: [{index, epic_id, process_status}]}`; a blocked gate prints
   that Epic's gate report first.
@@ -3672,7 +3716,7 @@ with the single-Epic commands.
   applies the human's one completion approval to the round.
 
 A round runs in one transaction bounded at two minutes. After an uncertain
-answer, read an Epic of the round back before retrying; split a large round if
+answer, read the round review bundle before retrying; split a large round if
 it times out. Membership refusals: `epic_not_in_initiative` (422) and
 `member_outside_system` (409) at the Epic's index, `initiative_not_found` (404),
 `round_too_large` and `duplicate_items` (422). Requires a server with the

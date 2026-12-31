@@ -84,7 +84,7 @@ func TestProcessCapsAPlanningCycleAtThreePlanReviews(t *testing.T) {
 		".modernpath/rdd/skills/rdd-epic-plan/references/review-of-the-change.md")
 	requirePlanningLoopText(t, reviewRef, []string{
 		"**Cycle cap (three reviews):** The full review before approval is one of the three",
-		"Once a cycle has three or more plan reviews (any Epic in a round reaching three), the full review before approval is not due: present the plan, reviews, and open findings, note when the full review was skipped due to the cap, and let the human choose: approve as-is (recording human resolutions for open material findings), request one more revision with review, split the Epic, or reject. If the latest review is out of date, state that approval requires a renewed review.",
+		"Once a cycle has three or more plan reviews (in a round, counted for each Epic on its own), the full review before approval is not due: present the plan, reviews, and open findings, note when the full review was skipped due to the cap, and let the human choose: approve as-is (recording human resolutions for open material findings), request one more revision with review, split the Epic, or reject. If the latest review is out of date, state that approval requires a renewed review.",
 	}, nil)
 }
 
@@ -147,4 +147,30 @@ func TestHumanRequestedPlanRevisionImpliesFollowUpReview(t *testing.T) {
 	}, []string{
 		"when the human asks to update or revise the plan, run and record the resulting plan review without pausing after saving to ask whether to review again",
 	}, nil)
+}
+
+// TestCase 19301ca9-fb67-4ff5-9160-276020a208fa (Epic 652, SR-5525, criterion K1 e1ff726d)
+func TestEpic652K1PlanningReferencesStateTheRoundFreshnessRuleAndTheCapPerEpic(t *testing.T) {
+	root := planningLoopInstall(t)
+	rounds := planningLoopFiles(t, root,
+		"assets/rdd/skills/rdd-epic-plan/references/initiative-rounds.md",
+		".modernpath/rdd/skills/rdd-epic-plan/references/initiative-rounds.md")
+	reviewRef := planningLoopFiles(t, root,
+		"assets/rdd/skills/rdd-epic-plan/references/review-of-the-change.md",
+		".modernpath/rdd/skills/rdd-epic-plan/references/review-of-the-change.md")
+	gone := []string{
+		"the three-review cap is reached when any Epic in the round has three or more plan reviews",
+		"any Epic in a round reaching three",
+	}
+	requirePlanningLoopText(t, rounds, []string{
+		"the three-review cap is reached for an Epic when that Epic has three or more plan reviews of its own",
+		"name in its `epic_ids` the Epics the reviewer reviewed: at least every Epic with `review_needed` true in the round review bundle and every Epic whose full review before approval is due",
+		"The write records a review for exactly those Epics and keeps the other Epics' latest reviews; it refuses a finding on an Epic it does not name (`round_review_findings_not_recorded`)",
+		"Round approval accepts each Epic's current passed round review of the same Initiative",
+		"a refusal of the whole file, such as `round_review_invalid_selection`, names no Epic. A plan review whose file names `epic_ids` records reviews only for those Epics",
+	}, append(gone, "and any refusal identifies the blocking Epic"))
+	requirePlanningLoopText(t, reviewRef, []string{
+		"`other_epic_build` leaves out a partner of the same round review (an Epic its round names whose plan is unchanged since the review) and counts only files whose trace the build wrote, or every listed file for a build recorded before builds named the files they wrote.",
+		"A partner's build or completion makes a review out of date only through a requirement both plans change, or through a trace that an older build, restoration or completion wrote",
+	}, gone)
 }

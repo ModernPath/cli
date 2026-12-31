@@ -38,7 +38,7 @@ func epicPlacementRefusal(cmd *cobra.Command, response map[string]any) error {
 		}
 	}
 	if code == "round_placement_changed" {
-		return fmt.Errorf("%s: select each destination Initiative and its explicit Epic IDs for a fresh round review", code)
+		return fmt.Errorf("%s: for each destination Initiative, read its round review bundle with its explicit Epic IDs and review the Epics with review_needed true and every Epic whose full review before approval is due", code)
 	}
 	return fmt.Errorf("%s: place the selected Epics in the Roadmap, then review the destination before approving", code)
 }
@@ -149,6 +149,9 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 				}
 				if status < 200 || status >= 300 {
 					if err := epicPlacementRefusal(cmd, response); err != nil {
+						return err
+					}
+					if err := criterionOwnerRefusal(cmd, response); err != nil {
 						return err
 					}
 					if err := releaseChoiceRequired(response); err != nil {
@@ -537,6 +540,10 @@ func writePlanDryRun(cmd *cobra.Command, data map[string]any) error {
 		case "requirement_in_progress":
 			fmt.Fprintf(out, "retire %s %s is in progress in %s.\n", str(conflict, "kind"), str(conflict, "id"), epic(conflict["epic_id"]))
 		case "criterion_has_other_owner":
+			if line, ok := criterionOwnerLine(conflict); ok {
+				fmt.Fprintln(out, line)
+				continue
+			}
 			owner, _ := conflict["owner"].(map[string]any)
 			holder := strings.TrimSpace(str(owner, "kind") + " " + str(owner, "id"))
 			if _, ok := numberAsInt(owner["epic_id"]); ok {
@@ -552,4 +559,60 @@ func writePlanDryRun(cmd *cobra.Command, data map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// criterionOwnerRefusal prints a plan save or approval refused with
+// criterion_has_other_owner by a server that names the criterion, its path and
+// its owner (SR-5506, Epic 639). With --json it writes the server's error
+// object. An older server's refusal, without these fields, is left to
+// serverRefusal and prints as before.
+func criterionOwnerRefusal(cmd *cobra.Command, response map[string]any) error {
+	problem, _ := response["error"].(map[string]any)
+	if str(problem, "reason") != "criterion_has_other_owner" {
+		return nil
+	}
+	line, ok := criterionOwnerLine(problem)
+	if !ok {
+		return nil
+	}
+	if machine, _ := cmd.Flags().GetBool("json"); machine {
+		if err := writeCommandJSON(cmd, problem); err != nil {
+			return err
+		}
+	} else {
+		fmt.Fprintln(cmd.OutOrStdout(), line)
+	}
+	// SR-5506: already reported, so the root handler prints nothing more and
+	// the command exits 1.
+	return reportedError{fmt.Errorf("criterion_has_other_owner: %s", line)}
+}
+
+// criterionOwnerLine is the line of one criterion_has_other_owner conflict
+// that carries a path: "criterion <id> at <path> is held by <holder>.", or
+// "of <path> (not in the file)" when the plan leaves the criterion out. The
+// holder names only what the answer carries.
+func criterionOwnerLine(conflict map[string]any) (string, bool) {
+	path := str(conflict, "path")
+	if path == "" {
+		return "", false
+	}
+	place := "at " + path
+	if inFile, ok := conflict["in_file"].(bool); ok && !inFile {
+		place = "of " + path + " (not in the file)"
+	}
+	owner, _ := conflict["owner"].(map[string]any)
+	holder := "an owner the server did not name"
+	ref := str(owner, "ref")
+	epicID, hasEpic := numberAsInt(owner["epic_id"])
+	switch {
+	case owner["other_system"] == true:
+		holder = "a requirement in another System"
+	case ref != "" && hasEpic:
+		holder = fmt.Sprintf("%s in Epic %d", ref, epicID)
+	case ref != "":
+		holder = ref
+	case hasEpic:
+		holder = fmt.Sprintf("Epic %d", epicID)
+	}
+	return fmt.Sprintf("criterion %s %s is held by %s.", terminalLine(str(conflict, "criterion_id")), place, terminalLine(holder)), true
 }

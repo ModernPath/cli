@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -156,5 +157,40 @@ func TestSR5470RequirementsGetFieldsPrintsTheFieldAskedFor(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `unknown field "workstatus"`) || !strings.Contains(err.Error(), "available fields:") ||
 		!strings.Contains(err.Error(), "work_status") || requests != 0 {
 		t.Fatalf("an unknown field must be refused before any request, naming it and the available fields: %v (%d requests)", err, requests)
+	}
+}
+
+// TestCase aca8a5d4-5bd0-4dd9-a022-d2a783cf7eaf (SR-5512, criterion 3758fed1; Epic 648)
+func TestSR5512RequirementsGetFieldsPrintInKeyOrder(t *testing.T) {
+	server := epic638DetailServer(t, "")
+	out, err := runRequirementGet(t, server, "SR-9-4", "--fields", "description,work_status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if key, _, ok := strings.Cut(line, ":"); ok && !strings.HasPrefix(line, " ") {
+			keys = append(keys, key)
+		}
+	}
+	want := []string{"description", "display_ref", "id", "requirement_kind", "work_status"}
+	if strings.Join(keys, ",") != strings.Join(want, ",") {
+		t.Fatalf("--fields description,work_status must print %v in key order, got %v: %q", want, keys, out)
+	}
+	out, err = runRequirementGet(t, server, "SR-9-4", "--fields", "description,work_status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(printed))
+	for key := range printed {
+		got = append(got, key)
+	}
+	sort.Strings(got)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("--json must hold exactly %v, got %v", want, got)
 	}
 }

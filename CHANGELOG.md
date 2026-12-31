@@ -2,6 +2,72 @@
 
 ## Unreleased
 
+- **A round review records for the Epics that need one.** `initiative
+  review-bundle` gives each Epic `review_needed` at `plan-ready` and
+  `implementation`. A plan review file for `initiative review` may name in
+  `epic_ids` the Epics reviewed: the write records a review for exactly those
+  and keeps the others' latest reviews, answering `recorded` and `kept`. It
+  refuses `round_review_invalid_selection`, `round_review_findings_not_recorded`
+  and, with 409, `round_review_selection_stale`. Round approval accepts each
+  Epic's current passed round review of the same Initiative from any round,
+  and refuses another Epic with `round_review_required`, which the round
+  `implementation` check also names. A build or completion of a partner of the
+  same round review no longer outdates the plan review unless it touches a
+  requirement both plans change; a trace that an older build, restoration or
+  completion wrote, before they stored the trace's `updated_at`, still counts.
+  A completion of another Epic that publishes or retires a requirement of the
+  plan is `requirement_edit`; a standalone requirement completion is not.
+  `epics gates check` and `initiative check` print `plan reviews: <count> of
+  3 (<remaining> left)` for a PROPOSED Epic; the cap counts each Epic on its
+  own. After an uncertain round answer, read the round review bundle before
+  retrying. Deploy the server first: an older server refuses a file with
+  `epic_ids` as `invalid_review` and serves no `plan_reviews`, which prints as
+  before (Epic 652, UR-1056, SR-5521 to SR-5525).
+
+- **A Release closes on what it delivered.** Activating the next Release no
+  longer refuses to close the current one only because an Epic of a later
+  Release revises a requirement the current one delivered through DONE Epics;
+  the close keeps that requirement's placement and the later Epic's lock. The
+  Release page reads it as done, with `Being revised in Epic <n>`
+  (`revised_in_epic` on the item). An open Release's empty Additional work
+  reads done in `roadmap show`, Chat and the Release page; Chat's Roadmap
+  reads give each Initiative `done`, the HTTP summary is unchanged (Epic 647,
+  SR-5507, SR-5508).
+- **A criterion held elsewhere is named.** `epics plan save`, its
+  `--dry-run` and `epics plan approve-implementation` print `criterion <id> at
+  <path> is held by <owner>.` when a criterion belongs to another requirement,
+  an Epic or another Epic's plan; an owner in another System reads `a
+  requirement in another System`. With `--json` the refused save or approval
+  writes the server's error object and exits non-zero. The server's 422 body
+  changes from `{error: "criterion has other owner"}` to `{error: {reason,
+  message, criterion_id, path, in_file, owner}}`, and the dry run's conflicts
+  gain `path`, `in_file`, `message` and `owner.ref`; `owner.epic_id` of a
+  stored criterion is now the Epic changing that requirement. Deploy the server
+  first; an older CLI prints the reason and message, and prints an empty
+  holder for a dry-run conflict whose owner is in another System (Epic 639, SR-5504,
+  SR-5506).
+- **Completion takes the person's words once.** `requirements update
+  <ref> --file done.json --reason "USER:<their words>"` completes a
+  requirement or a standalone proposal with `work_status` `DONE` and no
+  `source` in the file: the server takes the `--reason` as the source. A
+  `source` in the file still wins. Rollout: the server first. An older server
+  still refuses the reason alone (`attributable_decision_required`, and the hint
+  now says to put the same words in the file as `source`). An older CLI against
+  the new server completes the requirement but reports a failed receipt check,
+  so use this CLI for the reason-only form (Epic 648, SR-5511).
+- **The Roadmap dry run refuses what the apply refuses.** `roadmap apply
+  --dry-run` checks an approved Epic's move against its approval Initiative and
+  Release as the plan's earlier operations leave them (a planning context set,
+  an Initiative archived, a Release made a Modernization Release), so the dry
+  run and the apply give the same `approved_epic_placement_locked` refusal at
+  the same index. Server change only (Epic 648, SR-5509).
+- **The plan review bundle holds every planned TestCase.** `epics gates
+  review-bundle` lists in `review.test_cases` each TestCase a `verifies` trace
+  of the plan names, and in `review.missing_test_cases` each one it cannot
+  read, as `obligation` `trace` with the trace's place in `plan.traces`. Gate
+  reports do not change. `requirements get --fields` is documented as it
+  prints, the fields in alphabetical order of their keys (Epic 648, SR-5510,
+  SR-5512).
 - **The files behind each step are stored and can be downloaded.**
   `modernization record` also sends the result files of a step, its `log` and the
   `files` the run file names, whether the step is green, red or could not run. It

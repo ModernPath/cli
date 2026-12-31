@@ -62,6 +62,45 @@ func TestInitiativeHelpAndSkillsDescribeApprovalRounds(t *testing.T) {
 		})
 	}
 
+	// TestCase 686fecdf-5fac-4044-8c4b-6d0c459cdafd (Epic 652, SR-5523)
+	t.Run("initiative review help names the reviewed Epics and the retry read", func(t *testing.T) {
+		review, _, err := rootCmd.Find([]string{"initiative", "review"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parent, _, err := rootCmd.Find([]string{"initiative"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name, text      string
+			present, absent []string
+		}{
+			{"initiative review help", roundWordingText(review.Long), []string{
+				"name in epic_ids the epics you reviewed: at least every epic with review_needed true in the round review bundle",
+				"the write records a review for exactly those epics and keeps the other epics' latest reviews",
+				"round_review_findings_not_recorded", "round_review_selection_stale",
+			}, []string{"it writes one review per epic"}},
+			{"initiative round rules", roundWordingText(parent.Long), []string{
+				"read its round review bundle with its explicit --epics and review the epics with review_needed true and every epic whose full review before approval is due",
+				"read the round review bundle before retrying",
+				"a plan review whose file names epic_ids records reviews only for the epics it names and keeps the other epics' reviews",
+				"a refusal of the whole file, such as round_review_invalid_selection, names no epic",
+			}, []string{"read an epic of the round back before retrying", "so every epic passes or nothing is written"}},
+		} {
+			for _, phrase := range tc.present {
+				if !strings.Contains(tc.text, phrase) {
+					t.Errorf("%s must state %q", tc.name, phrase)
+				}
+			}
+			for _, phrase := range tc.absent {
+				if strings.Contains(tc.text, phrase) {
+					t.Errorf("%s must no longer state %q", tc.name, phrase)
+				}
+			}
+		}
+	})
+
 	t.Run("initiative help names the round commands", func(t *testing.T) {
 		text := roundWordingText(renderCLIReference(rootCmd))
 		for _, command := range []string{

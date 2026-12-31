@@ -63,8 +63,10 @@ Release placement, review the prompt and retry with --release-choice <file>.
 The server owns mandatory moves; an optional Keep choice applies only to
 requirements already in another delivery Release. Start leaves revision 0 and
 does not publish content. IN_REVIEW is not supported here.
-For verified completion, send work_status DONE. New completion requires a
-USER: source and --reason; a refused update reports its blockers. For ordinary new
+For verified completion, send work_status DONE. New completion takes the
+person's words once, as --reason "USER:<the person's words>" (a "source"
+in the file still works and wins; an older server needs both); a refused
+update reports its blockers. For ordinary new
 completion, the requirement must be confirmed, unowned, never-published
 PROPOSED or standalone IN_PROGRESS with at least one active criterion, active scoped implementation/test source
 traces and complete current passing proof for every active criterion. Independently recorded passing pairs combine;
@@ -421,6 +423,10 @@ func validateCompletionReceipt(data map[string]any, kind, requested string, syst
 	}
 	if result == "completed" {
 		source, decision := str(submitted, "source"), str(submitted, "reason")
+		if _, sent := submitted["source"]; !sent {
+			// SR-5511 (Epic 648): with no source in the file, the reason is the person's words.
+			source = strings.TrimSpace(decision)
+		}
 		if !strings.HasPrefix(source, "USER:") || strings.TrimSpace(strings.TrimPrefix(source, "USER:")) == "" || strings.TrimSpace(decision) == "" || str(data, "reason") != strings.TrimSpace(decision) {
 			return invalid
 		}
