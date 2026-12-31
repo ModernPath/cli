@@ -7,6 +7,8 @@ description: Audit Epic Traces, obtain independent implementation review, submit
 
 Read `.modernpath/rdd/AGENTS.md` and `.modernpath/rdd/references/shared-gates.md`, and look up exact command syntax in `.modernpath/cli-reference.md` as needed. This skill verifies full-run evidence, audits Traces, obtains independent implementation review, submits the Epic to `IN_REVIEW`, presents completion evidence for separate human approval, and closes delivered records after publication. Keep PR review (`rdd-pr-review`) distinct from Epic implementation review.
 
+Entry approval makes an Epic Ready for implementation with nobody assigned. Start building with `modernpath epics start-building <id>` to take the work. Hand back with `modernpath epics hand-back <id>` to release the assignment and return to Ready for implementation. Submit only work already picked up and verified.
+
 ## Resume check and return to implementation
 
 1. Read the Epic's current lifecycle, approved plan, proposal, published baseline, ownership, and evidence from `rdd-epic-build` (including retirement targets).

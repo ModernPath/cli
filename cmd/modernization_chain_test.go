@@ -326,7 +326,7 @@ func (s *chainServer) handle(w http.ResponseWriter, r *http.Request) {
 			stops = []string{}
 		}
 		encoded, _ := json.Marshal(stops)
-		fmt.Fprintf(w, `{"data":{"id":17,"name":"Cutover","status":"active","release_type":"modernization","legacy_system_id":4,"modernization":{"legacy_system":{"id":4,"name":"T","deleted":false},"scope":null,"contexts":[],"reference_revision":null,"passing_revisions":[],"chain_stops":%s,"results_recorded":false,"current_proof":{"recorded":0,"passed":0,"not_passed":[]},"can_change_reference_revision":false}}}`, encoded)
+		fmt.Fprintf(w, `{"data":{"id":17,"name":"Cutover","status":"open","release_type":"modernization","legacy_system_id":4,"modernization":{"legacy_system":{"id":4,"name":"T","deleted":false},"scope":null,"contexts":[],"reference_revision":null,"passing_revisions":[],"chain_stops":%s,"results_recorded":false,"current_proof":{"recorded":0,"passed":0,"not_passed":[]},"can_change_reference_revision":false}}}`, encoded)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/compliance/releases/17/modernization/test-runs":
 		if r.URL.Query().Get("system_id") != "4" {
 			s.t.Errorf("the capture is not scoped to the bound System: %s", r.URL)

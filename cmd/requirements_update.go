@@ -40,7 +40,7 @@ nothing; write the same file with --digest <digest>. Without a digest such an
 edit is refused as dry_run_required; after the records change it is refused as
 dry_run_outdated, so run the dry run again. Trace relations are implements,
 verifies, derives and relates; proof and modernizes traces cannot be edited. Content edits require unowned,
-never-published PROPOSED, BLOCKED, DEFERRED or standalone IN_PROGRESS
+never-published DRAFT, PROPOSED, IN_PLANNING, BLOCKED, DEFERRED or standalone IN_PROGRESS
 requirements. Standalone IN_PROGRESS drafts have revision 0 and no active Epic
 ownership. Drafts in planning
 Epics can be edited, but need a fresh plan review before implementation approval.
@@ -58,17 +58,15 @@ after confirming the current holder and revision. --reason optionally records wh
 Unchanged values write nothing. Published content changes use requirements proposal save; accepted content stays visible.
 For a standalone start, send only work_status IN_PROGRESS in the JSON file; it
 cannot be combined with content, criteria, traces or source. The optional
---reason flag records why the start was requested. If the server prompts for
-Release placement, review the prompt and retry with --release-choice <file>.
-The server owns mandatory moves; an optional Keep choice applies only to
-requirements already in another delivery Release. Start leaves revision 0 and
+--reason flag records why the start was requested. Standalone work has no Release placement.
+Start leaves revision 0 and
 does not publish content. IN_REVIEW is not supported here.
 For verified completion, send work_status DONE. New completion takes the
 person's words once, as --reason "USER:<the person's words>" (a "source"
 in the file still works and wins; an older server needs both); a refused
 update reports its blockers. For ordinary new
 completion, the requirement must be confirmed, unowned, never-published
-PROPOSED or standalone IN_PROGRESS with at least one active criterion, active scoped implementation/test source
+DRAFT, PROPOSED or standalone IN_PROGRESS with at least one active criterion, active scoped implementation/test source
 traces and complete current passing proof for every active criterion. Independently recorded passing pairs combine;
 revision numbers and historical outcomes do not determine readiness. Changed content
 must be saved before completion. Published proposals require proposal_id and
@@ -154,16 +152,6 @@ Example: modernpath requirements update SR-12-0 --file edit.json --digest sha256
 			}
 			payload["reason"] = strings.TrimSpace(reason)
 		}
-		choice, err := readReleaseChoice(cmd)
-		if err != nil {
-			return err
-		}
-		if choice != nil && !starting {
-			return fmt.Errorf("--release-choice is only valid when starting a requirement IN_PROGRESS")
-		}
-		if choice != nil {
-			payload["release_choice"] = choice
-		}
 		env, err := load()
 		if err != nil {
 			return err
@@ -219,9 +207,12 @@ Example: modernpath requirements update SR-12-0 --file edit.json --digest sha256
 		} else {
 			validIdentity = validIdentity && strings.EqualFold(str(data, "display_ref"), args[0])
 		}
-		validState := revision == 0 && (state == "PROPOSED" || state == "BLOCKED" || state == "DEFERRED" || state == "IN_PROGRESS")
+		// Epic 599. The server decides whether the requested edit is allowed.
+		draftState := state == "DRAFT" || state == "PROPOSED" || state == "IN_PLANNING" ||
+			state == "READY_FOR_IMPLEMENTATION" || state == "BLOCKED" || state == "DEFERRED"
+		validState := revision == 0 && (draftState || state == "IN_PROGRESS")
 		if groupingOnly {
-			validState = revision >= 0 && (state == "PROPOSED" || state == "BLOCKED" || state == "DEFERRED" || state == "DONE" || state == "OBSOLETE" || (revision == 0 && state == "IN_PROGRESS"))
+			validState = revision >= 0 && (draftState || state == "DONE" || state == "OBSOLETE" || (revision == 0 && state == "IN_PROGRESS"))
 			// Without context_name the server answers with the list's name; any
 			// nonblank name confirms the request then.
 			returned, _ := data["context_name"].(string)

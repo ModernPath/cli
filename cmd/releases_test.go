@@ -16,86 +16,48 @@ import (
 	"testing"
 )
 
-func TestReleaseActivationCommandIsAvailable(t *testing.T) {
-	command, _, err := rootCmd.Find([]string{"releases", "activate"})
-	if err != nil || command.Name() != "activate" {
-		t.Fatalf("release activation command missing: %v", err)
-	}
-}
-
-func TestNativeReleaseActivationHTTPContract(t *testing.T) {
-	for _, scenario := range []struct {
-		name, response string
-		status         int
-		wantError      bool
-	}{
-		{"success", `{"data":{"release":{"id":2,"system_id":4,"status":"active","slug":"next"},"closed_releases":[]}}`, 200, false},
-		{"foreign receipt", `{"data":{"release":{"id":2,"system_id":5,"status":"active"}}}`, 200, true},
-		{"wrong target", `{"data":{"release":{"id":7,"system_id":4,"status":"active"}}}`, 200, true},
-		{"not active", `{"data":{"release":{"id":2,"system_id":4,"status":"planned"}}}`, 200, true},
-		{"PIN refusal", `{"error":"invalid_pin"}`, 403, true},
-		{"stale consent", `{"error":"incumbent_changed"}`, 409, true},
-		{"retired endpoint", `{"error":"Not Found"}`, 404, true},
-		{"secret echo", `{"error":"input 482913 was rejected","pin":"482913"}`, 500, true},
-	} {
-		t.Run(scenario.name, func(t *testing.T) {
-			posts := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == "GET" {
-					if r.URL.Path != "/api/compliance/releases" || r.URL.Query().Get("system_id") != "4" || r.ContentLength > 0 {
-						t.Errorf("unscoped list: %s", r.URL)
-					}
-					fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"slug":"current","status":"active"},{"id":2,"system_id":4,"slug":"next","status":"planned"}]}}`)
-					return
-				}
-				posts++
-				if r.Method != "POST" || r.URL.Path != "/api/compliance/releases/2/activate" {
-					t.Errorf("activation request %s %s", r.Method, r.URL)
-				}
-				var payload map[string]any
-				json.NewDecoder(r.Body).Decode(&payload)
-				if payload["system_id"] != float64(4) || payload["expected_current_release_id"] != float64(1) || payload["close_current"] != true || payload["pin"] != "482913" || payload["reason"] != "cutover" {
-					t.Errorf("incorrect activation request fields")
-				}
-				w.WriteHeader(scenario.status)
-				fmt.Fprint(w, scenario.response)
-			}))
-			defer server.Close()
-			cmd := newReleasesCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
-			cmd.SetArgs([]string{"activate", "next", "--close-current", "--pin-stdin", "--reason", "cutover", "--json"})
-			cmd.SetIn(strings.NewReader("482913\n"))
-			var out bytes.Buffer
-			cmd.SetOut(&out)
-			cmd.SetErr(&out)
-			cmd.SilenceErrors = true
-			cmd.SilenceUsage = true
-			err := cmd.Execute()
-			if (err != nil) != scenario.wantError {
-				t.Fatalf("error %v", err)
-			}
-			if posts != 1 {
-				t.Fatalf("posts %d", posts)
-			}
-			if strings.Contains(out.String(), "482913") || (err != nil && strings.Contains(err.Error(), "482913")) {
-				t.Fatal("PIN leaked")
-			}
-		})
-	}
-}
-
-func TestReleaseActivationRequiresConsentBeforeReadingPIN(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" {
-			t.Fatal("write without consent")
-		}
-		fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"status":"active"},{"id":2,"system_id":4,"slug":"next","status":"planned"}]}}`)
+// SR d1435a0f
+func TestNoReleaseActivation(t *testing.T) {
+	applyGroupUnknownArgGuard(rootCmd)
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
-	c := newReleasesCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
-	c.SetArgs([]string{"activate", "next", "--pin-stdin"})
-	c.SetIn(strings.NewReader("482913"))
-	if err := c.Execute(); err == nil || !strings.Contains(err.Error(), "--close-current") {
-		t.Fatalf("error %v", err)
+	cobraWorkspace(t, server)
+
+	for _, tc := range []struct {
+		path    []string
+		unknown string
+	}{
+		{[]string{"releases", "activate"}, "activate"},
+		{[]string{"factory", "release", "activate"}, "release"},
+	} {
+		path := tc.path
+		command, _, err := rootCmd.Find(path)
+		if err == nil && command.Name() == "activate" {
+			t.Fatalf("%v is still registered", path)
+		}
+		out, err := runRoot(t, append(path, "rel-1")...)
+		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("unknown command %q", tc.unknown)) {
+			t.Errorf("%v: expected an unknown command, got %v\n%s", path, err, out)
+		}
+	}
+	help, err := runRoot(t, "releases", "--help")
+	if err != nil || !strings.Contains(help, "set-reference-revision") || strings.Contains(help, "activate") {
+		t.Errorf("releases --help: %v\n%s", err, help)
+	}
+	if requests != 0 {
+		t.Errorf("activation or help sent %d requests", requests)
+	}
+}
+
+// A PIN refusal must never echo arbitrary fields sent by the server.
+func TestReleasePinRedactsUnrecognizedErrors(t *testing.T) {
+	err := releaseFailure(422, map[string]any{"error": "unknown", "message": "echo 482913", "pin": "482913"})
+	if got := err.Error(); got != "release operation refused (HTTP 422)" {
+		t.Fatalf("unsafe refusal: %s", got)
 	}
 }
 
@@ -178,78 +140,11 @@ func TestReleasePinSetUsesNativeEndpointAndNeverEchoesPIN(t *testing.T) {
 }
 
 func TestLegacyReleaseCommandsAreThinNativeCompatibility(t *testing.T) {
-	for _, args := range [][]string{{"factory", "release", "activate"}, {"factory", "pin", "set"}} {
+	for _, args := range [][]string{{"factory", "pin", "set"}} {
 		c, _, err := rootCmd.Find(args)
 		if err != nil || c.Name() != args[len(args)-1] {
 			t.Fatalf("legacy command %v missing", args)
 		}
-	}
-}
-
-func TestReleaseSlugRefusalsDoNotActivateOrConsumePIN(t *testing.T) {
-	for _, items := range []string{`[]`, `[{"id":2,"system_id":4,"slug":"next","status":"planned"},{"id":3,"system_id":4,"slug":"next","status":"planned"}]`} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != "GET" {
-				t.Error("refused resolution performed a write")
-			}
-			fmt.Fprintf(w, `{"data":{"items":%s}}`, items)
-		}))
-		input := strings.NewReader("482913\n")
-		c := newReleasesCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
-		c.SetArgs([]string{"activate", "next", "--pin-stdin"})
-		c.SetIn(input)
-		if err := c.Execute(); err == nil {
-			t.Fatal("invalid resolution accepted")
-		}
-		if input.Len() != 7 {
-			t.Fatal("refused resolution consumed the PIN")
-		}
-		server.Close()
-	}
-}
-
-func TestReleaseNumericSlugResolution(t *testing.T) {
-	for _, tc := range []struct {
-		name, selector string
-		flags          []string
-		items          string
-		wantID         int
-	}{
-		{"numeric slug", "2026", nil, `[{"id":7,"system_id":4,"slug":"2026","status":"planned"}]`, 7},
-		{"conflicting ID and slug", "2026", nil, `[{"id":7,"system_id":4,"slug":"2026","status":"planned"},{"id":2026,"system_id":4,"slug":"other","status":"planned"}]`, 0},
-		{"explicit slug", "2026", []string{"--by", "slug"}, `[{"id":7,"system_id":4,"slug":"2026","status":"planned"},{"id":2026,"system_id":4,"slug":"other","status":"planned"}]`, 7},
-		{"explicit ID", "2026", []string{"--by", "id"}, `[{"id":7,"system_id":4,"slug":"2026","status":"planned"},{"id":2026,"system_id":4,"slug":"other","status":"planned"}]`, 2026},
-		{"same row matches both", "7", nil, `[{"id":7,"system_id":4,"slug":"7","status":"planned"}]`, 7},
-		{"invalid selection mode", "2026", []string{"--by", "invalid"}, `[]`, 0},
-		{"invalid explicit ID", "next", []string{"--by", "id"}, `[]`, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			writes := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == "GET" {
-					fmt.Fprintf(w, `{"data":{"items":%s}}`, tc.items)
-					return
-				}
-				writes++
-				if tc.wantID == 0 || r.URL.Path != fmt.Sprintf("/api/compliance/releases/%d/activate", tc.wantID) {
-					t.Errorf("unexpected activation: %s", r.URL.Path)
-				}
-				fmt.Fprintf(w, `{"data":{"release":{"id":%d,"system_id":4,"status":"active"}}}`, tc.wantID)
-			}))
-			defer server.Close()
-			input := strings.NewReader("482913\n")
-			c := newReleasesCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
-			c.SetArgs(append([]string{"activate", tc.selector, "--pin-stdin", "--close-current"}, tc.flags...))
-			c.SetIn(input)
-			err := c.Execute()
-			if tc.wantID == 0 {
-				if err == nil || writes != 0 || input.Len() != 7 {
-					t.Fatalf("resolution must refuse before write/PIN: err=%v writes=%d remaining=%d", err, writes, input.Len())
-				}
-			} else if err != nil || writes != 1 {
-				t.Fatalf("expected activation of %d: err=%v writes=%d", tc.wantID, err, writes)
-			}
-		})
 	}
 }
 
@@ -370,12 +265,11 @@ func TestReleaseFailure404NamesTheSystemAndTheBindingHint(t *testing.T) {
 		args       []string
 	}{
 		{"list", 404, []string{"list", "--json"}},
-		{"activate", 200, []string{"activate", "next", "--close-current", "--pin-stdin", "--json"}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "GET" && scenario.listStatus == 200 {
-					fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"slug":"current","status":"active"},{"id":2,"system_id":4,"slug":"next","status":"planned"}]}}`)
+					fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"slug":"current","status":"open"},{"id":2,"system_id":4,"slug":"next","status":"open"}]}}`)
 					return
 				}
 				w.WriteHeader(404)

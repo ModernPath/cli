@@ -44,16 +44,9 @@ read the requirement and confirm again.`,
 		if !requirementUUIDPattern.MatchString(id) || (kind != "user" && kind != "system") {
 			return fmt.Errorf("takeover requires a requirement UUID and --kind user or system")
 		}
-		if revision < 0 {
-			return fmt.Errorf("--confirm-revision must be nonnegative")
-		}
-		var holderID any
-		if holder != "unassigned" {
-			number, err := strconv.ParseInt(holder, 10, 64)
-			if err != nil || number <= 0 || strconv.FormatInt(number, 10) != holder {
-				return fmt.Errorf("--confirm-holder must be a positive user ID or unassigned")
-			}
-			holderID = number
+		payload, err := takeoverConfirmation(holder, revision, scope)
+		if err != nil {
+			return err
 		}
 		env, err := load()
 		if err != nil {
@@ -63,14 +56,6 @@ read the requirement and confirm again.`,
 			return fmt.Errorf("takeover requires a bound System")
 		}
 		route := fmt.Sprintf("/api/v1/systems/%d/requirements/%s/%s/take-over", env.SystemID, kind, url.PathEscape(id))
-		payload := map[string]any{"confirmed": true, "observed_holder_id": holderID, "observed_lock_revision": revision}
-		if scope != "" {
-			var entries []json.RawMessage
-			if err := json.Unmarshal([]byte(scope), &entries); err != nil || len(entries) == 0 {
-				return fmt.Errorf("--observed-scope must be a nonempty JSON array")
-			}
-			payload["observed_scope"] = json.RawMessage(scope)
-		}
 		status, body, err := env.write(http.MethodPost, route, payload)
 		if err != nil {
 			return err
@@ -94,4 +79,27 @@ read the requirement and confirm again.`,
 		return writeRecord(cmd, data)
 	}
 	return command
+}
+
+func takeoverConfirmation(holder string, revision int64, scope string) (map[string]any, error) {
+	if revision < 0 {
+		return nil, fmt.Errorf("--confirm-revision must be nonnegative")
+	}
+	var holderID any
+	if holder != "unassigned" {
+		number, err := strconv.ParseInt(holder, 10, 64)
+		if err != nil || number <= 0 || strconv.FormatInt(number, 10) != holder {
+			return nil, fmt.Errorf("--confirm-holder must be a positive user ID or unassigned")
+		}
+		holderID = number
+	}
+	payload := map[string]any{"confirmed": true, "observed_holder_id": holderID, "observed_lock_revision": revision}
+	if scope != "" {
+		var entries []json.RawMessage
+		if err := json.Unmarshal([]byte(scope), &entries); err != nil || len(entries) == 0 {
+			return nil, fmt.Errorf("--observed-scope must be a nonempty JSON array")
+		}
+		payload["observed_scope"] = json.RawMessage(scope)
+	}
+	return payload, nil
 }

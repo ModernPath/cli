@@ -12,7 +12,7 @@ import (
 
 func epicPlacementRefusal(cmd *cobra.Command, response map[string]any) error {
 	code, _ := response["error"].(string)
-	if code != "epic_placement_required" && code != "round_placement_changed" {
+	if code != "round_placement_changed" {
 		return nil
 	}
 	placement, _ := response["placement"].(map[string]any)
@@ -20,7 +20,7 @@ func epicPlacementRefusal(cmd *cobra.Command, response map[string]any) error {
 		if err := writeCommandJSON(cmd, placement); err != nil {
 			return err
 		}
-	} else if code == "round_placement_changed" {
+	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "Selected Epics: %s\n", placementEpicIDs(placement["epic_ids"]))
 		destinations, _ := placement["destinations"].([]any)
 		for _, raw := range destinations {
@@ -29,18 +29,8 @@ func epicPlacementRefusal(cmd *cobra.Command, response map[string]any) error {
 				str(destination, "initiative"), str(destination, "initiative_id"),
 				orDash(str(destination, "release")), placementEpicIDs(destination["epic_ids"]))
 		}
-	} else {
-		fmt.Fprintf(cmd.OutOrStdout(), "Selected Epics: %s\n", placementEpicIDs(placement["epic_ids"]))
-		releases, _ := placement["releases"].([]any)
-		for _, raw := range releases {
-			release, _ := raw.(map[string]any)
-			fmt.Fprintf(cmd.OutOrStdout(), "Release %s: %s\n", acceptanceText(release["id"]), str(release, "name"))
-		}
 	}
-	if code == "round_placement_changed" {
-		return fmt.Errorf("%s: for each destination Initiative, read its round review bundle with its explicit Epic IDs and review the Epics with review_needed true and every Epic whose full review before approval is due", code)
-	}
-	return fmt.Errorf("%s: place the selected Epics in the Roadmap, then review the destination before approving", code)
+	return fmt.Errorf("%s: for each destination Initiative, read its round review bundle with its explicit Epic IDs and review the Epics with review_needed true and every Epic whose full review before approval is due", code)
 }
 
 func placementEpicIDs(raw any) string {
@@ -65,7 +55,7 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 		{"show", "Read the saved plan, human approvals and accepted versions", "GET", "/plan", false},
 		{"save", "Save proposed content from JSON on standard input", "PUT", "/plan", true},
 		{"return-to-planning", "Withdraw active approval and return the Epic to planning", "POST", "/return-to-planning", false},
-		{"approve-implementation", "Approve the current saved plan and acquire requirement ownership", "POST", "/approve-implementation", false},
+		{"approve-implementation", "Approve the saved plan and leave the Epic Ready for implementation", "POST", "/approve-implementation", false},
 		{"submit-review", "Mark implementation complete for human completion review", "POST", "/submit-review", false},
 		{"return-to-implementation", "Record the human's not-yet at completion review and resume implementation", "POST", "/return-to-implementation", false},
 		{"approve-completion", "Approve completion and publish the approved requirement content", "POST", "/approve-completion", false},
@@ -86,20 +76,11 @@ func newEpicPlanCommand(load func() (*cliEnv, error)) *cobra.Command {
 					// SR-1641: --agent names the agent that ran the command;
 					// without it the server attributes the write to the signed-in
 					// person, so the payload carries no actor at all.
-					if op.name == "approve-implementation" || op.name == "approve-completion" {
+					if op.name == "approve-completion" {
 						payload["focus_source"] = "cli"
 					}
 					if agent, _ := cmd.Flags().GetString("agent"); agent != "" {
 						payload["actor"] = map[string]any{"kind": "agent", "agent_slug": agent}
-					}
-					if op.name == "approve-implementation" || op.name == "submit-review" || op.name == "return-to-implementation" {
-						choice, err := readReleaseChoice(cmd)
-						if err != nil {
-							return err
-						}
-						if choice != nil {
-							payload["release_choice"] = choice
-						}
 					}
 				}
 				if op.name == "return-to-planning" {
@@ -426,7 +407,7 @@ Initiative unchanged: the implementation check names the blocker, and only the
 business owner, or any member of the team while none is named, can agree to
 the Now plan again.
 
-save accepts proposed requirement content while the Epic is PROPOSED. The server
+save accepts proposed requirement content while the Epic is Draft, Proposed or In planning. The server
 completes omitted content from current records, assigns missing criterion/Trace
 identities, and reads the saved plan back through show. A project check needs
 no id. Verification declares every
@@ -435,15 +416,12 @@ there are no declared human decisions.
 
 approve-implementation reads the current saved plan and current separate review
 under server locks. It takes --reason and optional --agent; it uploads no plan or
-presentation. It moves the Epic and requirements to IN_PROGRESS and acquires
-requirement ownership atomically. The active approved plan and owned content stay
+presentation. ` + epicEntryHelp + ` The active approved plan and owned content stay
 read-only. return-to-planning takes the explicit USER: reason, withdraws approval,
 releases ownership and starts a new planning cycle. Each --carry-decision keeps
 a decision of the current plan and its answer. ` + planningReturnProof + `
 
-If approval prompts for Epic placement, confirm a Release through the Roadmap
-or epics update with an explicit release_id. Review the destination plan before
-approving. submit-review checks current completion-review readiness and moves
+submit-review checks current completion-review readiness and moves
 work to IN_REVIEW. Lifecycle actions preserve the delivery links that determine
 requirement placement. approve-completion rechecks current requirements, tests, results and Traces under locks, publishes
 one accepted requirement version and releases ownership. Each retired requirement becomes a
@@ -470,9 +448,9 @@ and audit after an uncertain nonterminal response.
 
 var epicPlanOperationHelp = map[string]string{
 	"show":                     "Read current saved plan, approvals and surviving accepted versions. Select additional fields, such as plan or modernization, with --fields or --full.",
-	"save":                     "Save proposed content from --file while the Epic is PROPOSED. --dry-run takes the planning lock and previews the save. It prints Would save. or lists each conflicting criterion and its owner. Sharing a requirement across Epics or Initiatives is allowed. Approval checks execution locks. With --json the answer is {would_save, conflicts}. Any other refusal of the save is printed as the save's error. Read it back before review and human approval. verification needs one obligation per active criterion, a verifies trace from each declared test to its criterion, and an obligation for each applicable boundary; epics gates check --phase plan-ready reports each break (see epics plan --help). A removal Epic lists the published requirements it retires as \"retire\": [{\"kind\", \"id\", \"reason\"}] and removes their traces through remove_traces (see epics plan --help).",
-	"approve-implementation":   "Apply the human's explicit implementation decision to the current saved plan after its separate review. The server rechecks current state and acquires ownership atomically. Use --reason with the explicit USER: decision and optional --agent. Moves to IN_PROGRESS.",
-	"return-to-planning":       "Withdraw implementation approval and release ownership under any authorized workspace member’s account. --reason must begin USER:. Repeat --carry-decision <id> to keep a decision and its answer. " + planningReturnProof + " DONE stays closed.",
+	"save":                     "Save proposed content from --file while the Epic is Draft, Proposed or In planning. --dry-run takes the planning lock and previews the save. It prints Would save. or lists each conflicting criterion and its owner. Sharing a requirement across Epics or Initiatives is allowed. Approval checks execution locks. With --json the answer is {would_save, conflicts}. Any other refusal of the save is printed as the save's error. Read it back before review and human approval. verification needs one obligation per active criterion, a verifies trace from each declared test to its criterion, and an obligation for each applicable boundary; epics gates check --phase plan-ready reports each break (see epics plan --help). A removal Epic lists the published requirements it retires as \"retire\": [{\"kind\", \"id\", \"reason\"}] and removes their traces through remove_traces (see epics plan --help)." + epicDraftHelp,
+	"approve-implementation":   "Apply the human's explicit implementation decision to the current saved plan after its separate review. The server rechecks current state and acquires ownership atomically. Use --reason with the explicit USER: decision and optional --agent. " + epicEntryHelp,
+	"return-to-planning":       "Return the Epic to In planning, withdraw implementation approval and release ownership under any authorized workspace member’s account. --reason must begin USER:. Repeat --carry-decision <id> to keep a decision and its answer. " + planningReturnProof + " DONE stays closed.",
 	"submit-review":            "Check completion-review readiness and submit current implementation for the separate human completion decision. The submitting member must hold every affected active requirement.",
 	"return-to-implementation": "Apply the human's not-yet decision to an IN_REVIEW Epic. --reason is required. Current completion readiness may fail. The plan, approval and ownership remain in effect.",
 	"approve-completion":       "Apply explicit human completion approval to eligible current server state. Publish requirements, accepted versions, audit and released ownership atomically. Use --reason for the explicit USER: decision. A repeat on DONE publishes once. Each requirement the plan retires becomes a new OBSOLETE version, accepted as a retirement with the entry's reason.",

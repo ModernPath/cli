@@ -10,24 +10,21 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 )
 
 func init() {
 	rootCmd.AddCommand(newReleasesCommand(cliEnvLoad))
-	// Keep only the two supported legacy entry points, not the retired factory machinery.
+	// Keep the compatibility PIN commands.
 	factory := &cobra.Command{Use: "factory", Short: "Compatibility commands; use releases instead"}
-	release := &cobra.Command{Use: "release", Short: "Compatibility release commands"}
-	release.AddCommand(newReleaseActivate(cliEnvLoad))
-	factory.AddCommand(release, newReleasePin(cliEnvLoad))
+	factory.AddCommand(newReleasePin(cliEnvLoad))
 	rootCmd.AddCommand(factory)
 }
 
 func newReleasesCommand(load func() (*cliEnv, error)) *cobra.Command {
-	root := &cobra.Command{Use: "releases", Short: "Read delivery releases, activate them, move requirement membership, and record a person's reference revision choice"}
-	root.AddCommand(newReleaseList(load), newReleaseActivate(load), newReleasePin(load), newReleaseRequirementMove(load), newReleaseMembers(load), newReleaseSetReferenceRevision(load))
+	root := &cobra.Command{Use: "releases", Short: "Read delivery releases, move requirement membership, and record a person's reference revision choice"}
+	root.AddCommand(newReleaseList(load), newReleasePin(load), newReleaseRequirementMove(load), newReleaseMembers(load), newReleaseSetReferenceRevision(load))
 	return root
 }
 
@@ -74,97 +71,6 @@ func newReleaseList(load func() (*cliEnv, error)) *cobra.Command {
 			return err
 		}
 		return writeRecord(c, map[string]any{"items": items})
-	}
-	return c
-}
-
-func newReleaseActivate(load func() (*cliEnv, error)) *cobra.Command {
-	c := &cobra.Command{Use: "activate <id|slug>", Short: "Make a delivery release active with your compliance PIN", Args: cobra.ExactArgs(1),
-		Long: "Activate or reactivate a release in the bound System. Use --pin-stdin for secret-store input; otherwise the terminal prompts without echo. --close-current consents to closing the active incumbent read from this System. Unfinished work must be handled through the release close flow first: a refusal names each release to close and each Initiative whose decisions would go on, with its INIT-<n> and how many. For an active in-place Modernization Release it also lists the dropped requirements that its close sets obsolete, at most 50, and how many more. Creation stays planned. No retired process-store gate is written."}
-	c.Flags().String("by", "auto", "Select by auto, id, or exact slug; disambiguate numeric slugs explicitly")
-	c.Flags().Bool("pin-stdin", false, "Read PIN from stdin instead of a hidden terminal prompt")
-	c.Flags().Bool("close-current", false, "Explicitly consent to closing the current active delivery release")
-	c.Flags().String("reason", "", "Optional activation reason")
-	c.Flags().Bool("json", false, "Emit JSON")
-	c.RunE = func(c *cobra.Command, args []string) error {
-		env, err := load()
-		if err != nil {
-			return err
-		}
-		if env.SystemID <= 0 {
-			return fmt.Errorf("activation requires a bound System")
-		}
-		items, err := releaseList(env)
-		if err != nil {
-			return err
-		}
-		requested := args[0]
-		id, numericErr := strconv.ParseInt(requested, 10, 64)
-		by, _ := c.Flags().GetString("by")
-		if by != "auto" && by != "id" && by != "slug" {
-			return fmt.Errorf("--by must be auto, id, or slug")
-		}
-		if by == "id" && (numericErr != nil || id <= 0) {
-			return fmt.Errorf("--by id requires a positive release ID")
-		}
-		var target map[string]any
-		var incumbent map[string]any
-		for _, raw := range items {
-			row := raw.(map[string]any)
-			rid, _ := numberAsInt(row["id"])
-			idMatch := by != "slug" && numericErr == nil && id > 0 && rid == id
-			slugMatch := by != "id" && row["slug"] == requested
-			if idMatch || slugMatch {
-				if target != nil {
-					return fmt.Errorf("ambiguous release; use --by id or --by slug to select explicitly")
-				}
-				target = row
-			}
-			if row["status"] == "active" && row["is_base"] != true {
-				if incumbent != nil {
-					return fmt.Errorf("multiple active delivery releases; resolve this before activation")
-				}
-				incumbent = row
-			}
-		}
-		if target == nil {
-			return fmt.Errorf("release not found in the bound System")
-		}
-		if target["is_base"] == true {
-			return fmt.Errorf("Base cannot be activated")
-		}
-		id, _ = numberAsInt(target["id"])
-		consent, _ := c.Flags().GetBool("close-current")
-		payload := map[string]any{"system_id": env.SystemID, "close_current": false}
-		if incumbent != nil && incumbent["id"] != target["id"] {
-			if !consent {
-				return fmt.Errorf("another release is active; use --close-current only if you consent to closing it")
-			}
-			payload["close_current"] = true
-			payload["expected_current_release_id"] = incumbent["id"]
-		}
-		pin, err := readReleasePIN(c, false)
-		if err != nil {
-			return err
-		}
-		reason, _ := c.Flags().GetString("reason")
-		payload["pin"] = pin
-		payload["reason"] = strings.TrimSpace(reason)
-		status, body, err := env.write("POST", fmt.Sprintf("/api/compliance/releases/%d/activate", id), payload)
-		if err != nil {
-			return fmt.Errorf("activation request failed: %s", strings.ReplaceAll(err.Error(), pin, "[redacted]"))
-		}
-		if status != 200 {
-			return releaseFailure(status, body)
-		}
-		data, _ := body["data"].(map[string]any)
-		row, _ := data["release"].(map[string]any)
-		rid, ok := numberAsInt(row["id"])
-		sid, scoped := numberAsInt(row["system_id"])
-		if !ok || rid != id || !scoped || sid != int64(env.SystemID) || row["status"] != "active" {
-			return fmt.Errorf("activation receipt names a different release/System or is not active")
-		}
-		return writeRecord(c, map[string]any{"release": selectKeys(row, []string{"id", "name", "slug", "status", "system_id"})})
 	}
 	return c
 }
@@ -265,106 +171,11 @@ func readReleasePIN(c *cobra.Command, confirm bool) (pin string, err error) {
 func releaseFailure(status int, body map[string]any) error {
 	code, _ := body["error"].(string)
 	switch code {
-	case "incumbent_has_unfinished_work":
-		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)+unfinishedReleases(body)))
-	case "proof_set_not_green":
-		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)+stepsNotGreen(body)))
-	case "pin_required", "pin_not_set", "invalid_pin", "pin_locked", "locked", "release_open", "incumbent_changed", "not_found", "system_not_found", "forbidden", "base_release", "invalid_close_current", "invalid_incumbent", "invalid_reason":
+	case "pin_required", "pin_not_set", "invalid_pin", "pin_locked", "locked", "not_found", "system_not_found", "forbidden", "base_release":
 		return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d): %s", status, code)))
 	}
 	return errors.New(withBindingHint(status, body, fmt.Sprintf("release operation refused (HTTP %d)", status)))
 }
-
-// stepsNotGreen names, from the named fields only (the activation sends a PIN,
-// so its body is never printed), the Release that would close and each step of
-// its Proof Set that holds it (Epic 631, SR-5451 criterion ca15667a).
-func stepsNotGreen(body map[string]any) string {
-	release, _ := body["release"].(map[string]any)
-	var text strings.Builder
-	fmt.Fprintf(&text, "\n%s cannot close: its Proof Set is not green.", terminalLine(str(release, "name")))
-	for _, step := range objects(body["steps"]) {
-		state := "not up to date"
-		if str(step, "status") == "red" {
-			state = pluralCount(number(step, "red"), "red test", "red tests")
-		} else if reason, _ := step["reason"].(map[string]any); str(reason, "message") != "" {
-			state += ": " + str(reason, "message")
-		}
-		fmt.Fprintf(&text, "\n  %s: %s", terminalLine(str(step, "step")), terminalLine(state))
-	}
-	return text.String()
-}
-
-// unfinishedReleases names, from the named fields only (the activation sends a
-// PIN, so its body is never printed), each release the activation must close
-// first and, Epic 458 (H1a), each partly done Initiative whose decisions would
-// go on: its title, INIT-<n> and count. Epic 530 (E1c): the unfinished-work
-// line prints when has_unfinished_work is true or missing (an older server),
-// and the dropped requirements the release's close sets obsolete follow it,
-// as the server cut them at the close record's list bound, then how many more.
-func unfinishedReleases(body map[string]any) string {
-	releases, _ := body["open_releases"].([]any)
-	var text strings.Builder
-	for _, r := range releases {
-		release, ok := r.(map[string]any)
-		if !ok {
-			continue
-		}
-		if unfinished, known := release["has_unfinished_work"].(bool); unfinished || !known {
-			fmt.Fprintf(&text, "\n%s (%s) still has unfinished work or decisions that go on; close it on its close page first.",
-				str(release, "name"), str(release, "slug"))
-			undelivered, _ := release["undelivered_decisions"].([]any)
-			for _, u := range undelivered {
-				entry, ok := u.(map[string]any)
-				if !ok {
-					continue
-				}
-				count := roadmapCount(entry["decisions"])
-				noun := "decisions go"
-				if count == 1 {
-					noun = "decision goes"
-				}
-				fmt.Fprintf(&text, "\n  %s (INIT-%v): %d %s on", str(entry, "title"), entry["display_number"], count, noun)
-			}
-		}
-		writeRequirementsToSetObsolete(&text, release)
-	}
-	return text.String()
-}
-
-// writeRequirementsToSetObsolete prints the release's requirements_to_set_obsolete
-// (Epic 530): its line, "  <reference> <title>" for each item served, then how
-// many more the bounded list leaves out. An empty or missing list prints nothing.
-func writeRequirementsToSetObsolete(text *strings.Builder, release map[string]any) {
-	list, _ := release["requirements_to_set_obsolete"].(map[string]any)
-	items, _ := list["items"].([]any)
-	count := roadmapCount(list["count"])
-	if count == 0 && len(items) == 0 {
-		return
-	}
-	fmt.Fprintf(text, "\n%s (%s) still has dropped requirements to set obsolete; close it on its close page first.",
-		str(release, "name"), str(release, "slug"))
-	for _, raw := range items {
-		item, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
-		fmt.Fprintf(text, "\n  %s %s", str(item, "display_ref"), str(item, "title"))
-	}
-	switch more := count - len(items); {
-	case more == 1:
-		text.WriteString("\n  1 more dropped requirement is not shown here.")
-	case more > 1:
-		fmt.Fprintf(text, "\n  %d more dropped requirements are not shown here.", more)
-	}
-}
-
-// Epic 572: modernpath releases set-reference-revision records the signed-in
-// person's choice of a Modernization Release's reference revision, on their
-// word, through PUT /api/compliance/releases/<id>/reference-revision/decision.
-// The command checks its flags, the agent name, the USER: source and a
-// --legacy-checkout, and gives the commit in full (criterion a06661ee); it
-// prints what the server answers (criterion 600d688e). Every other rule is the
-// server's.
 
 const releaseSetReferenceRevisionHelp = `Record, on their word, the signed-in person's choice of a Modernization
 Release's reference revision, as a person makes it with Choose on the Release

@@ -208,7 +208,7 @@ func (s *h3CaptureServer) handle(w http.ResponseWriter, r *http.Request) {
 	s.requests = append(s.requests, r.Method+" "+r.URL.Path)
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/compliance/releases/17":
-		fmt.Fprint(w, `{"data":{"id":17,"name":"Cutover","status":"active","release_type":"modernization","legacy_system_id":4,"modernization":{"chain_stops":[]}}}`)
+		fmt.Fprint(w, `{"data":{"id":17,"name":"Cutover","status":"open","release_type":"modernization","legacy_system_id":4,"modernization":{"chain_stops":[]}}}`)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/compliance/releases/17/modernization/test-runs":
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

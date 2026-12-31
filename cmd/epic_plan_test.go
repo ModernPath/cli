@@ -68,7 +68,22 @@ func TestReturnPostsOnlyTheHumanDecision(t *testing.T) {
 	}
 }
 
-func TestReleaseChoiceIsForwardedForEpicLifecycleAnd409ExplainsChoice(t *testing.T) {
+// SR 3eb7a59b
+func TestApprovalWithoutReleaseChoice(t *testing.T) {
+	for _, path := range [][]string{{"epics", "plan", "approve-implementation"}, {"initiative", "approve-implementation"}} {
+		c, _, err := rootCmd.Find(path)
+		if err != nil || c.Name() != "approve-implementation" {
+			t.Fatalf("%v: %v", path, err)
+		}
+		help, err := runRoot(t, append(path, "--help")...)
+		if err != nil || !strings.Contains(help, "--reason") || strings.Contains(help, "--release-choice") {
+			t.Errorf("%v --help: %v\n%s", path, err, help)
+		}
+	}
+}
+
+// UR-885. Do not send legacy choices even to an older server.
+func TestReleaseChoiceIsIgnoredForEpicLifecycleAnd409ExplainsChoice(t *testing.T) {
 	var body map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/systems" {
@@ -89,16 +104,15 @@ func TestReleaseChoiceIsForwardedForEpicLifecycleAnd409ExplainsChoice(t *testing
 		t.Fatal(err)
 	}
 	out, err := runRoot(t, "epics", "plan", "approve-implementation", "42", "--reason", "USER: approve", "--release-choice", file)
-	if err == nil || !strings.Contains(err.Error(), "UR-1") || !strings.Contains(err.Error(), "--release-choice") {
-		t.Fatalf("expected useful release choice prompt, output=%q err=%v", out, err)
+	if err == nil || !strings.Contains(err.Error(), "UR-1") || strings.Contains(err.Error(), "--release-choice") {
+		t.Fatalf("expected older server conflict, output=%q err=%v", out, err)
 	}
-	choice, ok := body["release_choice"].(map[string]any)
-	if !ok || choice["action"] != "move" || choice["target_release_id"] != float64(111) {
-		t.Fatalf("choice not forwarded: %#v", body)
+	if _, ok := body["release_choice"]; ok {
+		t.Fatalf("choice forwarded: %#v", body)
 	}
 }
 
-func TestReleaseChoicePromptExplainsMandatoryAndOptionalRows(t *testing.T) {
+func TestOldServerConflictIdentifiesBothAffectedRequirements(t *testing.T) {
 	body := map[string]any{"error": "release_choice_required", "release_choice": map[string]any{
 		"target_release": map[string]any{"id": 111, "name": "Active"},
 		"requirements": []any{
@@ -110,14 +124,14 @@ func TestReleaseChoicePromptExplainsMandatoryAndOptionalRows(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected prompt error")
 	}
-	for _, want := range []string{"UR-1", "mandatory", "SR-2", "optional", "keep", `"action":"move"|"keep"`, "every prompted requirement", "move_required"} {
+	for _, want := range []string{"UR-1", "SR-2", "older server"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("prompt missing %q: %v", want, err)
 		}
 	}
 }
 
-func TestMandatoryOnlyReleaseChoicePromptDoesNotOfferKeep(t *testing.T) {
+func TestOldServerConflictDoesNotOfferRemovedFlag(t *testing.T) {
 	body := map[string]any{"error": "release_choice_required", "release_choice": map[string]any{
 		"target_release": map[string]any{"id": 111, "name": "Active"},
 		"requirements":   []any{map[string]any{"kind": "user_requirement", "id": "10000000-0000-4000-8000-000000000001", "display_ref": "UR-1", "release_id": nil, "move_required": true}},
@@ -126,8 +140,8 @@ func TestMandatoryOnlyReleaseChoicePromptDoesNotOfferKeep(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected prompt error")
 	}
-	if !strings.Contains(err.Error(), `"action":"move"`) || strings.Contains(err.Error(), `"action":"move"|"keep"`) {
-		t.Fatalf("mandatory-only guidance must offer move only: %v", err)
+	if strings.Contains(err.Error(), "--release-choice") || !strings.Contains(err.Error(), "older server") {
+		t.Fatalf("unexpected legacy guidance: %v", err)
 	}
 }
 
@@ -365,12 +379,15 @@ func TestEpicCompletionRejectsRemovedPresentationFlag(t *testing.T) {
 }
 
 func TestEpicImplementationApprovalSendsOnlyDecision(t *testing.T) {
-	bodies := planServer(t, "IN_PROGRESS")
-	_, err := runRoot(t, "epics", "plan", "approve-implementation", "42", "--reason", "USER: implement")
+	bodies := planServer(t, "READY_FOR_IMPLEMENTATION")
+	out, err := runRoot(t, "epics", "plan", "approve-implementation", "42", "--reason", "USER: implement")
+	if strings.Contains(out, "--release-choice") {
+		t.Fatalf("unexpected placement prompt: %s", out)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(*bodies) != 1 || len((*bodies)[0]) != 2 || (*bodies)[0]["focus_source"] != "cli" || (*bodies)[0]["reason"] != "USER: implement" {
+	if len(*bodies) != 1 || len((*bodies)[0]) != 1 || (*bodies)[0]["reason"] != "USER: implement" {
 		t.Fatalf("decision=%#v", *bodies)
 	}
 }
@@ -696,6 +713,15 @@ func TestEpicPlanMutationsKeepPlanIssues(t *testing.T) {
 				t.Fatalf("lost plan issues: %q, %v", output.String(), err)
 			}
 		})
+	}
+}
+
+// Epic 599, 533bb4a2
+func TestEpicEntryApprovalDoesNotDeclareFocus(t *testing.T) {
+	bodies := planServer(t, "READY_FOR_IMPLEMENTATION")
+	out, err := runRoot(t, "epics", "plan", "approve-implementation", "42", "--reason", "USER: approve")
+	if err != nil || !strings.Contains(out, "READY_FOR_IMPLEMENTATION") || len(*bodies) != 1 || (*bodies)[0]["focus_source"] != nil {
+		t.Fatalf("approval=%v out=%s err=%v", *bodies, out, err)
 	}
 }
 

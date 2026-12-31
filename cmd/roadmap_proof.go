@@ -83,7 +83,7 @@ revision is set, or proof cannot be read with the server's sentence), and what
 it waits for, printed as roadmap show prints it: a line for each of its
 planning steps, then one for each item it waits for, each step in the
 Initiative page's words, Plan being prepared and Defect: waits for a fix
-included, and, under a planned or active Release, "<name> (acceptance
+included, and, under an open Release, "<name> (acceptance
 tester)" in place of A person on the team on the acceptance line while the
 Initiative names its acceptance tester. It builds those lines from the Done
 when items (its acceptance, its open differences and its proof) only from an

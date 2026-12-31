@@ -349,7 +349,7 @@ const d3ReportID = "88888888-8888-4888-8888-888888888888"
 const d3RoadmapReply = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"INTG","name":"Integrations"},{"code":"PAY","name":"Payments"}],
 "releases":[
- {"id":21,"name":"Billing modernization","status":"active","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy billing",
+ {"id":21,"name":"Billing modernization","status":"open","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy billing",
   "legacy_reference_revision":"c0ffee1","modernization":{"contexts":[]},"new_since_agreement_count":0,"initiatives":[
   {"id":"d3000001-0000-4000-8000-000000000001","text":"Provider connections","horizon":"now","context":"INTG","new_context":false,"work_kind":"replaces_legacy","release_id":21,"epic_ids":[61,62],
    "selection":{"keep":2,"change":1,"drop":0,"agreed":true,"drafted":3,"built":3},
@@ -409,7 +409,7 @@ const d3RoadmapReply = `{"data":{"system_id":1,"plan_state":"agreed",
    "done":false,
    "done_when":[{"key":"work_complete","met":false,"counts":{"epic":{"done":1,"counting":2},"user_requirement":{"done":0,"counting":0},"system_requirement":{"done":0,"counting":0}}}],
    "waiting_for":[{"kind":"epic","id":53,"display_ref":null,"system_id":1,"title":"Ledger screens","step":"building","turn":"team","member_epic":null}]}]},
- {"id":7,"name":"Spring","status":"active","deadline":"2026-12-15","initiatives":[
+ {"id":7,"name":"Spring","status":"open","deadline":"2026-12-15","initiatives":[
   {"id":"11111111-1111-4111-8111-111111111111","text":"Card wallet","horizon":"now","context":"PAY","new_context":false,"work_kind":"new_work","release_id":7,"epic_ids":[41,42],
    "done":false,
    "done_when":[{"key":"work_complete","met":false,"counts":{"epic":{"done":1,"counting":2},"user_requirement":{"done":0,"counting":1},"system_requirement":{"done":0,"counting":0}}}],

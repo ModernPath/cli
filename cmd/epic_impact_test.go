@@ -476,7 +476,7 @@ func TestEpicImpactAddHelpDescribesAFinding(t *testing.T) {
 		"user_requirement", "system_requirement", "test_case", "code",
 		"One or both of target_id and display_ref are required.",
 		"The server assigns the id",
-		"The Epic must be PROPOSED.",
+		"The Epic must be Draft, Proposed or In planning.",
 		"read and then write the whole assessment",
 		"of two writers at the same moment one change can be lost",
 	} {

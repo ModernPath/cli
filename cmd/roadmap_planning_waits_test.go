@@ -25,7 +25,7 @@ import (
 // the agreement while no business owner is named, and one with no planning step.
 const h5bPlanningRoadmap = `{"data":{"system_id":1,"plan_state":"changed_since_agreement",
 "contexts":[],
-"releases":[{"id":41,"name":"Billing modernization","status":"planned","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy billing",
+"releases":[{"id":41,"name":"Billing modernization","status":"open","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy billing",
  "legacy_reference_revision":null,"modernization":{"contexts":[]},"new_since_agreement_count":0,"initiatives":[
  {"id":"b5b00001-0000-4000-8000-000000000001","text":"Invoice run","horizon":"now","context":"BILL","new_context":false,"work_kind":"replaces_legacy","release_id":41,"epic_ids":[],
   "progress":"planned","accepted":false,"done":false,

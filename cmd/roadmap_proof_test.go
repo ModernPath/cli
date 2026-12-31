@@ -280,7 +280,7 @@ const h2ProofItem = `{"key":"proof_as_agreed","met":false,"waits_for_reference_r
 // applies and one not proved yet; its work, acceptance and differences are met.
 const h2ProofEntry = `{"data":{
  "initiative":{"id":"` + d2ProofInitiative + `","title":"Provider connections","context":"INTG"},
- "release":{"id":21,"name":"Billing modernization","reference_revision":"c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe","status":"active"},
+ "release":{"id":21,"name":"Billing modernization","reference_revision":"c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe","status":"open"},
  "legacy_system":{"id":41,"name":"Legacy billing"},
  "in_place":false,
  "proof_waits_for_reference_revision":false,

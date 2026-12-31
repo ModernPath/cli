@@ -16,9 +16,9 @@ func newRequirementCreateCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Use: "create", Short: "Create a requirement in the bound System", Args: cobra.NoArgs,
 		Long: `Create a user or system requirement for new behavior. Supply a JSON object
 with title and optional content fields using --file or --file - for stdin.
-The server assigns its UUID, display reference, revision 0 and PROPOSED
+The server assigns its UUID, display reference, revision 0 and DRAFT
 status. Use the returned kind and UUID in an Epic plan to propose acceptance
-criteria and requirement changes. Example: {"title":"Rotate signing keys","description":"Keys can be rotated without interrupting requests"}.`,
+criteria and requirement changes. Example: {"title":"Rotate signing keys","description":"Keys can be rotated without interrupting requests"}.` + epicDraftHelp,
 	}
 	command.Flags().String("kind", "", "requirement kind: user or system (required)")
 	command.Flags().String("file", "", "requirement content JSON file, or - for stdin (required)")
@@ -65,7 +65,7 @@ criteria and requirement changes. Example: {"title":"Rotate signing keys","descr
 		title, _ := data["title"].(string)
 		revision, validRevision := numberAsInt(data["revision"])
 		if !requirementUUIDPattern.MatchString(id) || ref == "" || strings.TrimSpace(title) == "" || data["requirement_kind"] != kind+"_requirement" ||
-			data["work_status"] != "PROPOSED" || !validRevision || revision != 0 {
+			(data["work_status"] != "DRAFT" && data["work_status"] != "PROPOSED") || !validRevision || revision != 0 {
 			return fmt.Errorf("requirement creation response is missing its identity or initial state")
 		}
 		return writeRecord(cmd, map[string]any{

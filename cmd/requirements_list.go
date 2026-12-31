@@ -188,7 +188,7 @@ func validateRequirementsListFlags(cmd *cobra.Command) error {
 }
 
 func requirementWorkStatuses() []string {
-	return []string{"PROPOSED", "IN_PROGRESS", "IN_REVIEW", "DONE", "BLOCKED", "DEFERRED", "OBSOLETE"}
+	return []string{"DRAFT", "PROPOSED", "IN_PLANNING", "READY_FOR_IMPLEMENTATION", "IN_PROGRESS", "IN_REVIEW", "DONE", "BLOCKED", "DEFERRED", "OBSOLETE"}
 }
 
 func decodeRequirementDiscoveryPage(body map[string]any) (requirementDiscoveryPage, error) {

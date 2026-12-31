@@ -131,3 +131,11 @@ func TestEpicListWithNoEpicsSaysSo(t *testing.T) {
 		t.Errorf("--json output must stay the JSON page: %q, %v", out, err)
 	}
 }
+
+// Epic 599, 7e08e4e7
+func TestEpicLifecycleHelp(t *testing.T) {
+	for _, path := range []string{"requirements create", "epics plan save", "epics impact", "epics gates", "constraints review", "requirements obsolete"} {
+		requireHelpPhrases(t, path, helpText(t, strings.Fields(path)...), []string{"Draft", "Propose", "In planning", "small change"})
+	}
+	requireHelpPhrases(t, "entry", helpText(t, "epics", "plan", "approve-implementation"), []string{"Ready for implementation", "start-building", "hand-back"})
+}

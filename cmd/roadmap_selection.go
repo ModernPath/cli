@@ -36,8 +36,7 @@ keep, change and drop decisions of one Initiative, and write them as one JSON
 document, every page of the read in one file.
 
 --context takes a context of the legacy system by code or name. Without
---release the command reads the Roadmap and takes the one open (planned or
-active) Modernization Release whose scope holds the context; it refuses when
+--release the command reads the Roadmap and takes the one open Modernization Release whose scope holds the context; it refuses when
 none or several do, naming them, and --release <id> picks one. --initiative
 <id> reads the rows of that Initiative, in every context. --out <file> writes
 the document and says how many legacy requirements it holds; --json prints it.
@@ -199,7 +198,7 @@ func roadmapSelectionRelease(env *cliEnv, value string, releaseID int64) (string
 		if !ok || str(release, "release_type") != "modernization" {
 			continue
 		}
-		if status := str(release, "status"); status != "planned" && status != "active" {
+		if status := str(release, "status"); !isOpenReleaseStatus(status) {
 			continue
 		}
 		if code := roadmapScopeContext(release, value); code != "" {

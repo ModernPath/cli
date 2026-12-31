@@ -58,7 +58,7 @@ func d4ReadinessServer(t *testing.T, body string) (*httptest.Server, *[]*http.Re
 const d4RoadmapReadinessReply = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"BILL","name":"Billing"},{"code":"INV","name":"Invoicing"}],
 "releases":[
- {"id":21,"name":"Cutover","status":"active","planning_context":{},
+ {"id":21,"name":"Cutover","status":"open","planning_context":{},
   "release_type":"modernization","legacy_system_id":41,"legacy_system_name":"Legacy billing","in_place":false,
   "legacy_scope":["BILL","INV"],"legacy_reference_revision":"a1b2c3d4",
   "modernization":{
@@ -96,12 +96,12 @@ const d4RoadmapReadinessReply = `{"data":{"system_id":1,"plan_state":"agreed",
     "not_captured":[{"test_case_id":"44444444-4444-4444-8444-444444444443","title":"Dunning replay"}]}},
   "initiatives":[
    {"id":"11111111-1111-4111-8111-111111111111","text":"Invoice runs","horizon":"now","context":"INV","context_name":"Invoicing","new_context":false,"work_kind":"replaces_legacy","release_id":21,"epic_ids":[51]}]},
- {"id":22,"name":"Autumn","status":"planned","planning_context":{},
+ {"id":22,"name":"Autumn","status":"open","planning_context":{},
   "release_type":"delivery","legacy_system_id":null,"legacy_system_name":null,"in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,"modernization":null,
   "initiatives":[
    {"id":"22222222-2222-4222-8222-222222222222","text":"Gift cards","horizon":"next","context":"BILL","context_name":"Billing","new_context":false,"work_kind":"new_work","release_id":22,"epic_ids":[]}]},
- {"id":23,"name":"Renewal","status":"planned","planning_context":{},
+ {"id":23,"name":"Renewal","status":"open","planning_context":{},
   "release_type":"modernization","legacy_system_id":1,"legacy_system_name":"T","in_place":true,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":{
@@ -121,7 +121,7 @@ const d4RoadmapReadinessReply = `{"data":{"system_id":1,"plan_state":"agreed",
     "newest_capture_at":null,"changed":[],"unchanged":[],"captured_once":[],
     "not_captured":[{"test_case_id":"55555555-5555-4555-8555-555555555551","title":"Partner feed replay"}]}},
   "initiatives":[]},
- {"id":24,"name":"Quiet","status":"planned","planning_context":{},
+ {"id":24,"name":"Quiet","status":"open","planning_context":{},
   "release_type":"modernization","legacy_system_id":42,"legacy_system_name":"Legacy ledger","in_place":false,
   "legacy_scope":["BILL"],"legacy_reference_revision":"9f8e7d6c",
   "modernization":{
@@ -502,35 +502,35 @@ const h3LedgerAnalysed = `{"analysed":true,"message":null,"total":0,"contexts":[
 // results recorded.
 var h3RoadmapNextReply = `{"data":{"system_id":1,"plan_state":"agreed","contexts":[],
 "releases":[
- {"id":31,"name":"Orders","status":"active","planning_context":{},"release_type":"modernization","legacy_system_id":41,"legacy_system_name":"Legacy orders","in_place":false,
+ {"id":31,"name":"Orders","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":41,"legacy_system_name":"Legacy orders","in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":` + h3Modernization(`{"analysed":false,"reason":"no_repository","message":"`+h3NoRepositoryMessage+`","total":null,"contexts":[],"not_placed":null}`,
 	`{"reference_revision":{"state":"results_not_recorded","revision":null,"chosen_by":null,"chosen_at":null,"taken_over_from":null,"taken_from":null}}`) + `,
   "initiatives":[]},
- {"id":32,"name":"Payments","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":42,"legacy_system_name":"Legacy payments","in_place":false,
+ {"id":32,"name":"Payments","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":42,"legacy_system_name":"Legacy payments","in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":` + h3Modernization(h3LedgerAnalysed,
 	`{"reference_revision":{"state":"waits_for_a_person","revision":null,"chosen_by":null,"chosen_at":null,"taken_over_from":null,"taken_from":null}}`) + `,
   "initiatives":[]},
- {"id":33,"name":"Chosen","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":43,"legacy_system_name":"Legacy stock","in_place":false,
+ {"id":33,"name":"Chosen","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":43,"legacy_system_name":"Legacy stock","in_place":false,
   "legacy_scope":null,"legacy_reference_revision":"9f8e7d6c",
   "modernization":` + h3Modernization(h3LedgerAnalysed,
 	`{"reference_revision":{"state":"chosen","revision":"9f8e7d6c","chosen_by":{"id":5,"name":"Pia Planner"},"chosen_at":"2026-11-20T10:00:00Z","taken_over_from":null,"taken_from":null}}`) + `,
   "initiatives":[]},
- {"id":34,"name":"Older","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":44,"legacy_system_name":"Legacy ledger","in_place":false,
+ {"id":34,"name":"Older","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":44,"legacy_system_name":"Legacy ledger","in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":` + h3Modernization(h3LedgerAnalysed, "") + `,
   "initiatives":[]},
- {"id":35,"name":"Reopened","status":"active","planning_context":{},"release_type":"modernization","legacy_system_id":null,"legacy_system_name":null,"in_place":false,
+ {"id":35,"name":"Reopened","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":null,"legacy_system_name":null,"in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":{"contexts":[],"progress":{"legacy_system_deleted":true}},
   "initiatives":[]},
- {"id":36,"name":"Own","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":1,"legacy_system_name":"New orders","in_place":true,
+ {"id":36,"name":"Own","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":1,"legacy_system_name":"New orders","in_place":true,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":` + h3Modernization(h3LedgerAnalysed,
 	`{"reference_revision":{"state":"results_not_recorded","revision":null,"chosen_by":null,"chosen_at":null,"taken_over_from":null,"taken_from":null}}`) + `,
   "initiatives":[]},
- {"id":37,"name":"Own chosen","status":"planned","planning_context":{},"release_type":"modernization","legacy_system_id":1,"legacy_system_name":"New orders","in_place":true,
+ {"id":37,"name":"Own chosen","status":"open","planning_context":{},"release_type":"modernization","legacy_system_id":1,"legacy_system_name":"New orders","in_place":true,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":` + h3Modernization(h3LedgerAnalysed,
 	`{"reference_revision":{"state":"waits_for_a_person","revision":null,"chosen_by":null,"chosen_at":null,"taken_over_from":null,"taken_from":null}}`) + `,
@@ -705,7 +705,7 @@ func TestD4_6fd3853c_RoadmapShowReadinessGivesTheProgressBoxReplayCounts(t *test
 
 // Epic 563, SR "roadmap show --readiness says whether each open Modernization
 // Release can close and what stops it", criterion a5080d26: with --readiness,
-// roadmap show prints under each planned or active Modernization Release whose
+// roadmap show prints under each open Modernization Release whose
 // legacy System exists, after its Readiness block, the answer of the close
 // readiness read: Can close, the count of blockers, and one line per blocker
 // with its remedy; or, when that read is refused, fails or gives no
@@ -753,7 +753,11 @@ func rbReadinessServer(t *testing.T, roadmap string, answers map[int]rbAnswer) (
 
 // rbReleaseJSON is one Release of the Roadmap read with the readiness keys
 // (a Readiness block); legacy 0 serves a deleted legacy System.
-func rbReleaseJSON(id int, name, status, kind string, legacy int) string {
+func rbReleaseJSON(id int, name, state, kind string, legacy int) string {
+	status := state
+	if state == "planned" || state == "in_progress" {
+		status = "open"
+	}
 	legacyID, legacyName := "null", "null"
 	if legacy > 0 {
 		legacyID, legacyName = fmt.Sprint(legacy), `"Legacy orders"`
@@ -769,19 +773,19 @@ func rbReleaseJSON(id int, name, status, kind string, legacy int) string {
     "newest":{"pass":0,"fail":0,"error":0,"skip":0,"inconclusive":0},"previous":{"pass":0,"fail":0,"error":0,"skip":0,"inconclusive":0},
     "newest_capture_at":null,"changed":[],"unchanged":[],"captured_once":[],"not_captured":[]}}`
 	}
-	return fmt.Sprintf(`{"id":%d,"name":%q,"status":%q,"planning_context":{},"release_type":%q,"legacy_system_id":%s,"legacy_system_name":%s,
+	return fmt.Sprintf(`{"id":%d,"name":%q,"status":%q,"delivery_state":%q,"planning_context":{},"release_type":%q,"legacy_system_id":%s,"legacy_system_name":%s,
   "in_place":false,"legacy_scope":null,"legacy_reference_revision":"a1b2c3d4","modernization":%s,"initiatives":[]}`,
-		id, name, status, kind, legacyID, legacyName, modernization)
+		id, name, status, state, kind, legacyID, legacyName, modernization)
 }
 
-// Spring (active) and Summer (planned) replace Legacy orders; Autumn is a
+// Spring (in progress) and Summer (planned) replace Legacy orders; Autumn is a
 // Delivery Release; Orphan's legacy System was deleted; Winter is released.
 var rbRoadmapReply = `{"data":{"system_id":1,"plan_state":"agreed","contexts":[{"code":"ORD","name":"Orders"}],"releases":[` +
 	strings.Join([]string{
-		rbReleaseJSON(31, "Spring", "active", "modernization", 41),
+		rbReleaseJSON(31, "Spring", "in_progress", "modernization", 41),
 		rbReleaseJSON(32, "Summer", "planned", "modernization", 41),
 		rbReleaseJSON(33, "Autumn", "planned", "delivery", 0),
-		rbReleaseJSON(34, "Orphan", "active", "modernization", 0),
+		rbReleaseJSON(34, "Orphan", "in_progress", "modernization", 0),
 		rbReleaseJSON(35, "Winter", "released", "modernization", 41),
 	}, ",") + `],"no_release":{"now":[],"next":[],"later":[]}}}`
 
@@ -844,7 +848,7 @@ func TestRB_016cb784_RoadmapShowReadinessSaysWhetherEachModernizationReleaseCanC
 		}
 	}
 
-	t.Run("yes, planned, closed, delivery, deleted-legacy: a read for each planned or active Modernization Release whose legacy System exists, after its Readiness block", func(t *testing.T) {
+	t.Run("yes, planned, closed, delivery, deleted-legacy: a read for each open Modernization Release whose legacy System exists, after its Readiness block", func(t *testing.T) {
 		out, seen := run(t, nil, "--readiness")
 		if got, want := rbReadinessPaths(seen), []string{
 			"/api/compliance/releases/31/close-readiness?system_id=1",

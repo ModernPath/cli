@@ -47,7 +47,7 @@ const waInitiative = `{"id":"88888888-8888-4888-8888-888888888888","text":"Price
    "waiting_for":` + waWaitingFor + `}`
 
 func waRoadmapReply() string {
-	spring := strings.Replace(rbReleaseJSON(31, "Spring", "active", "modernization", 41),
+	spring := strings.Replace(rbReleaseJSON(31, "Spring", "in_progress", "modernization", 41),
 		`"initiatives":[]`, `"initiatives":[`+waInitiative+`]`, 1)
 	return `{"data":{"system_id":1,"plan_state":"agreed","contexts":[{"code":"ORD","name":"Orders"}],"releases":[` +
 		spring + `],"no_release":{"now":[],"next":[],"later":[]}}}`

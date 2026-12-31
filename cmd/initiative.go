@@ -31,8 +31,7 @@ The member who submits a round must hold every affected active requirement. Any 
 held by another member. Each Epic keeps its own
 approvals, reviews, gate checks and completion, and can still be returned to
 planning or to implementation alone with the single-Epic commands.
-When implementation approval prompts for placement, place the selected Epics
-through the Roadmap and review their destination. If the Epics now belong to
+If the Epics now belong to
 different Initiatives, the CLI lists the original selection and each destination.
 Before you approve a destination, read its round review bundle with its
 explicit --epics and review the Epics with review_needed true and every Epic
@@ -338,19 +337,43 @@ func initiativePrintLine(cmd *cobra.Command, data any) error {
 	return nil
 }
 
-func initiativeSummary(line map[string]any) string {
-	release := "-"
-	if line["release_id"] != nil {
-		release = acceptanceText(line["release_id"])
+// SR-5307. Older servers return only the default Release id.
+func initiativeReleases(line map[string]any) string {
+	rows, ok := line["releases"].([]any)
+	if !ok {
+		return "release " + acceptanceText(line["release_id"])
 	}
+	var names []string
+	for _, item := range rows {
+		row, _ := item.(map[string]any)
+		name := oneLine(str(row, "name"))
+		if name == "" {
+			continue
+		}
+		if row["default"] == true {
+			if count, ok := numberAsInt(row["epics"]); ok && count == 0 {
+				name += " (default, no Epics)"
+			} else {
+				name += " (default)"
+			}
+		}
+		names = append(names, name)
+	}
+	if len(names) == 0 {
+		return "No release"
+	}
+	return strings.Join(names, ", ")
+}
+
+func initiativeSummary(line map[string]any) string {
 	// Epic 459 (H2): an Initiative that is built, accepted or done prints the
 	// web app's stage phrase; an earlier step prints its progress code.
 	stage := roadmapStagePhrase(line)
 	if stage == "" {
 		stage = orDash(str(line, "progress"))
 	}
-	return fmt.Sprintf("%s  %s  release %s  horizon %s  %s", orDash(str(line, "id")), orDash(oneLine(str(line, "text"))),
-		release, orDash(str(line, "horizon")), stage)
+	return fmt.Sprintf("%s  %s  %s  horizon %s  %s", orDash(str(line, "id")), orDash(oneLine(str(line, "text"))),
+		initiativeReleases(line), orDash(str(line, "horizon")), stage)
 }
 
 // -- Initiative rounds -------------------------------------------------------
@@ -387,7 +410,7 @@ Exits nonzero when any Epic of the round is not ready.`},
 		{use: "approve-implementation", short: "Apply the human's one implementation approval to a round", method: "POST", suffix: "/approve-implementation", reason: true,
 			long: `Approve implementation of every Epic of the round with the human's one answer
 (--reason "USER:..."). Every Epic's implementation gate is rechecked in one
-transaction.`},
+transaction.` + "\n\n" + epicEntryHelp},
 		{use: "submit-review", short: "Submit every Epic of a round for completion review", method: "POST", suffix: "/submit-review", reason: true,
 			long: `Submit every Epic of the round for completion review. The submitting member must hold every affected active requirement. Every Epic's completion-review gate is
 rechecked in one transaction.`},
@@ -465,20 +488,11 @@ selected Epics. Each Epic's completion gate is rechecked in one transaction.`},
 					}
 					payload = map[string]any{"epic_ids": ids, "reason": reason}
 					// As the single commands: --agent names the agent that ran the command.
-					if r.use == "approve-implementation" || r.use == "approve-completion" {
+					if r.use == "approve-completion" {
 						payload["focus_source"] = "cli"
 					}
 					if agent, _ := cmd.Flags().GetString("agent"); agent != "" {
 						payload["actor"] = map[string]any{"kind": "agent", "agent_slug": agent}
-					}
-					if r.use == "approve-implementation" || r.use == "submit-review" {
-						choice, err := readReleaseChoice(cmd)
-						if err != nil {
-							return err
-						}
-						if choice != nil {
-							payload["release_choice"] = choice
-						}
 					}
 				}
 				if len(query) > 0 {

@@ -89,6 +89,10 @@ func TestInitiativeRoundCommandsSendTheirRequestBodiesAndQueryStringsCheckExitsN
 			server, seen := iniServer(t, iniOK(map[string]any{"items": []any{map[string]any{"id": 7}, map[string]any{"id": 3}}}))
 			cobraWorkspace(t, server, 1)
 			out, err := runRoot(t, "initiative", action, iniLine, "--epics", "7,3", "--reason", "USER:2026-10-25 round")
+			// SR 3eb7a59b. The exact decision body below excludes release_choice.
+			if strings.Contains(out, "--release-choice") {
+				t.Fatalf("unexpected placement prompt: %s", out)
+			}
 			if err != nil {
 				t.Fatalf("initiative %s: %v\n%s", action, err, out)
 			}
@@ -100,7 +104,7 @@ func TestInitiativeRoundCommandsSendTheirRequestBodiesAndQueryStringsCheckExitsN
 				t.Fatalf("request = %s %s", got.method, got.path)
 			}
 			want := map[string]any{"epic_ids": []any{float64(7), float64(3)}, "reason": "USER:2026-10-25 round"}
-			if action != "submit-review" {
+			if action == "approve-completion" {
 				want["focus_source"] = "cli"
 			}
 			if iniJSON(t, got.body) != iniJSON(t, want) {
@@ -224,7 +228,7 @@ func TestInitiativeRoundCommandsSendTheirRequestBodiesAndQueryStringsCheckExitsN
 				"epic_ids": []any{float64(7), float64(3)}, "reason": "USER:2026-10-25 round",
 				"actor": map[string]any{"kind": "agent", "agent_slug": "claude-code"},
 			}
-			if action != "submit-review" {
+			if action == "approve-completion" {
 				want["focus_source"] = "cli"
 			}
 			if iniJSON(t, (*seen)[0].body) != iniJSON(t, want) {
@@ -304,7 +308,8 @@ func TestInitiativeRoundCommandsSendTheirRequestBodiesAndQueryStringsCheckExitsN
 	}
 }
 
-func TestInitiativeRoundForwardsExplicitReleaseChoice(t *testing.T) {
+// UR-885. Old callers may still pass the flag.
+func TestInitiativeRoundIgnoresExplicitReleaseChoice(t *testing.T) {
 	server, seen := iniServer(t, iniOK(map[string]any{"items": []any{}}))
 	cobraWorkspace(t, server, 1)
 	file := filepath.Join(t.TempDir(), "release-choice.json")
@@ -319,8 +324,7 @@ func TestInitiativeRoundForwardsExplicitReleaseChoice(t *testing.T) {
 	if len(*seen) != 1 {
 		t.Fatalf("requests = %#v", *seen)
 	}
-	choice, ok := (*seen)[0].body["release_choice"].(map[string]any)
-	if !ok || choice["action"] != "keep" || choice["target_release_id"] != float64(111) {
+	if _, ok := (*seen)[0].body["release_choice"]; ok {
 		t.Fatalf("release choice = %#v", (*seen)[0].body)
 	}
 }
@@ -682,5 +686,28 @@ func TestInitiativeLinkHelpExplainsSharedRequirements(t *testing.T) {
 		if !strings.Contains(reference, phrase) {
 			t.Errorf("generated CLI reference must explain %q", phrase)
 		}
+	}
+}
+
+// SR-5307. Show the default even when it holds no Epics.
+func TestInitiativeSummaryListsReleases(t *testing.T) {
+	line := map[string]any{"release_id": float64(7)}
+	if got := initiativeSummary(line); !strings.Contains(got, "release 7") {
+		t.Fatal(got)
+	}
+	line["releases"] = []any{
+		map[string]any{"name": "Release 7", "default": true, "epics": float64(0)},
+		map[string]any{"name": "Release 8", "default": false, "epics": float64(2)},
+	}
+	if got := initiativeSummary(line); !strings.Contains(got, "Release 7 (default, no Epics), Release 8") {
+		t.Fatal(got)
+	}
+	line["releases"].([]any)[0].(map[string]any)["epics"] = float64(1)
+	if got := initiativeSummary(line); !strings.Contains(got, "Release 7 (default), Release 8") {
+		t.Fatal(got)
+	}
+	line["releases"] = []any{}
+	if got := initiativeSummary(line); !strings.Contains(got, "No release") {
+		t.Fatal(got)
 	}
 }

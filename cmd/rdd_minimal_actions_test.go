@@ -18,7 +18,7 @@ func TestRDDEpicActionsSendOnlyDecisionFields(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 					t.Fatal(err)
 				}
-				if action == "approve-implementation" || action == "approve-completion" {
+				if action == "approve-completion" {
 					if payload["focus_source"] != "cli" {
 						t.Errorf("missing CLI focus source: %v", payload)
 					}

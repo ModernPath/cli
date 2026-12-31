@@ -33,110 +33,30 @@ Use the transcript as reference for local planning. Read the current Epic plan
 and approvals with `modernpath epics plan show <id> --full` before acting on
 historical decisions. Chat text does not replace current RDD authority.
 
-## Delivery release activation
+## Open delivery releases
 
-From a workspace bound to the intended System:
+Run `modernpath releases list --json` in the bound System. Each open Release
+has `status: "open"` and a stored `roadmap_horizon` of `now`, `next` or `later`.
+Several Releases can share a horizon. New Releases default to Next.
+`delivery_state` is `in_progress` when a live Epic is In progress, In review or Done.
+The other open Releases are `planned`. Base has no delivery state.
+Epic approvals keep the existing placement, including an Epic without a Release.
 
-```sh
-modernpath releases list
-modernpath releases pin set
-modernpath releases activate delivery-1
-```
+Use `modernpath releases pin status` to check your compliance PIN.
+`modernpath releases pin set` asks twice for 4 to 6 digits without echo.
+Use `--pin-stdin` to supply a PIN from a secret store.
 
-PIN setup prompts twice without echo (4–6 digits). Input is hidden before
-either prompt appears; Ctrl-C cancels and restores terminal settings. Activation prompts once;
-`--pin-stdin` accepts a PIN from a secret store or protected file for either
-command. Do not put a PIN on the command line. `releases pin status` reports
-whether a PIN exists.
+## Read requirement membership
 
-If another delivery release is active, activation refuses unless
-`--close-current` explicitly consents to closing it. Consent is bound to the
-incumbent read by the command; a concurrent change requires a new attempt.
-An incumbent with unfinished work must first be closed using the release close
-flow. `--reason` adds an optional audit reason; `--json` emits the scoped
-activation receipt. IDs or exact slugs select the target. If a numeric slug
-matches another release’s ID, selection refuses before reading the PIN; use
-`--by id` or `--by slug` to disambiguate explicitly. Base cannot be
-activated, creation remains planned, and repeating activation is idempotent
-but still requires the PIN.
+A requirement belongs to each delivery Release that contains one of its Epics.
+A requirement outside Epics has no delivery Release. Move the Epic to change
+delivery placement. A closed Release keeps its delivery history.
+The legacy `releases move-requirements` command reports the server's refusal
+for preview and apply. It exits with an error and returns no receipt.
 
-A refused activation names each release to close first.
-`<Release> (<slug>) still has unfinished work or decisions that go on; close it on its close page first.`
-means that Epics, requirements or decisions that go on stop activation.
-An active in-place Modernization Release can also stop activation when its
-close would set dropped requirements obsolete. These are the requirements that
-its done Initiatives dropped, and that no active work, open small change or
-unfinished work of that Release keeps. The command then prints
-`<Release> (<slug>) still has dropped requirements to set obsolete; close it on its close page first.`,
-a line `  <reference> <title>` for each requirement the server lists (at most
-50), and `  <N> more dropped requirements are not shown here.` for the rest.
-When unfinished work also stops activation, these lines come after the
-unfinished-work line. Close that Release on its close page: its Review scope
-lists each dropped requirement, and its close sets them obsolete with the
-reasons of their drops. Then activate again. An older server sends no list,
-and the command prints only the unfinished-work line.
-
-`factory release activate` and `factory pin set/status` are compatibility
-entry points for these operations. A compatible server must expose
-`POST /api/compliance/releases/:id/activate`; UI and CLI share this endpoint.
-
-## Move requirements between releases
-
-Move an exact selection of user and system requirements through the supported
-CLI. Sources may have no release, be in Base or be in an open delivery release.
-The destination must be a planned or active non-Base release in the bound System. Closed,
-deleted or foreign requirements refuse the entire request.
-
-Create `selection.json` with kinds and UUIDs:
-
-```json
-{"requirements":[
-  {"kind":"system_requirement","id":"0951fc74-235d-4041-98ea-0dfa2a870e7d"},
-  {"kind":"user_requirement","id":"d04e4a91-9585-43b0-811a-f90de731ae8d"}
-]}
-```
-
-Preview, review the exact target/selection/source memberships, then apply the
-saved preview without editing it:
-
-```sh
-modernpath releases move-requirements delivery-1 --file selection.json --json > preview.json
-modernpath releases move-requirements delivery-1 --file preview.json --apply --json
-modernpath releases members delivery-1 --all --json
-```
-
-The default preview is read-only. Each requirement row includes its title and
-`work_status`, so review these alongside its UUID and source before applying.
-New requirements recorded through reverse engineering start in their System's
-Base release; moving them to a delivery release includes them in its normal
-release notes and close planning, subject to their status. Preview JSON includes a reusable `apply` object
-with the System, target ID and expected source per item, explicitly null for
-records with no release. `--apply` requires the full preview output; a raw selection
-cannot apply. `--file -` reads stdin. Use `--by id` or `--by slug` when a numeric
-slug is ambiguous. Each request accepts 1–2,000 distinct typed requirements
-in one atomic transaction with audit.
-
-A refused requirement is identified by kind and UUID, with a reason, without
-revealing content from another System or workspace. No selected rows move.
-A changed source returns `requirement_source_changed`: preview again and review
-the new sources. A requirement that an in-place Epic took moves only with that
-Epic while the Epic is in the requirement's Release, in any state, DONE
-included: the preview and the move answer 409 `selected_requirement_held`, and
-the command prints the server's sentence, such as `UR-7-0 Export invoices moves
-with the Epic Billing cutover, which took it. Move the Epic to move it.`, with
-the requirement and the Epic. Nothing moves; move the Epic instead. A
-now-closed target refuses. Already-target eligible rows are
-unchanged. Only selected membership changes; Epics, linked requirements and
-Roadmap records are not moved. Content, lifecycle, accepted versions and evidence
-freshness stay intact; audit owns the movement time. This preservation applies
-to `releases move-requirements`. Older Epic/member moves, release-close carry-forward
-and older maintenance operations still update content timestamps and
-can make reverse-engineering evidence require verification again.
-
-Mutation requests are never retried or split automatically. After a network
-failure or invalid receipt, inspect membership before retrying the reviewed
-request. An unchanged retry creates no mutation event; a later real move records
-a fresh event. Compatible server membership endpoints are required.
+`initiative get` and `initiative list` show the default Release and the
+Releases of the Initiative's Epics. A default with no Epics is labelled
+`(default, no Epics)`. An Initiative can have no Release.
 
 `releases members` reads up to 100 requirements; `--all` reads every page. Output
 includes typed UUIDs, `total_count`, `complete` and `next_offset`. Pages are
@@ -878,7 +798,7 @@ The command-specific details below define identity fields and any exceptions.
 - Epic filters include `--status` and `--query` (literal, case-insensitive
   text in title, description or scope). Requirement filters include
   `--status`, `--kind`, `--context` and `--query`. Requirement statuses are
-  `PROPOSED`, `IN_PROGRESS`, `IN_REVIEW`, `DONE`, `BLOCKED`, `DEFERRED` and
+  `DRAFT`, `PROPOSED`, `IN_PLANNING`, `READY_FOR_IMPLEMENTATION`, `IN_PROGRESS`, `IN_REVIEW`, `DONE`, `BLOCKED`, `DEFERRED` and
   `OBSOLETE`.
 - `get` defaults to a short identity/title/status summary. `--fields` selects
   comma-separated public fields, including larger content such as description
@@ -969,7 +889,7 @@ For example, `system-requirement.json` can contain:
 ```
 
 The CLI supplies the bound `system_id`. The server assigns the UUID,
-display reference, revision `0`, `PROPOSED` status and authenticated author,
+display reference, revision `0`, `DRAFT` status and authenticated author,
 and records the creation audit atomically. Client identity, lifecycle,
 release assignment and approval fields are rejected.
 
@@ -1017,16 +937,11 @@ checked: additions, removals and endpoint changes involving an active Epic-owned
 or published requirement are refused. An unchanged protected edge can be retained. Ownership and release membership cannot be edited with this command.
 The supported lifecycle assignments are the verified DONE update described
 below and a standalone start to `IN_PROGRESS`. Start an unowned, never-published
-`PROPOSED` requirement with a file containing only
+`DRAFT` or `PROPOSED` requirement with a file containing only
 `{"work_status":"IN_PROGRESS"}`. It keeps revision 0, publishes no content,
 and does not establish Epic ownership. The optional `--reason` flag records
-why the start was requested. If the server returns
-`release_choice_required`, review its target and every prompted placement,
-then retry with `--release-choice <file>` containing the prompted choice
-(`action`, `target_release_id`, and each requirement's `kind`, `id` and
-`expected_release_id`). The server moves Base/unassigned rows as required;
-`keep` is available only for rows already in another delivery Release.
-Stale choices prompt again. `IN_REVIEW` and combined start/content updates are
+why the start was requested. Starting standalone work leaves the requirement
+without a Release. `IN_REVIEW` and combined start/content updates are
 not supported. The server resolves an exact display reference under the mutation locks
 in one request; UUIDs require `--kind user` or `--kind system`.
 
@@ -1160,7 +1075,7 @@ must be one `requirements update` may edit; a published requirement uses
 route: the CLI says the server does not support `requirements restore` and
 exits non-zero.
 
-Content edits require unowned `PROPOSED`, `BLOCKED`, `DEFERRED` or standalone
+Content edits require unowned `DRAFT`, `PROPOSED`, `IN_PLANNING`, `BLOCKED`, `DEFERRED` or standalone
 `IN_PROGRESS` requirements with revision 0 and no accepted version. Drafts in planning Epics can be edited.
 An edit to a draft's content, criteria or stored traces puts the Epic's plan
 review out of date, and implementation approval then needs a new review. An edit
@@ -1204,7 +1119,7 @@ modernpath requirements update SR-12-0 --file completion.json --reason "USER:<th
 ```
 
 A blocked update reports requirement and criterion blockers without writes. An ordinary new completion requires a
-confirmed, unowned, never-published `PROPOSED` or standalone `IN_PROGRESS`
+confirmed, unowned, never-published `DRAFT`, `PROPOSED` or standalone `IN_PROGRESS`
 requirement, an implementation
 source trace, executable test traces, and current native passing evidence for
 every active criterion. Each required active TestCase must have a passing current
@@ -1361,7 +1276,7 @@ exits non-zero.
 ### Obsolete an unpublished requirement
 
 Use the explicit lifecycle operation when an unowned requirement is no longer
-needed. The server accepts `PROPOSED`, `BLOCKED` and `DEFERRED` requirements,
+needed. The server accepts `DRAFT`, `PROPOSED`, `IN_PLANNING`, `BLOCKED` and `DEFERRED` requirements,
 records the authenticated actor and required reason in the audit trail, and
 rejects requirements owned by active Epic work or requirements with a published
 accepted version. Obsoletion preserves the requirement content, criteria and
@@ -1544,6 +1459,27 @@ not paged inventories; use list commands for continuation. `--json` prints
 `modernpath status`) or a server without the search routes (update the server).
 Use `requirements list` for exact status filters and paging.
 
+### Epic lifecycle
+
+New Epics and requirements start in Draft. Propose with
+`modernpath epics propose <id>` to move a Draft Epic and its Draft plan
+requirements to Proposed. Planning commands accept Draft, Proposed or In planning.
+Saving a Draft keeps it Draft. Saving a Proposed Epic moves it to In planning.
+A small change starts from Draft or Proposed.
+
+| Command after `modernpath epics` | Result |
+| --- | --- |
+| `start-planning <id>` | Pick up a Draft or Proposed Epic. You become the planner and the Epic enters In planning. |
+| `plan approve-implementation <id> --reason "USER: …"` | Entry approval makes an In planning Epic Ready for implementation. The Epic owns its approved requirements and has no assignee. |
+| `start-building <id>` | Start building the approved Epic. It enters In progress, assigns you the work, locks the requirements to you and adds the Epic to your Watching list. |
+| `hand-back <id>` | Hand back the assignment and preserve the plan. Planning returns to Proposed and building returns to Ready for implementation. |
+| `block <id>` or `defer <id>` | Suspend work as Blocked or Deferred. The assignee stays visible and the write locks are released. |
+| `resume <id>` | Restore the suspended state. Confirmed review takeover assigns you the Epic and its write locks. To take over an unavailable review holder's work, check the conflict response and explicitly pass `--confirm-holder <user-id-or-unassigned> --confirm-revision <revision> --observed-scope '<complete JSON array>'`. |
+
+Read back each change with `modernpath epics get <id>`. The Initiative lists
+Ready for implementation work as Ready to build.
+
+
 ### Read and update Epics
 
 Epics use IDs. Read, create and update them under the bound System:
@@ -1569,9 +1505,9 @@ decides what it writes: the client-writable fields are `title`,
 `release_id`, `impact_assessment` (object or null) and `shared_context`
 (object; the server refuses null); only supplied fields change, and every
 accepted edit is audited with the previous and new values (`epics plan
-history`). Epic content is read-only in `IN_PROGRESS` and `IN_REVIEW`; the
+history`). Epic content is read-only in `READY_FOR_IMPLEMENTATION`, `IN_PROGRESS` and `IN_REVIEW`; the
 server refuses these edits. The three planning fields are accepted only while
-the Epic is `PROPOSED` (409 otherwise). `impact_assessment` is written whole
+the Epic is Draft, Proposed or In planning (409 otherwise). `impact_assessment` is written whole
 and stored with finding ids assigned where missing. Findings contain only
 target references, description and proposed action. An empty `items` list or
 `null` clears it; unsupported fields or invalid findings make the server refuse
@@ -1638,7 +1574,7 @@ finding, and both refuse a finding id that the stored assessment does not
 hold without writing. `--file -` reads standard input. The output is always
 JSON; `--json` is accepted and changes nothing.
 
-The Epic must be PROPOSED. The server refuses the write for an Epic in another
+The Epic must be Draft, Proposed or In planning. The server refuses the write for an Epic in another
 state (409) and for a value it does not accept (422); the command prints the
 server's status and reason and exits non-zero. The impact commands read and
 then write the whole assessment, so of two writers at the same moment one
@@ -1743,11 +1679,11 @@ each Initiative.
 Before those lines, an Initiative that replaces part of the legacy system and
 is not done has a line for the agreement of Now: with a proposed Epic, under
 any Release, while the approval gate would refuse that Epic for the agreement;
-with no Epic yet, in Now under a planned or active Modernization Release,
+with no Epic yet, in Now under an open Modernization Release,
 while it is not in the latest agreement or, since it, its context, kind of
 work or decisions changed or its own or its Release's planning context changed
 or was opened. It also has a line for its undecided legacy requirements, with
-a context under a planned or active Modernization Release, while it has no
+a context under an open Modernization Release, while it has no
 Epic yet or the agreement line shows; that line comes first:
 
 ```text
@@ -1791,7 +1727,7 @@ progress or New acceptance test needed: a spec changed after the sign-off, a
 person's turn, or Waits for the requirements that modernize its kept and
 changed requirements, the team's turn, also while an approved Epic is still
 building one of them. A difference recorded as a defect reads `Defect: waits
-for a fix`, the team's turn. Under a planned or active Release the acceptance
+for a fix`, the team's turn. Under an open Release the acceptance
 line of a person's turn ends with `<name> (acceptance tester)` in place of `A
 person on the team` while the Initiative names its acceptance tester, as in
 `Waits for Acceptance for Billing modernization: Acceptance test not started,
@@ -2020,7 +1956,7 @@ says `in standalone work.` when no Epic holds the lock, and gives the
 server's sentence when the lock has no current holder. Other refusals of the
 same plan keep their own entries and order.
 
-`create_release` creates a planned Release through the create of the web
+`create_release` creates an open Release through the create of the web
 app's New release. `release_type` is `delivery` (the default) or
 `modernization`; a Modernization Release names in `legacy_system_id` the
 System it replaces, or the bound System's own id to modernize it in place.
@@ -2427,7 +2363,7 @@ Done when items with where each stands, as the Initiative's Overview tab lists
 them, and what it waits for, printed as `roadmap show` prints it: a line for
 each of its planning steps, then one for each item it waits for, each step in
 the Initiative page's words, `Plan being prepared` and `Defect: waits for a
-fix` included, and, under a planned or active Release, `<name> (acceptance
+fix` included, and, under an open Release, `<name> (acceptance
 tester)` in place of `A person on the team` on the acceptance line while the
 Initiative names its acceptance tester. It builds those lines from the Done
 when items (its acceptance, its open differences and its proof) only from an
@@ -2937,7 +2873,7 @@ earlier planning cycle, or a finding the review does not hold),
 `resolution` is blank or not a string, is refused with `invalid_review_finding`
 and the finding's index. The answer is the stored review with `resolutions`,
 the stored resolution records, and `next_gate`: the readiness report of the
-gate that follows for the Epic's status (PROPOSED gives `implementation`,
+gate that follows for the Epic's status (IN_PLANNING gives `implementation`,
 IN_PROGRESS `completion-review`, IN_REVIEW `completion`), read after the write.
 `next_gate` records no gate check; read it instead of running a gate check or
 fetching a review bundle only to learn what is still missing. An Initiative
@@ -3013,8 +2949,8 @@ a previously rendered screen stayed unchanged. Independent review applicability
 comes from changes, existing revisions and server ordering; formatting
 alone is not a semantic change. Unknown applicability blocks.
 
-Implementation approval owns the selected requirements and freezes the active
-plan. Submission requires current completion-review readiness. Completion
+Implementation approval reserves the selected requirements for the Epic and freezes the active
+plan. Start building to acquire personal write locks. Submission requires current completion-review readiness. Completion
 publishes accepted requirement content, criteria and trace meaning atomically,
 releases ownership and records approval attribution. Repeating terminal completion
 publishes once. Return to implementation uses current authorization/lifecycle and
@@ -4298,8 +4234,8 @@ baseline's commit and the merge commit of every done Epic of the Release;
 whatever is missing or unclear is never green. `--step <key>` lists the tests
 that differ from the baseline, the red ones first, 200 on a page (`--page`).
 `--json` prints the server's answer. A required step that is not green holds every
-close of the Release (`proof_set_not_green`), also the one that `releases activate
---close-current` makes; `proof` names these steps. The last line, `Next:`, says what
+close of the Release (`proof_set_not_green`). `proof` names these steps.
+The last line, `Next:`, says what
 to do next in the server's words, from "Ask your agent" without a Proof Set to the
 first thing that holds the close; it is left out when nothing is left to do or the
 server is older. The skill `rdd-proof-set` leads an agent through these commands.

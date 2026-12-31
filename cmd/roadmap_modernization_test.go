@@ -24,7 +24,7 @@ import (
 const roadmapModernizationReply = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"BILL","name":"Billing"},{"code":"INTG","name":"Integrations"},{"code":"PAY","name":"Payments"}],
 "releases":[
- {"id":21,"name":"Cutover","status":"active","planning_context":{},
+ {"id":21,"name":"Cutover","status":"open","planning_context":{},
   "release_type":"modernization","legacy_system_id":41,"legacy_system_name":"Legacy billing","in_place":false,
   "legacy_scope":["BILL","INTG"],"legacy_reference_revision":"a1b2c3d4",
   "modernization":{"contexts":[
@@ -32,12 +32,12 @@ const roadmapModernizationReply = `{"data":{"system_id":1,"plan_state":"agreed",
    {"code":"INTG","name":"Integrations","in_scope":3,"undecided":3}]},
   "initiatives":[
    {"id":"11111111-1111-4111-8111-111111111111","text":"Invoice runs","horizon":"now","context":"BILL","context_name":"Billing","new_context":false,"work_kind":"replaces_legacy","release_id":21,"epic_ids":[51]}]},
- {"id":22,"name":"Autumn","status":"planned","planning_context":{},
+ {"id":22,"name":"Autumn","status":"open","planning_context":{},
   "release_type":"delivery","legacy_system_id":null,"legacy_system_name":null,"in_place":false,
   "legacy_scope":null,"legacy_reference_revision":null,"modernization":null,
   "initiatives":[
    {"id":"22222222-2222-4222-8222-222222222222","text":"Gift cards","horizon":"next","context":"PAY","context_name":"Payments","new_context":false,"work_kind":"new_work","release_id":22,"epic_ids":[]}]},
- {"id":23,"name":"Renewal","status":"planned","planning_context":{},
+ {"id":23,"name":"Renewal","status":"open","planning_context":{},
   "release_type":"modernization","legacy_system_id":1,"legacy_system_name":"T","in_place":true,
   "legacy_scope":null,"legacy_reference_revision":null,
   "modernization":{"contexts":[

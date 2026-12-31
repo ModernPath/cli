@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -230,22 +229,5 @@ func TestModernizationRecordEmptyFiles(t *testing.T) {
 		if got := s.last(t).body["steps"]; !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: steps %v", format, got)
 		}
-	}
-}
-
-// SR-5451 (criterion ca15667a): from the named fields alone, never the body.
-// 8521138d-4d81-42e6-9ae5-9d426ba846ae
-func TestReleaseActivationProofSetRefusal(t *testing.T) {
-	var body map[string]any
-	if err := json.Unmarshal([]byte(`{"error":"proof_set_not_green","message":"echo 482913","pin":"482913","release":{"id":12,"name":"Autumn"},"steps":[
-{"step":"unit","status":"red","red":2,"reason":null},{"step":"one","status":"red","red":1,"reason":null},
-{"step":"partner","status":"not_up_to_date","red":null,"reason":{"code":"no_baseline","message":"It has no baseline."}}]}`), &body); err != nil {
-		t.Fatal(err)
-	}
-	got := releaseFailure(422, body).Error()
-	wantText(t, got, "release operation refused (HTTP 422): proof_set_not_green", "Autumn cannot close: its Proof Set is not green.",
-		"\n  unit: 2 red tests", "\n  one: 1 red test", "\n  partner: not up to date: It has no baseline.")
-	if strings.Contains(got, "482913") {
-		t.Fatalf("the refusal prints the body: %s", got)
 	}
 }

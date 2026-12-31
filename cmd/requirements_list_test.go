@@ -297,24 +297,29 @@ func mustJSON(t *testing.T, value any) []byte {
 	return encoded
 }
 
+// Epic 599, ef981fad
 func TestRequirementsListFiltersCurrentLifecycleStatus(t *testing.T) {
-	mux := http.NewServeMux()
-	addDiscoveryTestSystems(mux)
-	called := false
-	mux.HandleFunc("/api/v1/sync/requirements/discovery", func(w http.ResponseWriter, r *http.Request) {
-		called = true
-		if r.URL.Query().Get("status") != "DONE" {
-			t.Errorf("status filter = %q", r.URL.Query().Get("status"))
-		}
-		_, _ = w.Write([]byte(`{"data":{"items":[],"next_cursor":null}}`))
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	cobraWorkspace(t, srv)
-	if _, err := runRoot(t, "requirements", "list", "--status", "DONE", "--json"); err != nil {
-		t.Fatal(err)
-	}
-	if !called {
-		t.Fatal("the server must apply the lifecycle status filter")
+	for _, state := range []string{"DONE", "DRAFT", "IN_PLANNING", "READY_FOR_IMPLEMENTATION"} {
+		t.Run(state, func(t *testing.T) {
+			mux := http.NewServeMux()
+			addDiscoveryTestSystems(mux)
+			called := false
+			mux.HandleFunc("/api/v1/sync/requirements/discovery", func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				if r.URL.Query().Get("status") != state {
+					t.Errorf("status filter = %q", r.URL.Query().Get("status"))
+				}
+				_, _ = w.Write([]byte(`{"data":{"items":[],"next_cursor":null}}`))
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			cobraWorkspace(t, srv)
+			if _, err := runRoot(t, "requirements", "list", "--status", state, "--json"); err != nil {
+				t.Fatal(err)
+			}
+			if !called {
+				t.Fatal("the server must apply the lifecycle status filter")
+			}
+		})
 	}
 }

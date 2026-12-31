@@ -543,7 +543,7 @@ func TestSR1636_3WrongStateRowIsKeyedOnThePrintedLifecycleMessage(t *testing.T) 
 	row := glossaryRow(t, renderedLoop(), "; the Epic is")
 	for _, want := range []string{
 		"`invalid_lifecycle_state`", "server 409",
-		"`save` and `approve-implementation` need PROPOSED", "`submit-review` IN_PROGRESS",
+		"`save` needs DRAFT, PROPOSED or IN_PLANNING", "`approve-implementation` IN_PLANNING", "`submit-review` IN_PROGRESS",
 		"`return-to-implementation` and `approve-completion` IN_REVIEW",
 	} {
 		if !strings.Contains(row, want) {

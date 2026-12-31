@@ -41,7 +41,7 @@ const h2StageNotModernization = "The initiative's release does not replace a leg
 const h2StageRoadmap = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"ORD","name":"Orders"}],
 "releases":[
- {"id":31,"name":"Orders modernization","status":"active","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy orders",
+ {"id":31,"name":"Orders modernization","status":"open","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy orders",
   "legacy_reference_revision":"abc1234","modernization":{"contexts":[]},"new_since_agreement_count":0,"initiatives":[
   {"id":"c2000001-0000-4000-8000-000000000001","text":"Order history","horizon":"now","context":"ORD","new_context":false,"work_kind":"replaces_legacy","release_id":31,"epic_ids":[71,72],
    "progress":"built","accepted":false,"done":false,
@@ -91,7 +91,7 @@ const h2StageRoadmap = `{"data":{"system_id":1,"plan_state":"agreed",
      {"key":"proof_as_agreed","met":false,"waits_for_reference_revision":false,"legacy_results_recorded":null,"below_waits_for_run":true,"counts":{"kept_or_changed":4,"as_agreed":2,"below":2,"below_accepted":0,"not_yet":0}}],
    "waiting_for":[
      {"kind":"proof","id":"c2000014-0000-4000-8000-000000000014","display_ref":null,"title":null,"system_id":1,"step":"proof_waits_for_run","turn":"team","member_epic":null,"count":2}]}]},
- {"id":32,"name":"Returns modernization","status":"active","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy orders",
+ {"id":32,"name":"Returns modernization","status":"open","release_type":"modernization","in_place":false,"legacy_system_name":"Legacy orders",
   "legacy_reference_revision":null,"modernization":{"contexts":[]},"new_since_agreement_count":0,"initiatives":[
   {"id":"c2000005-0000-4000-8000-000000000005","text":"Return labels","horizon":"now","context":"ORD","new_context":false,"work_kind":"replaces_legacy","release_id":32,"epic_ids":[76],
    "progress":"accepted","accepted":true,"done":false,
@@ -130,7 +130,7 @@ const h2StageRoadmap = `{"data":{"system_id":1,"plan_state":"agreed",
      {"key":"differences_resolved","met":true,"open":0}],
    "waiting_for":[
      {"kind":"acceptance","id":"c2e00003-0000-4000-8000-000000000003","display_ref":null,"system_id":1,"title":"Winter cutover","step":"acceptance_in_progress","turn":"person","member_epic":null}]}]},
- {"id":7,"name":"Spring","status":"active","deadline":"2026-12-15","initiatives":[
+ {"id":7,"name":"Spring","status":"open","deadline":"2026-12-15","initiatives":[
   {"id":"c2000008-0000-4000-8000-000000000008","text":"Gift cards","horizon":"now","context":"ORD","new_context":false,"work_kind":"new_work","release_id":7,"epic_ids":[44,45],
    "progress":"done","accepted":true,"done":true,
    "done_when":[{"key":"work_complete","met":true,"counts":{"epic":{"done":2,"counting":2},"user_requirement":{"done":0,"counting":0},"system_requirement":{"done":0,"counting":0}}}],

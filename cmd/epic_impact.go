@@ -23,7 +23,7 @@ func newEpicImpactCommand() *cobra.Command {
 	group := &cobra.Command{
 		Use:   "impact",
 		Short: "List and change the findings of an Epic's impact assessment",
-		Long:  epicImpactHelp,
+		Long:  epicImpactHelp + epicDraftHelp,
 	}
 
 	list := &cobra.Command{
@@ -100,7 +100,7 @@ command prints the resulting assessment as JSON, in the form
 'epics impact list' prints. A finding id the stored assessment does not hold
 is refused and nothing is written.
 
-The Epic must be PROPOSED. The impact commands read and then write the whole
+The Epic must be Draft, Proposed or In planning. The impact commands read and then write the whole
 assessment, so of two writers at the same moment one change can be lost.
 Pass --file=- to read standard input. The output is always JSON; --json is
 accepted and changes nothing.`,
@@ -155,7 +155,7 @@ clears the assessment. The command prints the resulting assessment as JSON, in
 the form 'epics impact list' prints. A finding id the stored assessment does
 not hold is refused and nothing is written.
 
-The Epic must be PROPOSED. The impact commands read and then write the whole
+The Epic must be Draft, Proposed or In planning. The impact commands read and then write the whole
 assessment, so of two writers at the same moment one change can be lost.
 The output is always JSON; --json is accepted and changes nothing.`,
 		Args: cobra.ExactArgs(2),
@@ -310,7 +310,7 @@ func epicImpactOnlyKeys(object map[string]any, allowed []string, hint string) er
 
 const epicImpactHelp = `List and change the findings of an Epic's impact assessment: what the
 planned change does to what already exists. Record it while the Epic is
-PROPOSED, one finding for each published requirement, test case or code file
+Draft, Proposed or In planning, one finding for each published requirement, test case or code file
 that the change alters, replaces or removes, with what the plan proposes to
 do with it. The Epic briefing and the review bundle show the assessment as
 stored. A missing impact assessment blocks nothing.
@@ -349,7 +349,7 @@ The stored findings stay as they are, with their ids and in their order, and
 the new findings follow them. The command prints {"items": [...]} with the new
 findings as the server stored them, each with its id.
 
-The Epic must be PROPOSED. The server refuses the write for an Epic in another
+The Epic must be Draft, Proposed or In planning. The server refuses the write for an Epic in another
 state (409) and for a value it does not accept (422); the command prints the
 server's status and reason and exits non-zero.
 

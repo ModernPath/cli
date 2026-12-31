@@ -17,7 +17,7 @@ func init() { epicsCmd.AddCommand(newEpicGatesCommand(cliEnvLoad)) }
 var reviewUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func newEpicGatesCommand(load func() (*cliEnv, error)) *cobra.Command {
-	group := &cobra.Command{Use: "gates", Short: "Check named RDD preconditions and record Epic verification and reviews", Long: epicGatesHelp}
+	group := &cobra.Command{Use: "gates", Short: "Check named RDD preconditions and record Epic verification and reviews", Long: epicGatesHelp + epicDraftHelp}
 	check := &cobra.Command{Use: "check <epic-id>", Short: "Record a gate check and return readiness and every missing condition", Args: cobra.ExactArgs(1)}
 	check.Flags().String("phase", "plan-ready", "plan-ready | implementation | completion-review | completion")
 	check.Flags().Bool("json", false, "Emit the complete readiness report as JSON")
@@ -290,7 +290,7 @@ the Epic, its reviews, the readiness of that phase and the source files:
 
   plan-ready         the readiness a plan review reads
   implementation     implementation is the entry readiness before implementation
-                     approval; it expects a PROPOSED Epic
+                     approval; it expects an Epic In planning
   completion-review  completion-review is the readiness an implementation review
                      reads; the review is still recorded with phase implementation
   completion         the readiness before completion approval
@@ -383,7 +383,7 @@ the schema read sends nothing. Use epics gates schema review --phase <phase>
 	// SR-4625 (criterion f5431133): the rules are the ones
 	// Core.Planning.EpicPhaseRecords check_question applies, and the example
 	// refusal is its message for a key it refuses.
-	"declare-decision": `Declare a decision question of a PROPOSED Epic. The reply is the stored
+	"declare-decision": `Declare a decision question of a Draft, Proposed or In planning Epic. The reply is the stored
 record: the decision ID is its content.id, not its top-level id. Add
 content.id to plan.verification.decisions and save the plan, then record
 the person's answer with epics gates decision. In a batch reply, each
@@ -471,7 +471,7 @@ and what to fix, and nothing is written; declare-decision --help has an example.
   decision: {"decision_id":"declared UUID","answer":"human decision","source":"USER:..."}
   confirm-removal: {"requirement_kind":"user_requirement|system_requirement","requirement_id":"uuid","source":"USER:...","reason":"optional comment"}
 confirm-removal records a removal_confirmation for one retire entry of the
-saved plan of a PROPOSED Epic and prints the record. It counts while the saved
+saved plan of a Draft, Proposed or In planning Epic and prints the record. It counts while the saved
 plan holds that entry with the same reason in the current planning cycle; a
 changed reason or a return to planning needs a new confirmation.
 declare-decision and decision also take a batch, {"items":[<object>, ...]}: 1 to 200

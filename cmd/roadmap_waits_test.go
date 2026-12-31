@@ -10,7 +10,7 @@ package cmd
 // and Defect: waits for a fix included; roadmap proof prints them after its
 // Done when lines when the proof route answers with waiting_for, and only from
 // an answer with no waiting_for does it print the waits it builds from
-// done_when. Under a planned or active Release an acceptance item of turn
+// done_when. Under an open Release an acceptance item of turn
 // person ends with "<name> (acceptance tester)" in place of "A person on the
 // team" while acceptance_tester has a name.
 //
@@ -68,11 +68,11 @@ func ymaInitiativeJSON(id, text string, tester string) string {
 
 const ymaTess = `{"id":9,"name":"Tess Tester"}`
 
-// A planned Release, a closed one and no Release, each with such an Initiative.
+// A open Release, a closed one and no Release, each with such an Initiative.
 func ymaRoadmapReply() string {
 	return `{"data":{"system_id":1,"plan_state":"never_agreed","contexts":[{"code":"BILL","name":"Billing"}],
 "releases":[
- {"id":21,"name":"Billing modernization","status":"planned","deadline":"2027-03-31","initiatives":[` +
+ {"id":21,"name":"Billing modernization","status":"open","deadline":"2027-03-31","initiatives":[` +
 		ymaInitiativeJSON(ymaInitiative, "Replace invoicing", ymaTess) + `,` +
 		ymaInitiativeJSON("aaaaaaaa-1111-4111-8111-111111111111", "Tester with no name", `{"id":9,"name":null}`) + `,` +
 		ymaInitiativeJSON("aaaaaaaa-2222-4222-8222-222222222222", "No tester", `null`) + `]},
@@ -123,7 +123,7 @@ func TestYMA_S5_cb16844c_ShowPrintsTheWaitsAndNamesTheTesterUnderAPlannedOrActiv
 	}
 	blocks := roadmapBlocks(out, ymaTitles)
 
-	ymaSame(t, "roadmap show under a planned Release", ymaWaits(blocks["Replace invoicing"]), ymaWaitLines)
+	ymaSame(t, "roadmap show under an open Release", ymaWaits(blocks["Replace invoicing"]), ymaWaitLines)
 
 	// No name for the tester, no tester, a closed Release or none: the turn's words.
 	team := strings.Replace(ymaWaitLines[4], "Tess Tester (acceptance tester)", "A person on the team", 1)
@@ -159,14 +159,14 @@ func TestYMA_S5_cb16844c_ShowNamesNoTesterForATurnOfTheTeam(t *testing.T) {
 }
 
 func TestYMA_S5_cb16844c_ProofPrintsTheSameWaitsAfterItsDoneWhenLines(t *testing.T) {
-	for _, status := range []string{"active", "planned"} {
-		server, _ := d2ProofServer(t, http.StatusOK, ymaProofEntry(status, true))
+	for _, state := range []string{"in_progress", "planned"} {
+		server, _ := d2ProofServer(t, http.StatusOK, strings.Replace(ymaProofEntry("open", true), `"status":"open"`, `"status":"open","delivery_state":"`+state+`"`, 1))
 		cobraWorkspace(t, server, 1)
 		out, err := runRoot(t, "roadmap", "proof", "--initiative", d2ProofInitiative)
 		if err != nil {
 			t.Fatalf("roadmap proof: %v\n%s", err, out)
 		}
-		ymaSame(t, "roadmap proof under a "+status+" Release", ymaWaits(out), ymaWaitLines)
+		ymaSame(t, "roadmap proof under a "+state+" Release", ymaWaits(out), ymaWaitLines)
 
 		// After the Done when lines, before the acceptance block.
 		lines := strings.Split(out, "\n")
@@ -207,7 +207,7 @@ func TestYMA_S5_cb16844c_ProofPrintsTheSameWaitsAfterItsDoneWhenLines(t *testing
 
 func TestYMA_S5_cb16844c_ProofOfAnOlderServerBuildsItsWaitsFromDoneWhen(t *testing.T) {
 	// No waiting_for in the answer: the lines it printed before, the tester not named.
-	server, _ := d2ProofServer(t, http.StatusOK, strings.Replace(ymaProofEntry("active", false), `"open_differences":1,`,
+	server, _ := d2ProofServer(t, http.StatusOK, strings.Replace(ymaProofEntry("open", false), `"open_differences":1,`,
 		`"open_differences":1,"acceptance_tester":`+ymaTess+`,`, 1))
 	cobraWorkspace(t, server, 1)
 	out, err := runRoot(t, "roadmap", "proof", "--initiative", d2ProofInitiative)
@@ -220,7 +220,7 @@ func TestYMA_S5_cb16844c_ProofOfAnOlderServerBuildsItsWaitsFromDoneWhen(t *testi
 	})
 
 	// An answer whose waiting_for is empty prints no waits, whatever done_when says.
-	server, _ = d2ProofServer(t, http.StatusOK, strings.Replace(ymaProofEntry("active", false), `"open_differences":1,`,
+	server, _ = d2ProofServer(t, http.StatusOK, strings.Replace(ymaProofEntry("open", false), `"open_differences":1,`,
 		`"open_differences":1,"waiting_for":[],"planning_waits":[],`, 1))
 	cobraWorkspace(t, server, 1)
 	out, err = runRoot(t, "roadmap", "proof", "--initiative", d2ProofInitiative)
@@ -237,7 +237,7 @@ var ymaSentences = []*regexp.Regexp{
 	regexp.MustCompile(`Plan\s+being\s+prepared`),
 	regexp.MustCompile(`Defect:\s+waits\s+for\s+a\s+fix`),
 	regexp.MustCompile(`\(acceptance\s+tester\)`),
-	regexp.MustCompile(`planned\s+or\s+active\s+Release`),
+	regexp.MustCompile(`open\s+Release`),
 }
 
 // ymaShowOneWay is what roadmap show's help says of the

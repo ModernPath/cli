@@ -18,7 +18,6 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -65,7 +64,7 @@ func writeRoadmapPlan(t *testing.T, name, content string) string {
 
 const roadmapReadReply = `{"data":{"system_id":1,"plan_state":"changed_since_agreement",
 "contexts":[{"code":"PAY","name":"Payments"}],
-"releases":[{"id":7,"name":"Spring","status":"active","initiatives":[
+"releases":[{"id":7,"name":"Spring","status":"open","initiatives":[
   {"id":"11111111-1111-4111-8111-111111111111","text":"Card wallet","horizon":"now","context":"PAY","new_context":false,"work_kind":"new_work","release_id":7,"epic_ids":[41,42]}]}],
 "no_release":{"now":[],"next":[
   {"id":"22222222-2222-4222-8222-222222222222","text":"Points for every order","horizon":"next","context":"Loyalty","new_context":true,"work_kind":"new_work","release_id":null,"epic_ids":[]}],
@@ -410,7 +409,7 @@ func TestRoadmapCommandsRefuseWithoutABoundSystem(t *testing.T) {
 // person on the team.
 const roadmapDoneReply = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"PAY","name":"Payments"}],
-"releases":[{"id":7,"name":"Spring","status":"active","deadline":"2026-12-15","initiatives":[
+"releases":[{"id":7,"name":"Spring","status":"open","deadline":"2026-12-15","initiatives":[
   {"id":"11111111-1111-4111-8111-111111111111","text":"Card wallet","horizon":"now","context":"PAY","new_context":false,"work_kind":"new_work","release_id":7,"epic_ids":[41,42],
    "done":false,
    "done_when":[{"key":"work_complete","met":false,"counts":{"epic":{"done":1,"counting":2},"user_requirement":{"done":0,"counting":0},"system_requirement":{"done":0,"counting":0}}}],
@@ -652,18 +651,14 @@ func TestRoadmapStatusDiagnostics(t *testing.T) {
 // Epic 458 (H1a), SR-1 criterion 2 (b7c6e1ee): `roadmap show` prints the
 // continuation link under each Initiative and `--json` carries it; `roadmap
 // apply`, with and without --dry-run, prints an initiative_continued refusal
-// with the server's message; `releases activate` refused with
-// incumbent_has_unfinished_work prints, besides the code, only named fields
-// of each release and its undelivered decisions, never the body.
-//
-// 6e29820b-3471-4f7f-9a6c-825a1e126b6f
-func TestRoadmapContinuationOutputAndTheActivationRefusal(t *testing.T) {
+// with the server’s message.
+func TestRoadmapContinuationOutput(t *testing.T) {
 	const first = `{"id":"44444444-4444-4444-8444-444444444444","text":"Replace invoicing","horizon":"now","context":"PAY","work_kind":"replaces_legacy","release_id":7,"epic_ids":[41],
 "continues":null,"continued_by":{"id":"55555555-5555-4555-8555-555555555555","display_number":13,"text":"Replace invoicing (continued)","archived_at":null,"release_id":8,"release_name":"Summer"}}`
 	const part = `{"id":"55555555-5555-4555-8555-555555555555","text":"Replace invoicing (continued)","horizon":"next","context":"PAY","work_kind":"replaces_legacy","release_id":8,"epic_ids":[42],
 "continues":{"id":"44444444-4444-4444-8444-444444444444","display_number":12,"text":"Replace invoicing","archived_at":null,"release_id":7,"release_name":"Spring"},"continued_by":null}`
 	read := `{"data":{"system_id":1,"plan_state":"agreed","contexts":[{"code":"PAY","name":"Payments"}],
-"releases":[{"id":7,"name":"Spring","status":"released","initiatives":[` + first + `]},{"id":8,"name":"Summer","status":"planned","initiatives":[` + part + `]}],
+"releases":[{"id":7,"name":"Spring","status":"released","initiatives":[` + first + `]},{"id":8,"name":"Summer","status":"open","initiatives":[` + part + `]}],
 "no_release":{"now":[],"next":[],"later":[]}}}`
 
 	server, _ := roadmapServer(t, http.StatusOK, read)
@@ -712,45 +707,6 @@ func TestRoadmapContinuationOutputAndTheActivationRefusal(t *testing.T) {
 		t.Errorf("roadmap apply prints the server's message (err %v):\n%s", err, out)
 	}
 
-	// releases activate: the named fields only.
-	activation := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "GET" {
-			fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"slug":"current","status":"active"},{"id":2,"system_id":4,"slug":"next","status":"planned"}]}}`)
-			return
-		}
-		w.WriteHeader(http.StatusConflict)
-		fmt.Fprint(w, `{"error":"incumbent_has_unfinished_work","detail":"body text 7731","open_releases":[{"id":1,"name":"Spring","slug":"current","status":"active","system_id":4,"note":"body text 7732",
-"undelivered_decisions":[{"id":"44444444-4444-4444-8444-444444444444","display_number":12,"title":"Replace invoicing","decisions":2}]}]}`)
-	}))
-	defer activation.Close()
-	cmd := newReleasesCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, activation, 4), nil })
-	cmd.SetArgs([]string{"activate", "next", "--close-current", "--pin-stdin"})
-	cmd.SetIn(strings.NewReader("482913\n"))
-	var printed bytes.Buffer
-	cmd.SetOut(&printed)
-	cmd.SetErr(&printed)
-	cmd.SilenceErrors = true
-	cmd.SilenceUsage = true
-	err = cmd.Execute()
-	if err == nil {
-		t.Fatal("the refused activation must fail the command")
-	}
-	text := err.Error() + printed.String()
-	for _, want := range []string{
-		"incumbent_has_unfinished_work",
-		"Spring (current)",
-		"still has unfinished work or decisions that go on; close it on its close page first",
-		"Replace invoicing (INIT-12): 2 decisions go on",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("releases activate lacks %q:\n%s", want, text)
-		}
-	}
-	for _, never := range []string{"body text 7731", "body text 7732", "482913"} {
-		if strings.Contains(text, never) {
-			t.Errorf("releases activate printed %q:\n%s", never, text)
-		}
-	}
 }
 
 func TestRoadmapVerify(t *testing.T) {
@@ -798,7 +754,7 @@ func TestRoadmapVerify(t *testing.T) {
 // Epic names none (guard).
 const h3RoadmapEpicsReply = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"PAY","name":"Payments"}],
-"releases":[{"id":7,"name":"Spring","status":"active","initiatives":[
+"releases":[{"id":7,"name":"Spring","status":"open","initiatives":[
   {"id":"11111111-1111-4111-8111-111111111111","text":"Card wallet","horizon":"now","context":"PAY","new_context":false,"work_kind":"new_work","release_id":7,"epic_ids":[10,2]},
   {"id":"33333333-3333-4333-8333-333333333333","text":"Gift cards","horizon":"now","context":"PAY","new_context":false,"work_kind":"new_work","release_id":7,"epic_ids":[2]}]}],
 "no_release":{"now":[],"next":[
@@ -1008,7 +964,7 @@ func TestRoadmapDetailSummaryProgress(t *testing.T) {
 
 // SR-5327-0: older Core understands readiness=true and ignores detail.
 func TestRoadmapDetailLegacyServer(t *testing.T) {
-	const response = `{"data":{"releases":[{"id":42,"status":"active","release_type":"modernization","legacy_system_id":4}]}}`
+	const response = `{"data":{"releases":[{"id":42,"status":"open","release_type":"modernization","legacy_system_id":4}]}}`
 	server, seen := roadmapServer(t, http.StatusOK, response)
 	cobraWorkspace(t, server, 1)
 	if _, err := runRoot(t, "roadmap", "show", "--detail", "readiness", "--json"); err != nil || len(*seen) != 1 || (*seen)[0].query != "readiness=true" {
@@ -1058,9 +1014,9 @@ func TestRoadmapUsesEmbeddedCloseReadiness(t *testing.T) {
 // SR-5327-0, da1f1c46: report Release detail errors without retrying a failed lookup.
 func TestRoadmapShowsScopedReadinessFailures(t *testing.T) {
 	const response = `{"data":{"releases":[
-		{"id":42,"name":"Spring","status":"active","open":true,"release_type":"modernization","legacy_system_id":4,
+		{"id":42,"name":"Spring","status":"open","open":true,"release_type":"modernization","legacy_system_id":4,
 		 "readiness_error":{"code":"readiness_unavailable"},"close_readiness":{"can_close":true}},
-		{"id":43,"name":"Summer","status":"planned","open":true,"release_type":"modernization","legacy_system_id":4,
+		{"id":43,"name":"Summer","status":"open","open":true,"release_type":"modernization","legacy_system_id":4,
 		 "modernization":{"standing":{}},"close_readiness_error":{"code":"close_readiness_unavailable"}},
 		{"id":44,"name":"Autumn","status":"closed","open":false,"release_type":"modernization","legacy_system_id":4,
 		 "readiness_error":{"code":"readiness_unavailable"}}
@@ -1080,6 +1036,14 @@ func TestRoadmapShowsScopedReadinessFailures(t *testing.T) {
 		}
 	}
 	requireOneRoadmapRequest(t, seen, http.MethodGet, "/api/v1/systems/1/roadmap")
+}
+
+// Epic 599, ef981fad
+func TestRoadmapReadyToBuild(t *testing.T) {
+	words := roadmapWaitingWords(map[string]any{"step": "ready_to_build", "title": "Checkout", "turn": "team"})
+	if !strings.Contains(words, "Ready to build") || strings.Contains(words, "ready_to_build") {
+		t.Fatal(words)
+	}
 }
 
 // TestCase 0adba537-dd44-4ef2-865e-81017d0c9e8a (SR-5508, criterion 9203c378):

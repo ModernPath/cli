@@ -183,7 +183,7 @@ command fails and prints nothing.`}
 		return writeRecord(cmd, selected)
 	}
 	create := &cobra.Command{Use: "create", Short: "Create an Epic from a JSON object", Args: cobra.NoArgs,
-		Long: `Create an Epic directly in the bound System. Input example: {"title":"Account access","description":"Allow users to sign in","scope":"Sign-in flow","non_goals":"Account recovery"}. Pass --file=- to read standard input. The command returns an identity receipt and does not select an active Epic.
+		Long: `Create a Draft Epic directly in the bound System. Input example: {"title":"Account access","description":"Allow users to sign in","scope":"Sign-in flow","non_goals":"Account recovery"}. Pass --file=- to read standard input. The command returns an identity receipt and does not select an active Epic.
 
 The file may name an Initiative of the Roadmap by its id as line_id (a
 string), beside release_id: the server links the Epic to that Initiative and
@@ -263,9 +263,9 @@ system_id, process_status, plan, ...) is refused with 422 unsupported Epic
 fields and nothing is written. Only supplied fields change; every accepted
 edit is audited with the previous and new values (epics plan history).
 Existing server validation and release/lifecycle rules apply. The server
-rejects content edits while the Epic is IN_PROGRESS or IN_REVIEW, and accepts
+rejects content edits while the Epic is READY_FOR_IMPLEMENTATION, IN_PROGRESS or IN_REVIEW, and accepts
 outcome_source, impact_assessment and shared_context only while the Epic is
-PROPOSED. impact_assessment is written whole: findings receive ids when
+Draft (DRAFT), Proposed (PROPOSED) or In planning (IN_PLANNING). impact_assessment is written whole: findings receive ids when
 missing and contain only target references, description and proposed_action.
 An empty items list or null clears it; unsupported fields or invalid findings
 make the server refuse the edit, naming the item (items[i]) and the field. shared_context is the whole version-1 object, the only accepted

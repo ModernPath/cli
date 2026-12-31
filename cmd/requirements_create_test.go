@@ -12,8 +12,9 @@ import (
 	"testing"
 )
 
+// Epic 599, 609223cf
 func TestRequirementCreatePostsBoundNativeContentAndReturnsPlanIdentity(t *testing.T) {
-	for _, kind := range []string{"user", "system"} {
+	for kind, state := range map[string]string{"user": "DRAFT", "system": "PROPOSED"} {
 		t.Run(kind, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != "POST" || r.URL.Path != "/api/compliance/"+kind+"-requirements" {
@@ -27,7 +28,7 @@ func TestRequirementCreatePostsBoundNativeContentAndReturnsPlanIdentity(t *testi
 					t.Errorf("payload = %#v", payload)
 				}
 				w.WriteHeader(http.StatusCreated)
-				fmt.Fprintf(w, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":%q,"display_ref":"UR-1-0","system_id":4,"title":"New behavior","work_status":"PROPOSED","revision":0,"description":"Large content omitted from receipt"}}`, kind+"_requirement")
+				fmt.Fprintf(w, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":%q,"display_ref":"UR-1-0","system_id":4,"title":"New behavior","work_status":%q,"revision":0,"description":"Large content omitted from receipt"}}`, kind+"_requirement", state)
 			}))
 			defer server.Close()
 			input := `{"title":"New behavior","description":"Requested outcome"}`
@@ -51,7 +52,7 @@ func TestRequirementCreatePostsBoundNativeContentAndReturnsPlanIdentity(t *testi
 				t.Fatal(err)
 			}
 			assertJSONKeys(t, receipt, []string{"display_ref", "id", "requirement_kind", "revision", "system_id", "title", "work_status"})
-			if !strings.Contains(out.String(), "11111111-1111-4111-8111-111111111111") || !strings.Contains(out.String(), kind+"_requirement") {
+			if !strings.Contains(out.String(), "11111111-1111-4111-8111-111111111111") || !strings.Contains(out.String(), kind+"_requirement") || !strings.Contains(out.String(), state) {
 				t.Fatalf("missing plan identity: %s", out.String())
 			}
 		})
@@ -91,6 +92,8 @@ func TestRequirementCreateReportsRefusalsAndRejectsUnscopedReceipts(t *testing.T
 		{"refusal", 422, `{"errors":{"title":["is invalid"]}}`, "requirement creation refused"},
 		{"foreign", 201, `{"data":{"system_id":99}}`, "different System"},
 		{"missing identity", 201, `{"data":{"system_id":4}}`, "identity"},
+		{"wrong state", 201, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"user_requirement","display_ref":"UR-3-0","system_id":4,"title":"New","work_status":"IN_PLANNING","revision":0}}`, "initial state"},
+		{"published", 201, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"user_requirement","display_ref":"UR-3-1","system_id":4,"title":"New","work_status":"DRAFT","revision":1}}`, "initial state"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

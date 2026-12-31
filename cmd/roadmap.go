@@ -136,11 +136,11 @@ one person who holds its requirements in progress, else The team.
 Before those lines, an Initiative that replaces part of the legacy system and
 is not done has a line for the agreement of Now: with a proposed Epic, under
 any Release, while the approval gate would refuse that Epic for the agreement;
-with no Epic yet, in Now under a planned or active Modernization Release,
+with no Epic yet, in Now under an open Modernization Release,
 while it is not in the latest agreement or, since it, its context, kind of
 work or decisions changed or its own or its Release's planning context changed
 or was opened. It also has a line for its undecided legacy requirements, with
-a context under a planned or active Modernization Release, while it has no
+a context under an open Modernization Release, while it has no
 Epic yet or the agreement line shows; that line comes first. They print as
 "Waits for 6 legacy requirements undecided: Decide them on the Selection tab,
 The team" and "Waits for the agreement of Now: Not agreed yet, <name>
@@ -164,7 +164,7 @@ test needed: a spec changed after the sign-off, the turn of A person on the
 team, or Waits for the requirements that modernize its kept and changed
 requirements, the turn of The team; an open difference's step is Open
 difference: fix it or accept it by name, or Defect: waits for a fix for one
-recorded as a defect, the turn of The team. Under a planned or active Release
+recorded as a defect, the turn of The team. Under an open Release
 the acceptance line of a person's turn ends with "<name> (acceptance tester)"
 in place of A person on the team while the Initiative names its acceptance
 tester; --json carries acceptance_tester. roadmap proof prints the same lines
@@ -251,7 +251,7 @@ the way the Heartbeat counts them:
   been captured in this Release yet."
 For a Release whose legacy system was deleted the block is one sentence:
 "The legacy system was deleted, so its readiness can no longer be read."
-Under each planned or active Modernization Release with a Readiness block,
+Under each open Modernization Release with a Readiness block,
 --readiness prints whether it can close using the Roadmap response. Only
 older servers require GET /api/compliance/releases/<id>/close-readiness.
 A failed lookup is reported under the affected Release. For a Release that
@@ -359,7 +359,7 @@ ones. Each operation takes these fields besides "op":
   set_selection: line_id, line_ref, rows, clear
   link_epic: line_id, epic_id
 
-create_release creates a planned Release, through the create of the web app's
+create_release creates an open Release, through the create of the web app's
 New release; later operations name it by its "ref" in "release_ref".
 "release_type" is "delivery" or "modernization" (delivery when left out).
 "legacy_system_id" names the System a Modernization Release replaces: the
@@ -931,7 +931,7 @@ func writeRoadmap(cmd *cobra.Command, data map[string]any, readiness bool,
 		if !ok {
 			continue
 		}
-		fmt.Fprintf(out, "\nRelease %s (%s%s)\n", str(release, "name"), orDash(str(release, "status")), roadmapTarget(release))
+		fmt.Fprintf(out, "\nRelease %s (%s%s)\n", str(release, "name"), orDash(str(release, "delivery_state")), roadmapTarget(release))
 		writeRoadmapModernization(cmd, release, "  ")
 		if readiness && writeRoadmapReadiness(cmd, release, "  ") && roadmapOpen(release) {
 			writeRoadmapCanClose(cmd, release, closeReadiness, "  ")
@@ -1163,13 +1163,14 @@ func writeRoadmapReadiness(cmd *cobra.Command, release map[string]any, indent st
 	return true
 }
 
-// roadmapOpen is whether the Release is planned or active.
+// SR 57cd29a3
+func isOpenReleaseStatus(status string) bool { return status == "open" }
+
 func roadmapOpen(release map[string]any) bool {
 	if open, ok := release["open"].(bool); ok {
 		return open
 	}
-	status := str(release, "status")
-	return status == "planned" || status == "active"
+	return isOpenReleaseStatus(str(release, "status"))
 }
 
 // writeRoadmapCanClose prints, after a Release's Readiness block, whether it
@@ -1520,9 +1521,10 @@ func roadmapJoinWords(names []string) string {
 // roadmapSteps and roadmapTurns are the Initiative page's words for the step
 // and turn codes of waiting_for (Epic 326, A3).
 var roadmapSteps = map[string]string{
-	"blocked":    "Blocked",
-	"not_shaped": "Not shaped into work yet",
-	"building":   "Being built",
+	"blocked":        "Blocked",
+	"not_shaped":     "Not shaped into work yet",
+	"building":       "Being built",
+	"ready_to_build": "Ready to build",
 	// Epic 546: a proposed Epic whose plan cannot go to the Entry gate's check yet.
 	"plan_being_prepared": "Plan being prepared",
 	// Small change of 2 Dec 2026: the Entry gate's constraint review holds the plan.
@@ -1627,9 +1629,9 @@ func roadmapWaitingWordsFor(item map[string]any, tester string) string {
 }
 
 // roadmapTester is the name of an Initiative's acceptance tester while it is
-// shown under a planned or active Release (Epic 546), else "".
+// shown under an open Release (Epic 546), else "".
 func roadmapTester(m map[string]any, releaseStatus string) string {
-	if releaseStatus != "planned" && releaseStatus != "active" {
+	if !isOpenReleaseStatus(releaseStatus) {
 		return ""
 	}
 	tester, _ := m["acceptance_tester"].(map[string]any)
@@ -1812,7 +1814,7 @@ func writeRoadmapDone(cmd *cobra.Command, m map[string]any, indent, releaseStatu
 // writeRoadmapWaits prints one line per item of an Initiative's waiting_for,
 // after one line per item of its planning_waits (Epic 471, H5b). Epic 546:
 // roadmap show and roadmap proof print the waits through it, and under a
-// planned or active Release (releaseStatus) the acceptance line names the
+// open Release (releaseStatus) the acceptance line names the
 // Initiative's acceptance tester while the tester has a name.
 func writeRoadmapWaits(out io.Writer, m map[string]any, indent, releaseStatus string) {
 	tester := roadmapTester(m, releaseStatus)

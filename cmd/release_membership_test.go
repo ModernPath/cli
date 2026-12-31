@@ -167,7 +167,7 @@ func legacyMembershipReceipt() map[string]any {
 	}
 }
 func listMembershipReleases(w http.ResponseWriter) {
-	fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"slug":"current","status":"active","is_base":false},{"id":2,"system_id":4,"slug":"next","status":"planned","is_base":false}]}}`)
+	fmt.Fprint(w, `{"data":{"items":[{"id":1,"system_id":4,"slug":"current","status":"open","is_base":false},{"id":2,"system_id":4,"slug":"next","status":"open","is_base":false}]}}`)
 }
 func runMembership(t *testing.T, s *httptest.Server, args ...string) (string, error) {
 	t.Helper()
@@ -532,7 +532,7 @@ func TestReleaseRequirementAmbiguousNumericTargetRequiresExplicitSelection(t *te
 			posts := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "GET" {
-					fmt.Fprint(w, `{"data":{"items":[{"id":2,"system_id":4,"slug":"next","status":"planned","is_base":false},{"id":3,"system_id":4,"slug":"2","status":"planned","is_base":false}]}}`)
+					fmt.Fprint(w, `{"data":{"items":[{"id":2,"system_id":4,"slug":"next","status":"open","is_base":false},{"id":3,"system_id":4,"slug":"2","status":"open","is_base":false}]}}`)
 					return
 				}
 				posts++
@@ -694,5 +694,25 @@ func TestMembershipFailure404NamesTheSystemAndTheBindingHint(t *testing.T) {
 				t.Fatalf("error =\n  %q\nwant\n  %q", err.Error(), want)
 			}
 		})
+	}
+}
+
+// SR-5310. A retired operation never produces a receipt.
+func TestMembershipMoveRemoved(t *testing.T) {
+	const refusal = "A requirement moves with its Epic. Move the Epic."
+	posts := 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			listMembershipReleases(w)
+			return
+		}
+		posts++
+		w.WriteHeader(http.StatusGone)
+		json.NewEncoder(w).Encode(map[string]any{"error": "requirement_release_move_removed", "message": refusal})
+	}))
+	defer s.Close()
+	out, err := runMembership(t, s, "move-requirements", "next", "--file", membershipInput(t, map[string]any{"requirements": membershipSelection()}), "--json")
+	if err == nil || !strings.Contains(err.Error(), refusal) || posts != 1 || strings.Contains(out, "receipt") {
+		t.Fatalf("posts=%d output=%q error=%v", posts, out, err)
 	}
 }

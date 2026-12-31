@@ -35,6 +35,7 @@ func TestRequirementUpdateRejectsNonObjectWithPlainError(t *testing.T) {
 	}
 }
 
+// Epic 599, ef981fad
 func TestRequirementUpdateSendsPartialContentInOneRequest(t *testing.T) {
 	for _, target := range []string{"11111111-1111-4111-8111-111111111111", "SR-3-0", "sr-3-0", "UR-3-0"} {
 		t.Run(target, func(t *testing.T) {
@@ -42,6 +43,7 @@ func TestRequirementUpdateSendsPartialContentInOneRequest(t *testing.T) {
 			if strings.HasPrefix(target, "UR-") {
 				kind, ref = "user", "UR-3-0"
 			}
+			state := map[string]string{"11111111-1111-4111-8111-111111111111": "PROPOSED", "SR-3-0": "DRAFT", "sr-3-0": "IN_PLANNING", "UR-3-0": "READY_FOR_IMPLEMENTATION"}[target]
 			requests := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests++
@@ -53,7 +55,7 @@ func TestRequirementUpdateSendsPartialContentInOneRequest(t *testing.T) {
 				if payload["description"] != "Clarified" || len(payload) != 1 {
 					t.Errorf("payload = %#v", payload)
 				}
-				fmt.Fprintf(w, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":%q,"display_ref":%q,"system_id":4,"title":"Existing title","work_status":"PROPOSED","revision":0,"result":"updated"}}`, kind+"_requirement", ref)
+				fmt.Fprintf(w, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":%q,"display_ref":%q,"system_id":4,"title":"Existing title","work_status":%q,"revision":0,"result":"updated"}}`, kind+"_requirement", ref, state)
 			}))
 			defer server.Close()
 			command := newRequirementUpdateCommand(func() (*cliEnv, error) { return nativeCLIEnv(t, server, 4), nil })
@@ -124,7 +126,8 @@ func TestRequirementUpdateValidatesContentBeforeLoadingWorkspace(t *testing.T) {
 	}
 }
 
-func TestRequirementUpdateStandaloneStartForwardsOnlyStateAndReviewedReleaseChoice(t *testing.T) {
+// SR-4698. Standalone work has no Release placement.
+func TestRequirementUpdateStandaloneStartForwardsOnlyState(t *testing.T) {
 	choice := `{"action":"keep","target_release_id":8,"requirements":[{"kind":"system_requirement","id":"11111111-1111-4111-8111-111111111111","expected_release_id":7}]}`
 	choicePath := filepath.Join(t.TempDir(), "choice.json")
 	if err := os.WriteFile(choicePath, []byte(choice), 0600); err != nil {
@@ -133,7 +136,7 @@ func TestRequirementUpdateStandaloneStartForwardsOnlyStateAndReviewedReleaseChoi
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var got map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&got)
-		if len(got) != 2 || got["work_status"] != "IN_PROGRESS" || got["release_choice"] == nil {
+		if len(got) != 1 || got["work_status"] != "IN_PROGRESS" {
 			t.Errorf("payload = %#v", got)
 		}
 		fmt.Fprint(w, `{"data":{"id":"11111111-1111-4111-8111-111111111111","requirement_kind":"system_requirement","display_ref":"SR-3-0","system_id":4,"title":"Draft","work_status":"IN_PROGRESS","revision":0,"result":"updated"}}`)
@@ -158,7 +161,7 @@ func TestRequirementUpdateRejectsMixedOrUnsupportedLifecycleStart(t *testing.T) 
 	}
 }
 
-func TestRequirementUpdateStartRefusalRendersReleaseChoicePrompt(t *testing.T) {
+func TestRequirementUpdateStartRefusalExplainsOlderServer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
 		fmt.Fprint(w, `{"error":"release_choice_required","release_choice":{"target_release":{"id":8,"name":"Active"},"requirements":[{"id":"11111111-1111-4111-8111-111111111111","display_ref":"SR-3-0","release_id":null,"release_name":"Base","move_required":true}]}}`)
@@ -168,7 +171,7 @@ func TestRequirementUpdateStartRefusalRendersReleaseChoicePrompt(t *testing.T) {
 	command.SetArgs([]string{"SR-3-0", "--file", "-"})
 	command.SetIn(strings.NewReader(`{"work_status":"IN_PROGRESS"}`))
 	err := command.Execute()
-	if err == nil || !strings.Contains(err.Error(), "mandatory move") || !strings.Contains(err.Error(), "--release-choice") {
+	if err == nil || !strings.Contains(err.Error(), "older server") || strings.Contains(err.Error(), "--release-choice") {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -471,6 +474,17 @@ func TestRequirementsUpdateAddModeRefusalsAndHelp(t *testing.T) {
 		if !strings.Contains(normalized, want) {
 			t.Errorf("requirements update --help does not say %q", want)
 		}
+	}
+}
+
+// SR-4698. Old invocations parse but the removed decision is absent from help.
+func TestReleaseChoiceFlagHidden(t *testing.T) {
+	c := newRequirementUpdateCommand(nil)
+	if flag := c.Flags().Lookup("release-choice"); flag == nil || !flag.Hidden {
+		t.Fatal("expected a hidden compatibility flag")
+	}
+	if strings.Contains(c.Long, "--release-choice") {
+		t.Fatal(c.Long)
 	}
 }
 

@@ -11,8 +11,8 @@ var h5bPlanningPhrases = []string{
 	"planning_waits",
 	"before those lines, an Initiative that replaces part of the legacy system and is not done has a line for the agreement of Now",
 	"with a proposed Epic, under any Release, while the approval gate would refuse that Epic for the agreement",
-	"with no Epic yet, in Now under a planned or active Modernization Release, while it is not in the latest agreement or, since it, its context, kind of work or decisions changed or its own or its Release's planning context changed or was opened",
-	"a line for its undecided legacy requirements, with a context under a planned or active Modernization Release, while it has no Epic yet or the agreement line shows",
+	"with no Epic yet, in Now under an open Modernization Release, while it is not in the latest agreement or, since it, its context, kind of work or decisions changed or its own or its Release's planning context changed or was opened",
+	"a line for its undecided legacy requirements, with a context under an open Modernization Release, while it has no Epic yet or the agreement line shows",
 	"its acceptance line appears only once a linked item's own status is in progress, in review or done",
 }
 

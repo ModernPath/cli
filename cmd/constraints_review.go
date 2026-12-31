@@ -51,7 +51,9 @@ const constraintRequirementFlagHelp = "one requirement of the plan instead of th
 // newConstraintReviewCommand is `constraints review` with record and show.
 func newConstraintReviewCommand(load func() (*cliEnv, error)) *cobra.Command {
 	review := &cobra.Command{Use: "review", Short: "Record and show the constraint review of an Epic plan",
-		Long: `A constraint review is the agent's judgement of an Epic plan's requirements against
+		Long: epicDraftHelp + `
+
+A constraint review is the agent's judgement of an Epic plan's requirements against
 the System's Active Engineering Constraints: for each requirement the links it proposes
 (constraint, reason, evidence kind) and the constraints it judged, and the gaps. It is
 recorded after the plan save and before the independent review, writes no trace, and
@@ -59,7 +61,7 @@ supersedes the Epic's earlier unapproved review. A requirement's link state is N
 reviewed, Review proposed, Approved on <date> by <person>, or Outdated with its cause
 (text changed, EC-<n> accepted or EC-<n> revised since approval); the person approves it
 with 'constraints link approve'. While the System has an Active constraint, the
-plan-ready gate holds a PROPOSED Epic whose requirement has no approved and current
+plan-ready gate holds an Epic in planning whose requirement has no approved and current
 link state (blocker constraint_review).`}
 
 	record := &cobra.Command{Use: "record <epic-id>", Short: "Record a constraint review of the Epic's plan from a JSON file", Args: cobra.ExactArgs(1),

@@ -147,8 +147,8 @@ func resolveMembershipTarget(env *cliEnv, requested, by string) (map[string]any,
 }
 
 func newReleaseRequirementMove(load func() (*cliEnv, error)) *cobra.Command {
-	c := &cobra.Command{Use: "move-requirements <id|slug>", Short: "Preview or apply an exact requirement selection to an open delivery release", Args: cobra.ExactArgs(1),
-		Long: "Move selected user and system requirements between open releases, or initially assign requirements with no release or in Base. Defaults to a write-free preview. Save --json output, review it, then pass that same file with --apply. Content, lifecycle and evidence freshness are preserved. A requirement that an in-place Epic took moves only with that Epic while the Epic is in its Release: the request is refused, naming the requirement and the Epic. A failed request is never retried automatically."}
+	c := &cobra.Command{Use: "move-requirements <id|slug>", Short: "Report the server response to a legacy requirement move", Args: cobra.ExactArgs(1),
+		Long: "A requirement moves with its Epic. Move the Epic. Current servers refuse both preview and apply. Older servers may still apply a reviewed move."}
 	c.Flags().String("file", "", "Selection JSON file, or - for stdin; --apply requires reviewed preview output")
 	c.Flags().String("by", "auto", "Select by auto, id, or exact slug")
 	c.Flags().Bool("apply", false, "Apply the exact reviewed preview instead of previewing")
@@ -163,7 +163,7 @@ func newReleaseRequirementMove(load func() (*cliEnv, error)) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if target["is_base"] == true || (target["status"] != "planned" && target["status"] != "active") {
+		if target["is_base"] == true || !isOpenReleaseStatus(str(target, "status")) {
 			return fmt.Errorf("target must be an open delivery release, not Base")
 		}
 		id, _ := numberAsInt(target["id"])
@@ -363,6 +363,11 @@ func membershipFailure(status int, body map[string]any) error {
 		code = str(errVal, "code")
 	}
 	switch code {
+	case "requirement_release_move_removed": // SR-5310
+		if message := str(body, "message"); message != "" {
+			return errors.New(message)
+		}
+		return errors.New("A requirement moves with its Epic. Move the Epic.")
 	case "invalid_association_version", "invalid_expected_source", "invalid_destination_initiative", "requirement_destination_changed":
 		return fmt.Errorf("requirement membership refused (HTTP %d): %s. Upgrade the CLI and preview the move again", status, code)
 	case "not_found", "system_not_found", "forbidden", "no_creator", "items_required", "too_many_items", "duplicate_items", "invalid_item", "invalid_release_id", "expected_release_required", "release_not_open", "requirement_source_changed", "requirement_source_ambiguous":

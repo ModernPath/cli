@@ -25,7 +25,7 @@ import (
 const roadmapPlanningContextReply = `{"data":{"system_id":1,"plan_state":"agreed",
 "contexts":[{"code":"PAY","name":"Payments"}],
 "releases":[
- {"id":7,"name":"Spring","status":"active",
+ {"id":7,"name":"Spring","status":"open",
   "planning_context":{"version":1,"accepted_context_revision":0,
    "decisions":[{"statement":"Card data stays with the payment provider","rationale":"PCI scope"}],
    "assumptions":[{"statement":"The provider's sandbox is available"}],
@@ -37,7 +37,7 @@ const roadmapPlanningContextReply = `{"data":{"system_id":1,"plan_state":"agreed
      "decisions":[{"statement":"One wallet per customer"}],
      "assumptions":[],"open_questions":[],
      "references":[{"kind":"file","target_ref":"file:v2:repo:3:system:1:path:docs/wallet.md"}]}}]},
- {"id":8,"name":"Summer","status":"planned","planning_context":{},"initiatives":[]}],
+ {"id":8,"name":"Summer","status":"open","planning_context":{},"initiatives":[]}],
 "no_release":{"now":[],"next":[
   {"id":"22222222-2222-4222-8222-222222222222","text":"Points for every order","horizon":"next","context":"Loyalty","new_context":true,"work_kind":"new_work","release_id":null,"epic_ids":[],
    "planning_context":{"version":1,"accepted_context_revision":0,"decisions":[],

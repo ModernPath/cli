@@ -19,7 +19,9 @@ func newRequirementObsoleteCommand(load func() (*cliEnv, error)) *cobra.Command 
 		Use:   "obsolete [<uuid>]",
 		Short: "Obsolete unpublished, unowned requirements",
 		Args:  cobra.MaximumNArgs(1),
-		Long: `Mark a PROPOSED, BLOCKED, or DEFERRED requirement obsolete. The server records the authenticated actor and reason, and rejects active Epic ownership or published requirements.
+		Long: epicDraftHelp + `
+
+Mark a DRAFT, PROPOSED, IN_PLANNING, BLOCKED, or DEFERRED requirement obsolete. The server records the authenticated actor and reason, and rejects active Epic ownership or published requirements.
 
 A published requirement is retired through an Epic plan's ` + "`retire`" + ` entry instead, confirmed by an authorized workspace member (Confirm removal on Your move, or epics gates confirm-removal). Completion publishes it as an OBSOLETE version.
 
