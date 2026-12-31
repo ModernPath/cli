@@ -508,3 +508,11 @@ func TestConstraintsReviewShowPrintsEachLinksMark_66d161d2_6512b8a0(t *testing.T
 		t.Fatalf("--json must pass each link's evidence through as served: %s", out)
 	}
 }
+
+// SR-2614 TestCase 93bf6e92-5c35-4b49-95f4-a67fca9089e0
+func TestLinkReviewIsOptional(t *testing.T) {
+	out, err := runRoot(t, "constraints", "review", "--help")
+	if err != nil || !strings.Contains(out, "only on request") || strings.Contains(out, "blocker constraint_review") {
+		t.Fatalf("unexpected link review guidance: %v %s", err, out)
+	}
+}

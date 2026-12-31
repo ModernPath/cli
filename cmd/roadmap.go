@@ -124,13 +124,8 @@ being prepared, the turn of The team, until its plan can go to the Entry
 gate's check: its current planning cycle holds a plan review, an answer to
 each decision the plan names and a confirmation of each removal, and no
 requirement the plan holds or retires is owned by an Epic or, when it retires
-it, in progress or in review. From then on, while the System or its Workspace
-has an Active Engineering Constraint, it reads Constraint review not recorded
-yet, the turn of The team, until a constraint review covers each of its
-requirements. It then reads Link states waiting for approval, the turn of A
-person on the team, until each requirement's link state is approved and
-current. After
-that it reads Plan waiting for approval, the turn of A person on the team. When
+it, in progress or in review. It then reads
+Plan waiting for approval, the turn of A person on the team. When
 one person holds its requirements, the line names that person in place of the
 turn: that person approves the plan, or a member who first takes the
 requirement over. An Epic in progress reads Being built, with the name of the
@@ -1532,7 +1527,7 @@ var roadmapSteps = map[string]string{
 	"no_epic":        "No Epic yet",
 	// Epic 546: a proposed Epic whose plan cannot go to the Entry gate's check yet.
 	"plan_being_prepared": "Plan being prepared",
-	// Small change of 2 Dec 2026: the Entry gate's constraint review holds the plan.
+	// Older servers can still return link-review waits.
 	"constraint_review_not_recorded": "Constraint review not recorded yet",
 	"link_states_waiting":            "Link states waiting for approval",
 	"plan_approval":                  "Plan waiting for approval",

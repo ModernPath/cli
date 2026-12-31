@@ -47,7 +47,7 @@ func newRulebooksCommand(load func() (*cliEnv, error)) *cobra.Command {
 		Long: `A Rulebook is a customer-named, ordered list of Engineering Constraints of the System
 or of the Workspace, for reading: it groups the rules on the Constraints face and in
 'constraints list', nothing more. A rule sits in at most one Rulebook, keeps its
-EC-<number> ref, and the constraint review, the link state, the gate and the review
+EC-<number> ref, and the constraint review, the link state and the review
 bundle never read a Rulebook. A rule filed in none is "Not in a Rulebook".
 A System Rulebook holds the System's own rules; a Workspace Rulebook (--workspace,
 system_id null, scope workspace) holds Workspace constraints and System rules alike,

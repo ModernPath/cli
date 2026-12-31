@@ -1,6 +1,6 @@
 ---
 name: rdd-epic-plan
-description: Discover existing context and codebase documentation, design and save a reviewable Epic implementation plan, run constraint and independent plan reviews, obtain human implementation approval, and handle revisions, retirements, and return to planning.
+description: Discover existing context and codebase documentation, design and save a reviewable Epic implementation plan, offer constraint linking on request, run independent plan review, obtain human implementation approval, and handle revisions, retirements, and return to planning.
 ---
 
 # Plan an Epic and obtain implementation approval
@@ -68,7 +68,7 @@ For discovery, run `modernpath requirements list --without-epic`. Add each relev
    - verify every criterion covers its normal, boundary, empty, and failure cases deterministically (keeping any case/state tables in working notes, not the plan body), with canonical acceptance rules held in the criteria;
    - check the character count of the saved plan body plus added/changed criteria: above ~25,000 (or >15 criteria as a split signal), tell the human its size in the presentation (not in the plan body) and ask whether to split or keep whole as a declared decision.
 
-## Save plan, route records, and run constraint review
+## Save the plan and route records
 
 ### Impact assessment, deferred backlog items, and saving
 
@@ -78,11 +78,12 @@ For discovery, run `modernpath requirements list --without-epic`. Add each relev
    - Read each record the plan names as the home of deferred work or of a correction, and make it agree with the plan: it holds that work in words and does not propose what the plan withdrew.
 3. Save the plan through the CLI and read back exact saved content. Use the CLI to mark each backlog, gap, or tooling record the plan delivers as routed to the Epic (`ROUTED to <epic id>`, `disposition_ref: "USER:<date>:plan-save"`); the `backlog update` answer holds the routing and counts as its read-back (repeat when a later save adds one; read disposition from the server, never list delivered records in the plan body). Record answers to declared decisions and inspect read-only phase readiness to fix structural blockers before fetching the review bundle.
 
-### Owned requirements and constraint review
+### Owned requirements and optional constraint links
 
 1. When the plan changes a requirement that another Epic owns, request its first review only after that Epic's completion, unless the human chooses an earlier review. The implementation gate refuses the plan while the other Epic owns the requirement (`requirement_owned`).
    - After that completion, read the published requirement again and bring the plan's proposed content up to date before you request the review: this plan's completion publishes the requirement as the plan holds it, so a stale plan would undo the other Epic's changes to its fields and retire the criteria that Epic added.
-2. When the System or Workspace has Active Engineering Constraints, judge each plan requirement against each Active constraint, record proposals and gaps with `constraints review record <id> --file run.json`, show `constraints review show <id>` to the person, and ask the person to approve each requirement's link state with `constraints link approve <id> --file approve.json --reason "USER:<date>: ..."` before requesting independent cold review. Approval is the person's; a plan save changing requirement text outdates its link state, so do this last.
+2. When the System or Workspace has Active Engineering Constraints, check the plan against the current rules and cite the ones it touches before requesting independent cold review. Linking them to requirements is optional. During planning, edits and resaves, do not initiate a link review, suggest links, ask for approval or record empty approvals. Missing, proposed and outdated link states never block independent review or implementation approval.
+3. Review links only when the person explicitly asks. For a saved plan with Active constraints, record requested proposals and gaps with `constraints review record <id> --file run.json` and show `constraints review show <id>`. Only on the person's explicit approval, submit the requirements they chose with `constraints link approve <id> --file approve.json --reason "USER:<date>: ..."`. Include only those requirements and all links to keep for each. An empty list retires that requirement's links and requires a deliberate decision. A request to review links does not authorize approval.
 
 ## Independent plan review and revisions
 
@@ -105,7 +106,7 @@ For discovery, run `modernpath requirements list --without-epic`. Add each relev
 
 Check the selected Epic, exact saved plan and proposed requirement content, relevant human decisions, sources, outcome, scope, exclusions, change surface, requirement identities, criteria, and traces against authoritative product sources and actual code. Verify source claims by reading code (a Trace's existence does not establish support). For a review of the change, read what [review of the change](references/review-of-the-change.md) lists for each cause and apply this method to that text.
 
-- **Bundle constraints and link states:** Read the bundle's `engineering_constraints` (the System's and Workspace's Active Engineering Constraints: ref, revision, title, statement, rationale, and verification method) beside the planning contexts and hold the plan to them as written (the PR-review read belongs to `rdd-pr-review` and is outside this review). Read `link_states` beside `engineering_constraints` (one row per requirement with its link state — never_run, proposed, approved, outdated with causes — and approved links; an unapproved state is the `constraint_review` gate's to hold and is named as a note, not a finding). Cite a constraint finding as `EC-<number>` with the revision read and say what the plan does against it; a finding whose only ground is a constraint is recorded with severity `note` (information, not a verdict, and blocks no gate). Name any part the server omitted from the bundle (such as TestCase titles or planning contexts) once under limitations without raising a finding for its absence.
+- **Bundle constraints and link states:** Read the bundle's `engineering_constraints` (the System's and Workspace's Active Engineering Constraints: ref, revision, title, statement, rationale, and verification method) beside the planning contexts and hold the plan to them as written (the PR-review read belongs to `rdd-pr-review` and is outside this review). Read `link_states` beside `engineering_constraints` (one row per requirement with its link state — never_run, proposed, approved, outdated with causes — and approved links; link state alone warrants no finding, note or request for approval). Cite a constraint finding as `EC-<number>` with the revision read and say what the plan does against it; a finding whose only ground is a constraint is recorded with severity `note` (information, not a verdict, and blocks no gate). Name any part the server omitted from the bundle (such as TestCase titles or planning contexts) once under limitations without raising a finding for its absence.
 - **Evaluation order:** Sample citations rather than confirming every one mechanically, and focus in order on:
   1. **Specification completeness:** Are rules in criteria deterministic and unambiguous so two builders implement the same behavior? Do plan body, requirements, criteria, and `TestCase` titles align with human decisions and origin intent, and does every actor/system get the needed behavior?
   2. **System consequences:** Existing persisted state, downstream gate/lifecycle readers, existing helper/rule functions in code, naming/matching collisions, largest inputs, retry/dry-run/locks/audit, and backward/forward compatibility across versions or empty inputs.
@@ -143,7 +144,7 @@ In a review of the change, still list every criterion and obligation, because th
    - the backlog/gap/tooling records routed to the Epic (read from the server);
    - the plan's size when above ~25,000;
    - the assumptions in the Epic's own planning context (`shared_context`), each user-facing sentence needing human approval (such as UI or documentation wording) from its criterion or requirement field (these `shared_context` entries are Planning interpretations in the glossary);
-   - each requirement's link state (`constraints review show <id>`).
+   - on request, each requirement's link state from `constraints review show <id>` as information only.
 3. Group notes into `requirement text` (with code-checked proposed wording; do not offer to leave to the build a note that would change behavior, requirement content the plan would publish, or a file that other work reads or generates — such a note is not a build note, whatever its mark: put it to the human) and `build`.
    - Propose to the human only notes that cannot be left to the build. Do not propose an approval rule requiring zero notes.
    - If the 3-review cap is reached, do not offer or request a further review on your own; present the cap choices of [review of the change](references/review-of-the-change.md): approve as-is (recording human resolutions for open material findings), request one more revision with review, split the Epic, or reject. The cap stops the agent, not the person: a revision or review beyond the cap starts only on the person's word for this plan, recorded with its `USER:` source.

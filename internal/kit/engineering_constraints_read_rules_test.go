@@ -128,7 +128,7 @@ func TestInstalledProcessNamesTheLinkStates(t *testing.T) {
 	}
 }
 
-// TestCase d1deda34-3e7c-4c1d-9608-caba170b00bb
+// SR-2614 TestCase 93bf6e92-5c35-4b49-95f4-a67fca9089e0
 func TestInstalledSkillsPresentTheLinkStates(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Install(root); err != nil {
@@ -142,7 +142,7 @@ func TestInstalledSkillsPresentTheLinkStates(t *testing.T) {
 			constraintsReviewRecord,
 			constraintsReviewShow,
 			constraintsLinkApprove,
-			"before requesting independent cold review",
+			"only when the person explicitly asks",
 		}},
 		{"rdd-start", []string{
 			constraintsReviewShow,
@@ -169,9 +169,10 @@ func TestInstalledSkillsPresentTheLinkStates(t *testing.T) {
 			}
 		}
 		if skill.name == "rdd-epic-plan" {
-			record, review := strings.Index(text, constraintsReviewRecord), strings.Index(text, "run an independent read-only review")
-			if record < 0 || review < 0 || record > review {
-				t.Errorf("rdd-epic-plan must record the constraint review before independent review (positions %d, %d)", record, review)
+			for _, obsolete := range []string{"ask the person to approve each requirement's link state", "constraint_review gate's to hold"} {
+				if strings.Contains(text, obsolete) {
+					t.Errorf("installed planning skill still requires link approval: %s", obsolete)
+				}
 			}
 		}
 	}

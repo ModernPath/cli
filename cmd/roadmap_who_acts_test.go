@@ -1,18 +1,6 @@
 package cmd
 
-// Small change of 2 Dec 2026 (who acts next knows the constraint review and
-// the requirement lock), on Epic 546's requirement "roadmap show and roadmap
-// proof print what an Initiative waits for": roadmap show, with and without
-// --readiness, prints the two constraint review steps in the Initiative
-// page's words, names the person a waiting item carries in place of its
-// turn's words, and its help says so. A guard checks that
-// with --readiness the count of blockers counts the lines it prints, one per
-// blocker of the read, as the Release page and the close page count them.
-//
-// Before the change the command prints the codes constraint_review_not_recorded
-// and link_states_waiting, and "A person on the team" or "The team" where a
-// holder is named, so these assertions fail on the printed lines.
-
+// Keep rendering waits from older servers. Current help describes the ordinary approval step.
 import (
 	"regexp"
 	"strings"
@@ -99,11 +87,8 @@ func TestWhoActs_Guard_ReadinessCountsTheLinesItPrints(t *testing.T) {
 	}
 }
 
-// waSentences are what roadmap show's help says of the
-// two steps and of the person named.
 var waSentences = []*regexp.Regexp{
-	regexp.MustCompile(`Constraint\s+review\s+not\s+recorded\s+yet`),
-	regexp.MustCompile(`Link\s+states\s+waiting\s+for\s+approval`),
+	regexp.MustCompile(`Plan\s+waiting\s+for\s+approval`),
 	regexp.MustCompile(`names\s+that\s+person\s+in\s+place\s+of\s+the\s+turn`),
 	// Review note N6: any member may approve after taking the requirement over.
 	regexp.MustCompile(`a\s+member\s+who\s+first\s+takes\s+the\s+requirement\s+over`),
@@ -114,6 +99,9 @@ func TestWhoActs_HelpSaysTheStepsAndThePerson(t *testing.T) {
 	out, err := runRoot(t, "roadmap", "show", "--help")
 	if err != nil {
 		t.Fatalf("roadmap show --help: %v", err)
+	}
+	if regexp.MustCompile(`(?i)constraint\s+review\s+not|link\s+states\s+waiting`).MatchString(out) {
+		t.Error("roadmap help still assigns a constraint link task")
 	}
 	for _, sentence := range waSentences {
 		if !sentence.MatchString(out) {

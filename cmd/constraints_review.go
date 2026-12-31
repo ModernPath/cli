@@ -53,16 +53,14 @@ func newConstraintReviewCommand(load func() (*cliEnv, error)) *cobra.Command {
 	review := &cobra.Command{Use: "review", Short: "Record and show the constraint review of an Epic plan",
 		Long: epicDraftHelp + `
 
-A constraint review is the agent's judgement of an Epic plan's requirements against
-the System's Active Engineering Constraints: for each requirement the links it proposes
-(constraint, reason, evidence kind) and the constraints it judged, and the gaps. It is
-recorded after the plan save and before the independent review, writes no trace, and
-supersedes the Epic's earlier unapproved review. A requirement's link state is Never
-reviewed, Review proposed, Approved on <date> by <person>, or Outdated with its cause
-(text changed, EC-<n> accepted or EC-<n> revised since approval); the person approves it
-with 'constraints link approve'. While the System has an Active constraint, the
-plan-ready gate holds an Epic in planning whose requirement has no approved and current
-link state (blocker constraint_review).`}
+Review constraint links only on request. The review proposes links between
+requirements and Active Engineering Constraints of the System or its Workspace.
+It records reasons, evidence kinds and gaps without writing links. A new review
+supersedes the previous unapproved review.
+
+Link states are Never reviewed, Review proposed, Approved or Outdated.
+They never block planning or implementation approval. The person can use
+'constraints link approve' to approve selected requirements.`}
 
 	record := &cobra.Command{Use: "record <epic-id>", Short: "Record a constraint review of the Epic's plan from a JSON file", Args: cobra.ExactArgs(1),
 		Long: `Record the constraint review of the plan of Epic <epic-id> from a JSON object using
@@ -209,9 +207,9 @@ constraints' revisions and retires the links left out. The evidence behind an ap
 No evidence yet, is derived on read and nothing gates on it.`}
 
 	approve := &cobra.Command{Use: "approve <epic-id>", Short: "Approve each requirement's link state from a JSON file", Args: cobra.ExactArgs(1),
-		Long: `Approve the link states of the requirements of Epic <epic-id> from a JSON object using
+		Long: `Approve only the requirements listed in the JSON file for Epic <epic-id> using
 --file or --file - for stdin, in one write; with --requirement <ref> the one requirement
-of the plan, whose entry the file holds.
+of the plan, whose entry the file holds. Omitted requirements are unchanged.
 ` + constraintLinkFileHelp + `
 The decision is the person's: pass it as --reason "USER:<date>: ..."; the command refuses
 locally with '` + constraintReasonRefusal + `' when the flag is

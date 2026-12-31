@@ -36,7 +36,7 @@ func TestColdReviewSkillReadsAndCitesTheEngineeringConstraints(t *testing.T) {
 		"Active Engineering Constraints",
 		"constraints review record <id> --file run.json",
 		"constraints link approve <id> --file approve.json",
-		"before requesting independent cold review",
+		"link states never block independent review or implementation approval",
 	}
 	const asset = "assets/rdd/skills/rdd-epic-plan/SKILL.md"
 	requireBuildRecordPhrases(t, asset, buildRecordText(t, asset), phrases)

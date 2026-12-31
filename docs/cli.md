@@ -758,6 +758,14 @@ the answer and source references for scripts.
 
 ### Engineering Constraint review reads
 
+Linking a requirement to a constraint is optional. Ask for a review with
+`modernpath constraints review record` or read existing proposals with
+`modernpath constraints review show`. A person can approve selected
+requirements with `modernpath constraints link approve`. Include every link
+to keep for each submitted requirement. Omitting a requirement preserves it.
+An empty links list explicitly retires that requirement’s links.
+Missing or outdated approvals never hold up planning.
+
 `modernpath constraints review show 614 --filter-requirement SR-5326`
 selects one plan member. The review keeps the Epic totals and gaps.
 Deploy server support for Epic review filtering before using the flag.
@@ -1693,11 +1701,7 @@ and deferred ones last. An Epic in planning reads
 gate's check: its current planning cycle holds a plan review, an answer to
 each decision the plan names and a confirmation of each removal, and no
 requirement the plan holds or retires is owned by an Epic or, when it retires
-it, in progress or in review. From then on, while the System or its Workspace
-has an Active Engineering Constraint, it reads `Constraint review not
-recorded yet`, the team's turn, until a constraint review covers each of its
-requirements. It then reads `Link states waiting for approval`, a person's
-turn, until each requirement's link state is approved and current. After that
+it, in progress or in review. After that
 it reads `Plan waiting for approval`, a person's turn. When one person holds
 its requirements, the line names that person in place of the turn: that
 person approves the plan, or a member who first takes the requirement over.

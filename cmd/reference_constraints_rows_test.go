@@ -48,8 +48,7 @@ func TestCLIReferencePhaseMapNamesTheConstraintReviewCommands(t *testing.T) {
 		{"| Epic plan, review and approval |", "`constraints link approve <id> --file approve.json --reason \"USER:<date>: ...\"`"},
 		{"| Epic plan, review and approval |", "link state"},
 		{"| Epic plan, review and approval |", "`link_states`"},
-		{"| Epic plan, review and approval |", "`constraint_review`"},
-		{"| Epic plan, review and approval |", "`constraints link approve`"},
+		{"| Epic plan, review and approval |", "only on request"},
 		{"| Epic completion |", "`constraints review show <id>`"},
 		{"| Epic completion |", "link state"},
 		{"| Constraints |", "`constraints review record <epic-id> --file run.json"},
@@ -73,8 +72,8 @@ func TestCLIReferencePhaseMapNamesTheConstraintReviewCommands(t *testing.T) {
 	if row := glossaryRow(t, loop, "human_decision_required"); !strings.Contains(row, "`constraints link approve`") {
 		t.Errorf("the human_decision_required row does not name link approve: %s", row)
 	}
-	if row := glossaryRow(t, loop, "constraint_review"); !strings.Contains(row, "gate") || !strings.Contains(row, "`constraints link approve") {
-		t.Errorf("the constraint_review gate row does not name the approval that clears it: %s", row)
+	if row := glossaryRow(t, loop, "constraint_review"); !strings.Contains(row, "older server") || !strings.Contains(row, "optional") {
+		t.Errorf("legacy constraint_review guidance is misleading: %s", row)
 	}
 }
 
