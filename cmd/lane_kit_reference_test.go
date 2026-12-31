@@ -75,6 +75,7 @@ func TestReferenceProofSetRow(t *testing.T) {
 		"proof-set delete", "proof-set delete --dry-run", "record", "record --dry-run", "baseline", "baseline --dry-run",
 		"baseline --words", "baseline --digest", "proof", "proof --step", "proof --save-to", "proof --all",
 		"except", "except --dry-run", "golden", "golden --dry-run",
+		"proof --files", "remove-files", "remove-files --dry-run",
 	} {
 		if !named[want] {
 			t.Errorf("the row Proof Set does not name %q", want)

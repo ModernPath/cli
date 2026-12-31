@@ -45,14 +45,18 @@ func readProofFlags(cmd *cobra.Command) (*proofRead, error) {
 		return nil, fmt.Errorf("--coverage and --uncovered list requirements: give them without the flags that read files")
 	case saving && strings.TrimSpace(r.saveTo) == "":
 		return nil, fmt.Errorf("--save-to names no folder or zip file")
-	case r.all && (r.step != "" || narrowed || r.files || cmd.Flags().Changed("page")):
-		return nil, fmt.Errorf("--all saves every file of the Release: give it only --save-to")
-	case r.all && !saving:
-		return nil, fmt.Errorf("--all needs --save-to, the folder or .zip file to save in")
+	case r.all && (r.step != "" || narrowed):
+		return nil, fmt.Errorf("--all is for every run of the Release: give it only --files or --save-to")
+	case r.all && r.files && saving:
+		return nil, fmt.Errorf("--all takes --files, which lists the runs, or --save-to, which saves their files, not both")
+	case r.all && saving && cmd.Flags().Changed("page"):
+		return nil, fmt.Errorf("--page is for a list: --save-to saves every page")
+	case r.all && !saving && !r.files:
+		return nil, fmt.Errorf("--all needs --save-to, the folder or .zip file to save in, or --files, the list of the runs")
 	case r.all:
 		return r, nil
 	case (r.files || saving) && r.step == "":
-		return nil, fmt.Errorf("--files and --save-to need --step, or --all with --save-to for the whole Release")
+		return nil, fmt.Errorf("--files and --save-to need --step, or --all for the whole Release")
 	case narrowed && !r.files && !saving:
 		return nil, fmt.Errorf("--run, --test and --role choose files: give --files or --save-to with them")
 	case saving && cmd.Flags().Changed("page"):
@@ -66,6 +70,13 @@ func readProofFlags(cmd *cobra.Command) (*proofRead, error) {
 func runProofRead(cmd *cobra.Command, load func() (*cliEnv, error), r *proofRead) error {
 	ask := func(path, query string) (map[string]any, error) {
 		return proofRequest(cmd, load, http.MethodGet, path, query, nil)
+	}
+	if r.all && r.files {
+		data, err := ask("/modernization/proof-packs", fmt.Sprintf("&page=%d", r.page))
+		if err != nil {
+			return err
+		}
+		return proofPrint(cmd, data, func(out io.Writer) { writeRunsWithFiles(out, data) })
 	}
 	if r.saveTo == "" {
 		data, err := ask(r.route(r.step), r.query(r.run, r.page))
@@ -92,6 +103,10 @@ func runProofRead(cmd *cobra.Command, load func() (*cliEnv, error), r *proofRead
 		return err
 	}
 	report := map[string]any{"saved_to": r.saveTo, "files": s.files, "bytes": s.bytes, "already_there": s.there, "runs": s.runs, "not_saved": s.failed}
+	// SR-5543: an older server names neither.
+	for key, value := range s.removed {
+		report[key] = value
+	}
 	if printErr := proofPrint(cmd, report, func(out io.Writer) { s.write(out, r.saveTo) }); printErr != nil {
 		return printErr
 	}
@@ -121,7 +136,9 @@ func writeProofFiles(out io.Writer, data map[string]any) {
 		head += fmt.Sprintf(", run %s at %s, %s%s", str(run, "id"), str(run, "commit"), proofTime(str(run, "recorded_at")), proofBy(run["person"], str(run, "agent")))
 	}
 	fmt.Fprintln(out, head)
-	if message := str(data, "message"); message != "" {
+	if removed := filesRemoved(data["removed"]); removed != "" {
+		fmt.Fprintln(out, removed)
+	} else if message := str(data, "message"); message != "" {
 		fmt.Fprintln(out, terminalLine(message))
 	}
 	for _, file := range objects(data["files"]) {
@@ -138,13 +155,7 @@ func writeProofFiles(out io.Writer, data map[string]any) {
 	}
 	fmt.Fprintln(out, "Kept runs, the newest first; choose one with --run and its id, baseline, newest or closing:")
 	for _, run := range runs {
-		line := fmt.Sprintf("  %s  %s  %.12s  %s, %s", str(run, "id"), proofTime(str(run, "recorded_at")), str(run, "commit"), pluralCount(number(run, "files"), "file", "files"), byteCount(int64(number(run, "bytes"))))
-		for _, mark := range []string{"baseline", "closing"} {
-			if marked, _ := run[mark].(bool); marked {
-				line += "  " + mark
-			}
-		}
-		fmt.Fprintln(out, line)
+		fmt.Fprintf(out, "  %s\n", runWithFiles(run, ""))
 	}
 	if more := number(data, "runs_total") - len(runs); more > 0 {
 		fmt.Fprintf(out, "  and %d more\n", more)
@@ -169,6 +180,10 @@ func writePage(out io.Writer, data map[string]any) {
 // only that nothing is stored.
 func writeProofData(out io.Writer, run map[string]any) {
 	stored, _ := run["proof_data"].(map[string]any)
+	if removed := filesRemoved(stored["removed"]); removed != "" {
+		fmt.Fprintf(out, "  %s\n", removed)
+		return
+	}
 	var parts []string
 	if files := number(stored, "files"); files > 0 {
 		parts = append(parts, proofFileCount(files, number(stored, "output_files"), int64(number(stored, "bytes"))))
@@ -196,6 +211,9 @@ type proofSaver struct {
 	bytes              int64
 	failed             []string
 	run                string
+	// removed is what the server says of files that a person removed: removed of
+	// one run, or runs_removed of the whole Release.
+	removed map[string]any
 	// broken counts the downloads that broke off, or that the server failed to
 	// give, since the last answer.
 	broken int
@@ -210,7 +228,7 @@ const maxBrokenDownloads = 3
 func newProofSaver(env *cliEnv, releaseID int, target string) (*proofSaver, error) {
 	transfer := *env
 	transfer.callTimeout = proofTransferTimeout
-	s := &proofSaver{env: &transfer, releaseID: releaseID, folder: target, failed: []string{}}
+	s := &proofSaver{env: &transfer, releaseID: releaseID, folder: target, failed: []string{}, removed: map[string]any{}}
 	if !strings.EqualFold(filepath.Ext(target), ".zip") {
 		return s, nil
 	}
@@ -244,6 +262,9 @@ func (s *proofSaver) everything(ask func(string, string) (map[string]any, error)
 		data, err := ask("/modernization/proof-packs", fmt.Sprintf("&page=%d", page))
 		if err != nil {
 			return err
+		}
+		if count, told := data["runs_removed"]; told {
+			s.removed["runs_removed"] = count
 		}
 		found := objects(data["runs"])
 		for _, run := range found {
@@ -284,6 +305,9 @@ func (s *proofSaver) step(ask func(string, string) (map[string]any, error), r *p
 		if page == 1 {
 			chosen, _ := data["run"].(map[string]any)
 			s.run = str(chosen, "id")
+			if removed, told := data["removed"]; told && below == "" {
+				s.removed["removed"] = removed
+			}
 			if s.run != "" {
 				// Every page is of this run, also when a newer one comes.
 				run = s.run
@@ -493,6 +517,10 @@ func (s *proofSaver) finish(err error) error {
 }
 
 func (s *proofSaver) write(out io.Writer, target string) {
+	if removed := filesRemoved(s.removed["removed"]); removed != "" {
+		fmt.Fprintln(out, removed)
+		return
+	}
 	line := fmt.Sprintf("Saved %s, %s, of ", pluralCount(s.files, "file", "files"), byteCount(s.bytes))
 	switch {
 	case s.files+len(s.failed) == 0:
@@ -506,4 +534,7 @@ func (s *proofSaver) write(out io.Writer, target string) {
 		line += fmt.Sprintf("; %d were there already", s.there)
 	}
 	fmt.Fprintln(out, line+".")
+	if count := number(s.removed, "runs_removed"); count > 0 {
+		fmt.Fprintln(out, runsRemoved(count))
+	}
 }

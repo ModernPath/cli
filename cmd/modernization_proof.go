@@ -73,6 +73,11 @@ What cannot be saved is named, the rest is saved, and the command ends in an
 error. --all --save-to saves every file of every run of the Release, each run in
 a folder of its own. Start it again when it broke off: it takes what is missing.
 
+--all --files lists every run of the Release that has files, the newest first, 200
+on a page, with one line for each step of a run: its full id, step, commit, time,
+files and size. It also names runs of a step that was taken out, says for how many
+runs the files were removed (modernization remove-files), and downloads nothing.
+
 The files are what the project's tools wrote. Look before you open a page or run
 anything in them.
 
@@ -81,6 +86,7 @@ Example: modernpath modernization proof --release-id 12 --step unit
 Example: modernpath modernization proof --release-id 12 --step invoice-output --files --run baseline
 Example: modernpath modernization proof --release-id 12 --step invoice-output --run closing --save-to out/closing
 Example: modernpath modernization proof --release-id 12 --all --save-to proof.zip
+Example: modernpath modernization proof --release-id 12 --all --files
 Example: modernpath modernization proof --release-id 12 --coverage --uncovered`
 
 func newModernizationBaseline(load func() (*cliEnv, error)) *cobra.Command {
@@ -226,13 +232,13 @@ func newModernizationProof(load func() (*cliEnv, error)) *cobra.Command {
 	c := &cobra.Command{Use: "proof", Short: "Read each step of the Proof Set: green, red or not up to date", Long: modernizationProofHelp, Args: cobra.NoArgs}
 	proofFlags(c)
 	c.Flags().String("step", "", "list the tests of this step that differ from the baseline")
-	c.Flags().Int("page", 1, "the page of --step's list, from 1")
-	c.Flags().Bool("files", false, "list the stored files of --step's run, and the runs to choose from")
+	c.Flags().Int("page", 1, "the page of the list of --step or of --all --files, from 1")
+	c.Flags().Bool("files", false, "list the stored files of --step's run, and the runs to choose from; with --all, every run that has files")
 	c.Flags().String("run", "", "the run whose files are read: baseline, newest, closing or the id of a run (default: the run that the status shows)")
 	c.Flags().String("test", "", "only the files of this test")
 	c.Flags().String("role", "", "only the files of this role: "+strings.Join(proofRoles, ", "))
 	c.Flags().String("save-to", "", "save the chosen files below this folder, or in this new file when the name ends in .zip")
-	c.Flags().Bool("all", false, "with --save-to: every file of every run of the Release")
+	c.Flags().Bool("all", false, "every run of the Release: with --files a list of those that have files, with --save-to all their files")
 	c.Flags().Bool("coverage", false, "list the kept requirements with the steps that cover them; --step or --uncovered limits the list")
 	c.Flags().Bool("uncovered", false, "with --coverage: only the requirements that no step covers")
 	c.RunE = func(cmd *cobra.Command, _ []string) error {

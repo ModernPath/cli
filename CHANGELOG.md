@@ -89,6 +89,14 @@
   green` beside the level, which does not change. A file without `covers` takes
   the statement out, and the answer says so. Needs a server with the same
   change; an older one refuses the field (Epic 633, SR-5459 to SR-5461).
+- **Files sent by mistake can be removed.** `modernization remove-files` removes all
+  files of one step in 1 to 50 named runs for good, on a person's word after a dry
+  run, also of a baseline and after the close. The results stay, and `proof`, its
+  file lists, the baseline's dry run and `record` say who removed the files, when
+  and why. `modernization proof --all --files` lists every run of the Release that
+  has files. `--save-to --json` reports `removed` or `runs_removed`. Needs a server
+  with the same change; an older one says `This server cannot remove proof files
+  yet` (Epic 644, SR-5543).
 - **What comes next for a Proof Set.** `modernization proof` ends with a `Next:`
   line in the words of the platform, and the kit holds the skill `rdd-proof-set`,
   which sets a Proof Set up and runs it. An older server gives no such line

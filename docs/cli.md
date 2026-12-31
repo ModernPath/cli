@@ -4297,6 +4297,7 @@ modernpath modernization proof --release-id 12 --step invoice-output --files --r
 modernpath modernization proof --release-id 12 --step invoice-output --run baseline --save-to out/old
 modernpath modernization proof --release-id 12 --step invoice-output --run closing --save-to out/new
 modernpath modernization proof --release-id 12 --all --save-to proof.zip
+modernpath modernization proof --release-id 12 --all --files
 ```
 
 `--files` lists 200 files on a page and the kept runs. `--run` takes `baseline`, `newest`,
@@ -4310,7 +4311,29 @@ through a link, and never overwrites: a file that is there already with the same
 counts as saved, another one is named. What cannot be saved is named, the others are
 saved, and the command ends in an error. A zip is written whole or removed. `--all` saves
 every run of the Release, each in a folder named by step, time, commit and the start of the
-run's id; started again after it broke off, it takes what is missing.
+run's id; started again after it broke off, it takes what is missing. `--all --files`
+downloads nothing: it lists every run that has files, the newest first, 200 on a page, with
+one line for each step of a run, also of a step that was taken out, and the full run id.
+
+**Removing files that were sent by mistake.** A person removes the files of one step in 1 to
+50 runs for good, for any reason and in their own words. The agent shows them the dry run first:
+
+```sh
+modernpath modernization remove-files --release-id 12 --step unit --run <run id> --dry-run
+modernpath modernization remove-files --release-id 12 --step unit --run <run id> \
+  --words "Those files were not meant for the platform." \
+  --reason "USER:2026-12-31: Those files were not meant for the platform." \
+  --agent claude-code --digest sha256:<the digest the dry run printed>
+```
+
+A removal takes all files of the step in each named run, or none of any run. It works for
+every run of the Release, also a baseline's and after the close; the dry run marks
+`baseline` and `closing`. The write is refused with `dry_run_outdated` when a run changed
+since. The results, the baseline and the status stay, and every read says `Files removed by
+<person> on <date>: <words>`. Files that someone downloaded before and backups of the storage
+are not touched. The same record sent again brings no file back while no other run of the
+System, no version and no baseline was stored since; after that it is a new run and stores
+its files.
 
 **Accepting a red test.** Usually a red is fixed. When it is meant, such as a test
 removed with its feature, a person accepts it in their own words. The removed tests of a

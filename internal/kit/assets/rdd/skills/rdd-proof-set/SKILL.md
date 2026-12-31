@@ -64,10 +64,11 @@ A changed golden file keeps its step from green although every test passes. Show
 
 ## Where a person decides
 
-Four things are a person's: the baseline, an accepted red, a confirmed golden file, and taking out a confirmed step or changing its kind.
+Five things are a person's: removing stored files, the baseline, an accepted red, a confirmed golden file, and taking out a confirmed step or changing its kind.
 
 - Record each of them only on the person's explicit word, after they saw the dry run, with their own words.
 - Otherwise stop and tell the person what waits for them. A general approval to build, to merge or to go on is not such a word.
+- When stored files should not have been sent, tell the person which runs hold them. A removal takes all files of a step in each named run, for good. The results stay. The person says why in their own words, and any reason will do.
 - When something changed since the dry run, the platform refuses the write. Show the new dry run and ask again.
 
 ## Rules

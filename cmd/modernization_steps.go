@@ -110,9 +110,14 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int, files ma
 	width := keyWidth(steps, "step")
 	for _, step := range steps {
 		key := terminalLine(str(step, "step"))
+		stored := files[str(step, "step")]
+		// SR-5543: the run is there already, and a person removed its files.
+		if removed := filesRemoved(step["removed"]); removed != "" {
+			stored = removed
+		}
 		if reason := str(step, "could_not_run"); reason != "" {
 			fmt.Fprintf(out, "%-*s  could not run: %s\n", width, key, terminalLine(reason))
-			writeStepFiles(out, files[str(step, "step")])
+			writeStepFiles(out, stored)
 			continue
 		}
 		comparison, compared := step["comparison"].(map[string]any)
@@ -130,7 +135,7 @@ func writeStepRecord(out io.Writer, data map[string]any, releaseID int, files ma
 			text += fmt.Sprintf(" · %d accepted", excepted)
 		}
 		fmt.Fprintf(out, "%-*s  %s\n", width, key, text)
-		writeStepFiles(out, files[str(step, "step")])
+		writeStepFiles(out, stored)
 		writeRedTests(out, objects(step["red_tests"]), number(comparison, "red"))
 		writeDropped(out, step)
 		writeTextsWithoutTests(out, step)
