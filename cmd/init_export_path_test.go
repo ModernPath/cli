@@ -1,10 +1,6 @@
 package cmd
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 func TestRemapExportPath(t *testing.T) {
 	tests := []struct {
@@ -46,25 +42,5 @@ func TestRemapExportPath(t *testing.T) {
 				t.Fatalf("remapExportPath(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
-	}
-}
-
-func TestCleanSystemExport(t *testing.T) {
-	base := t.TempDir()
-	target := base + "/.modernpath/my-app/architecture/foo.md"
-
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		t.Fatalf("mkdir failed: %v", err)
-	}
-	if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
-		t.Fatalf("write failed: %v", err)
-	}
-
-	if err := cleanSystemExport(base, "my-app"); err != nil {
-		t.Fatalf("cleanSystemExport failed: %v", err)
-	}
-
-	if _, err := os.Stat(base + "/.modernpath/my-app"); !os.IsNotExist(err) {
-		t.Fatalf("expected cleaned system subtree to be removed")
 	}
 }

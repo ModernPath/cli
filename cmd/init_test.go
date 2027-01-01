@@ -205,16 +205,6 @@ func (f *initFakeServer) handle(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/zip")
 			_, _ = w.Write(buf.Bytes())
 		}
-	case p == "/api/v1/sync/prepare-inputs":
-		if authorized() {
-			reply(http.StatusOK, map[string]any{"data": map[string]any{
-				"system":           map[string]any{"id": 1, "name": "Demo System", "slug": f.systems[0]["slug"]},
-				"contract_version": 1, "held_piece_count": 0,
-				"documents_updated_at": "2026-09-21T09:00:00Z",
-				"active_releases":      []any{map[string]any{"slug": "release-1", "status": "active", "source_tag": "USER:2026-09-20"}},
-				"pending_decisions":    []any{},
-			}})
-		}
 	case p == "/api/search" || p == "/api/docs/read" || p == "/api/files/read":
 		if authorized() {
 			reply(http.StatusOK, map[string]any{"data": map[string]any{}})
